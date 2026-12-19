@@ -10,11 +10,12 @@ import {
   type TaskRef,
   validationErrorDetailsSchema,
 } from '@obmen/contracts';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CircleAlertIcon, InfoIcon, PlusIcon, TriangleAlertIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Controller, type UseFormReturn, useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';
+import { taskCardQuery } from '@/entities/task';
 import { ApiError } from '@/shared/api';
 import { initiatorTaskPath } from '@/shared/config/routes';
 import { formatTaskNumber } from '@/shared/lib/format';
@@ -51,6 +52,7 @@ const FORM_FIELDS = {
  */
 export function NewTaskPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [submissionKey] = useState(() => crypto.randomUUID());
   const [recipient, setRecipient] = useState<Recipient | null>(null);
   const [similarTask, setSimilarTask] = useState<TaskRef | null>(null);
@@ -70,7 +72,11 @@ export function NewTaskPage() {
         purpose: values.purpose,
         separateTask: values.separateTask,
       }),
-    onSuccess: (task) => void navigate(initiatorTaskPath(task.number), { replace: true }),
+    onSuccess: (task) => {
+      // Карточка открывается сразу с тем, что ответил сервер, без повторной загрузки.
+      queryClient.setQueryData(taskCardQuery(task.number).queryKey, task);
+      void navigate(initiatorTaskPath(task.number), { replace: true });
+    },
     onError: (error) => {
       if (!(error instanceof ApiError)) return;
       if (error.code === 'similar_task_exists') {
