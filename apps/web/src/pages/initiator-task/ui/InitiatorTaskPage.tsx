@@ -102,7 +102,7 @@ function TaskCard({ task }: { task: InitiatorTaskCard }) {
                 <time dateTime={entry.at} className="shrink-0 text-muted-foreground sm:w-44">
                   {formatDateTime(entry.at)}
                 </time>
-                <span>{entry.text}</span>
+                <span>{renderText(entry.text)}</span>
               </li>
             ))}
           </ol>

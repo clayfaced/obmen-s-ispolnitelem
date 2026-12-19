@@ -1,9 +1,10 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { DatabaseModule } from '../db/database.module.js';
+import { ExchangeModule } from '../exchange/exchange.module.js';
 import { loggerModule } from '../logging/logging.js';
 import type { Settings } from '../settings/settings.js';
 import { SettingsModule } from '../settings/settings.module.js';
-import { WorkerProcess } from './worker-process.js';
+import { DeliveryLoop } from './delivery-loop.js';
 
 /** Корневой модуль фонового процесса: тот же код, что у API, но без HTTP (ADR-0020). */
 @Module({})
@@ -15,8 +16,9 @@ export class WorkerModule {
         SettingsModule.forRoot(settings),
         loggerModule(settings.logLevel, 'worker'),
         DatabaseModule.forRoot(settings.databaseUrl),
+        ExchangeModule,
       ],
-      providers: [WorkerProcess],
+      providers: [DeliveryLoop],
     };
   }
 }

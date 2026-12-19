@@ -1,13 +1,7 @@
 import type { RuleContext } from './decision.js';
-import { STATUS_LABELS, type Status, type TaskRules } from './model.js';
+import { STATUS_LABELS, type Status, type TaskRules, type TextPart } from './model.js';
 import { stateReasons } from './reasons.js';
 import { statusOf, techStateOf } from './status.js';
-
-/**
- * Часть текста: строка или момент времени. Время показывается в часовом поясе читателя,
- * поэтому ядро отдаёт момент, а не готовые «ЧЧ:ММ».
- */
-export type TextPart = string | { at: Date };
 
 export interface InitiatorView {
   status: Status;

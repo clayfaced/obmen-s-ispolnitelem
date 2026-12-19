@@ -109,6 +109,12 @@ export type AttemptTrigger = (typeof ATTEMPT_TRIGGERS)[number];
 /** Попытка, которую запросил оператор и которая ещё не началась. */
 export type ManualAttemptKind = Exclude<AttemptTrigger, 'system'>;
 
+/**
+ * Часть текста для инициатора: строка или момент времени. Время показывается в часовом поясе
+ * читателя, поэтому ядро отдаёт момент, а не готовые «ЧЧ:ММ».
+ */
+export type TextPart = string | { at: Date };
+
 /** Сведения исполнителя: квитанция, результат или отказ с номером сообщения внутри операции. */
 export type ExecutorInfo =
   | { kind: 'receipt'; seq: number }

@@ -1,0 +1,76 @@
+import type { Kysely, Updateable } from 'kysely';
+import { appendAudit } from '../audit/audit-log.js';
+import type { DB, Tasks } from '../db/schema.generated.js';
+import type { Decision } from '../rules/index.js';
+import { taskRulesToRow } from './task-row.js';
+import { timelineDetails } from './timeline-text.js';
+
+/** Задание, к которому применяется решение: прочитано в этой же транзакции под блокировкой. */
+export interface LockedTask {
+  number: number;
+  operationKey: string;
+  /** Версия карточки, прочитанная под блокировкой. */
+  version: number;
+}
+
+/** Версия карточки после решения: меняется только вместе с тем, на чём оператор основывает решение. */
+export function versionAfter(task: LockedTask, decision: Decision): number {
+  return decision.versionChanged ? task.version + 1 : task.version;
+}
+
+/**
+ * Записывает решение ядра правил в той же транзакции, где задание заблокировано (ADR-0023):
+ * - изменившиеся поля задания и `extra` (например, аренду), а при смене версии — версию
+ *   и время последнего изменения;
+ * - новые записи очереди;
+ * - события хронологии инициатора — в журнал действий от имени `actorId` (`null` — «Система»):
+ *   суть без времени в `summary`, строка с моментами времени — в `details.text`.
+ *
+ * Возвращает версию карточки после решения.
+ */
+export async function writeDecision(
+  db: Kysely<DB>,
+  task: LockedTask,
+  decision: Decision,
+  options: { now: Date; actorId: number | null; extra?: Updateable<Tasks> },
+): Promise<number> {
+  const { now, actorId } = options;
+  const version = versionAfter(task, decision);
+  const set: Updateable<Tasks> = {
+    ...taskRulesToRow(decision.patch),
+    ...options.extra,
+    ...(decision.versionChanged ? { version, updated_at: now } : {}),
+  };
+  if (Object.keys(set).length > 0) {
+    await db.updateTable('tasks').set(set).where('number', '=', task.number).execute();
+  }
+
+  if (decision.queueRecords.length > 0) {
+    await db
+      .insertInto('queue_records')
+      .values(
+        decision.queueRecords.map((record) => ({
+          kind: record.kind,
+          task_number: task.number,
+          operation_key: task.operationKey,
+          description: record.description,
+          created_at: now,
+        })),
+      )
+      .execute();
+  }
+
+  for (const event of decision.initiatorEvents) {
+    await appendAudit(db, {
+      at: now,
+      actorId,
+      action: event.kind,
+      object: 'task',
+      taskNumber: task.number,
+      taskVersion: version,
+      summary: event.summary,
+      details: timelineDetails(event.text),
+    });
+  }
+  return version;
+}

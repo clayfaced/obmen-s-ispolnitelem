@@ -1,0 +1,210 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
+import {
+  operationState,
+  receipt,
+  type StubExecutor,
+  startStubExecutor,
+} from './support/stub-executor.js';
+
+const WAIT = { timeout: 15_000, interval: 100 } as const;
+
+/**
+ * Уровень 2: как приложение разбирает ответы исполнителя, которых настоящий эмулятор не даёт.
+ * Исполнитель — заглушка по контракту, фоновый процесс — отдельный процесс ОС, итог виден
+ * в карточке инициатора и в журнале обмена.
+ */
+describe('Ответы исполнителя вне обычного пути', () => {
+  let stub: StubExecutor;
+  let stand: ExchangeStand;
+
+  beforeAll(async () => {
+    stub = await startStubExecutor();
+    stand = await startExchangeStand({
+      executorUrl: stub.url,
+      workers: 1,
+      env: {
+        EXECUTOR_TIMEOUT_MS: '500',
+        RETRY_PAUSE_MIN_SECONDS: '1',
+        RETRY_PAUSE_MAX_SECONDS: '1',
+      },
+    });
+  });
+
+  afterAll(async () => {
+    await stand?.close();
+    await stub?.close();
+  });
+
+  async function newTask() {
+    const card = await stand.createTask();
+    return { number: card.number, key: await stand.operationKey(card.number) };
+  }
+
+  function attempts(taskNumber: number) {
+    return stand.db
+      .selectFrom('attempts')
+      .select(['attempt_number', 'outcome', 'failure_detail'])
+      .where('task_number', '=', taskNumber)
+      .orderBy('attempt_number')
+      .execute();
+  }
+
+  async function waitForStatus(taskNumber: number, status: string) {
+    return vi.waitFor(async () => {
+      const card = await stand.card(taskNumber);
+      expect(card.status).toBe(status);
+      return card;
+    }, WAIT);
+  }
+
+  it('прочий 4xx — временный сбой: следующая попытка идёт сама, в логе запись уровня error', async () => {
+    const task = await newTask();
+    stub.respond(task.key, (request) =>
+      request.n === 1
+        ? { status: 401, body: { error: 'unauthorized', message: 'Нет токена или он неверный' } }
+        : receipt(task.key),
+    );
+
+    await waitForStatus(task.number, 'accepted');
+
+    expect(await attempts(task.number)).toEqual([
+      {
+        attempt_number: 1,
+        outcome: 'temporary_failure',
+        failure_detail: 'Ответ 401: unauthorized — Нет токена или он неверный',
+      },
+      { attempt_number: 2, outcome: 'receipt', failure_detail: null },
+    ]);
+    const errors = stand.workers[0]!.logs().filter(
+      (record) => record.level === 'error' && record.taskNumber === task.number,
+    );
+    expect(errors).toEqual([
+      expect.objectContaining({
+        operationKey: task.key,
+        attemptNumber: 1,
+        outcome: 'temporary_failure',
+        httpStatus: 401,
+      }),
+    ]);
+    expect(errors[0]?.attemptId).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it.each([
+    ['тело не JSON', 'Сервис временно перегружен'],
+    [
+      'квитанция по другому ключу операции',
+      JSON.stringify({
+        outcome: 'receipt',
+        operation: operationState('0190a000-0000-7000-8000-000000000001', 'accepted'),
+      }),
+    ],
+    [
+      '«исполнена» без результата',
+      (key: string) =>
+        JSON.stringify({
+          outcome: 'receipt',
+          operation: operationState(key, 'executed', { result: null }),
+        }),
+    ],
+  ])(
+    'ответ 2xx, который не разобран (%s), уходит в неразобранные, задание повторяется как при временном сбое',
+    async (_case, body) => {
+      const task = await newTask();
+      const raw = typeof body === 'function' ? body(task.key) : body;
+      stub.respond(task.key, (request) =>
+        request.n === 1 ? { status: 200, body: raw } : receipt(task.key),
+      );
+
+      await waitForStatus(task.number, 'accepted');
+
+      expect((await attempts(task.number)).map((attempt) => attempt.outcome)).toEqual([
+        'unparsed',
+        'receipt',
+      ]);
+      const unparsed = await stand.db
+        .selectFrom('executor_messages')
+        .select(['source', 'body', 'operation_key', 'parse_result'])
+        .where('task_number', '=', task.number)
+        .execute();
+      expect(unparsed).toEqual([
+        {
+          source: 'attempt_response',
+          body: raw,
+          operation_key: task.key,
+          parse_result: 'unparsed',
+        },
+      ]);
+    },
+  );
+
+  it('нет ответа дольше таймаута — временный сбой', async () => {
+    const task = await newTask();
+    stub.respond(task.key, (request) => (request.n === 1 ? 'hang' : receipt(task.key)));
+
+    await waitForStatus(task.number, 'accepted');
+
+    expect(await attempts(task.number)).toEqual([
+      { attempt_number: 1, outcome: 'temporary_failure', failure_detail: 'Нет ответа за 0.5 с' },
+      { attempt_number: 2, outcome: 'receipt', failure_detail: null },
+    ]);
+  });
+
+  it('ошибка формата останавливает автоповторы до ручного повтора', async () => {
+    const task = await newTask();
+    stub.respond(task.key, () => ({
+      status: 400,
+      body: {
+        error: 'format_error',
+        message: 'Запрос не разобран: payout.purpose: слишком длинное',
+      },
+    }));
+
+    const card = await vi.waitFor(async () => {
+      const current = await stand.card(task.number);
+      expect(current.text).toEqual(['Задержка, оператор разбирается.']);
+      return current;
+    }, WAIT);
+    expect(card.status).toBe('sending');
+
+    // Две паузы автоповтора прошли — второй попытки нет.
+    await new Promise((resolve) => setTimeout(resolve, 2_500));
+    expect(await attempts(task.number)).toEqual([
+      {
+        attempt_number: 1,
+        outcome: 'format_error',
+        failure_detail: 'Запрос не разобран: payout.purpose: слишком длинное',
+      },
+    ]);
+  });
+
+  it('ответ на запрос состояния, который не разобран, уходит в неразобранные; следующий запрос приносит результат', async () => {
+    const task = await newTask();
+    stub.respond(task.key, (request) => {
+      if (request.kind === 'attempt') return receipt(task.key);
+      return request.n === 1
+        ? { status: 200, body: '{"state":' }
+        : { status: 200, body: operationState(task.key, 'executed') };
+    });
+
+    const done = await waitForStatus(task.number, 'done');
+
+    expect(done.result?.paymentDocument).toBe('ПП-000123');
+    const queries = await stand.db
+      .selectFrom('status_queries')
+      .select(['initiated_by', 'outcome'])
+      .where('task_number', '=', task.number)
+      .orderBy('started_at')
+      .execute();
+    expect(queries).toEqual([
+      { initiated_by: 'system', outcome: 'unparsed' },
+      { initiated_by: 'system', outcome: 'info_received' },
+    ]);
+    const unparsed = await stand.db
+      .selectFrom('executor_messages')
+      .select(['source', 'body'])
+      .where('task_number', '=', task.number)
+      .execute();
+    expect(unparsed).toEqual([{ source: 'status_query_response', body: '{"state":' }]);
+  });
+});

@@ -256,7 +256,11 @@ describe('«Считать выполненным» (ADR-0008)', () => {
     expect(decision.initiatorEvents).toEqual([
       {
         kind: 'closed',
-        text: 'Оператор закрыл задание без подтверждения исполнителя. Причина: «Исполнитель недоступен»',
+        text: [
+          'Оператор закрыл задание без подтверждения исполнителя. Причина: «Исполнитель недоступен»',
+        ],
+        summary:
+          'Оператор закрыл задание без подтверждения исполнителя. Причина: «Исполнитель недоступен»',
       },
     ]);
   });
@@ -296,7 +300,11 @@ describe('«Возобновить доставку» (ADR-0016)', () => {
     });
     expect(decision.versionChanged).toBe(true);
     expect(decision.initiatorEvents).toEqual([
-      { kind: 'resumed', text: 'Оператор возобновил доставку задания' },
+      {
+        kind: 'resumed',
+        text: ['Оператор возобновил доставку задания'],
+        summary: 'Оператор возобновил доставку задания',
+      },
     ]);
     expect(startAttempt(decision.task, ctx(at(40))).trigger).toBe('resume');
   });

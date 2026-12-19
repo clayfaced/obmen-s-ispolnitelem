@@ -1,0 +1,124 @@
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+/** Запрос, который получила заглушка исполнителя. */
+export interface StubRequest {
+  kind: 'attempt' | 'status_query';
+  operationKey: string;
+  /** Порядковый номер запроса этого вида по этому ключу, с 1. */
+  n: number;
+  body: unknown;
+  at: Date;
+}
+
+/** Ответ заглушки: код и тело (строка уходит как есть, объект — JSON) или «нет ответа». */
+export type StubReply = { status: number; body?: unknown; delayMs?: number } | 'hang';
+
+export type StubHandler = (request: StubRequest) => StubReply;
+
+/**
+ * Заглушка исполнителя для проверок уровня 2: отвечает на попытку и запрос состояния так, как
+ * задала проверка, — в том числе ответами, которых настоящий эмулятор не даёт. По умолчанию
+ * отвечает квитанцией. Настоящий эмулятор — на стенде уровня 3.
+ */
+export interface StubExecutor {
+  url: string;
+  requests: StubRequest[];
+  /** Как отвечать по этому ключу операции. */
+  respond(operationKey: string, handler: StubHandler): void;
+  /** Запросы по ключу операции, по видам. */
+  received(operationKey: string, kind?: StubRequest['kind']): StubRequest[];
+  close(): Promise<void>;
+}
+
+/** Состояние операции по контракту. */
+export function operationState(
+  operationKey: string,
+  state: 'accepted' | 'executed' | 'rejected',
+  overrides: Record<string, unknown> = {},
+) {
+  return {
+    operationKey,
+    state,
+    lastMessageNumber: state === 'executed' ? 2 : 1,
+    registeredAt: new Date().toISOString(),
+    result:
+      state === 'executed'
+        ? { paymentDocumentNumber: 'ПП-000123', executedAt: new Date().toISOString() }
+        : null,
+    rejection:
+      state === 'rejected'
+        ? { code: 'recipient_blocked', message: 'Получатель заблокирован' }
+        : null,
+    ...overrides,
+  };
+}
+
+/** Квитанция: операция принята; `delayMs` — исполнитель отвечает не сразу. */
+export const receipt = (operationKey: string, delayMs?: number): StubReply => ({
+  status: 200,
+  body: { outcome: 'receipt', operation: operationState(operationKey, 'accepted') },
+  delayMs,
+});
+
+export async function startStubExecutor(): Promise<StubExecutor> {
+  const requests: StubRequest[] = [];
+  const handlers = new Map<string, StubHandler>();
+  const hanging = new Set<ServerResponse>();
+
+  const server = createServer((req: IncomingMessage, res: ServerResponse) => {
+    let raw = '';
+    req.setEncoding('utf8');
+    req.on('data', (chunk: string) => (raw += chunk));
+    req.on('end', () => {
+      const match = /^\/v1\/operations\/([^/]+)(\/attempts)?$/.exec(req.url ?? '');
+      if (match === null) {
+        res.writeHead(404).end();
+        return;
+      }
+      const operationKey = match[1] ?? '';
+      const kind = match[2] === undefined ? 'status_query' : 'attempt';
+      const n = requests.filter((r) => r.operationKey === operationKey && r.kind === kind).length;
+      const request: StubRequest = {
+        kind,
+        operationKey,
+        n: n + 1,
+        body: raw === '' ? null : (JSON.parse(raw) as unknown),
+        at: new Date(),
+      };
+      requests.push(request);
+
+      const reply = (handlers.get(operationKey) ?? (() => receipt(operationKey)))(request);
+      if (reply === 'hang') {
+        hanging.add(res);
+        return;
+      }
+      const send = () => {
+        const body =
+          reply.body === undefined
+            ? ''
+            : typeof reply.body === 'string'
+              ? reply.body
+              : JSON.stringify(reply.body);
+        res.writeHead(reply.status, { 'Content-Type': 'application/json' }).end(body);
+      };
+      if (reply.delayMs === undefined) send();
+      else setTimeout(send, reply.delayMs);
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+
+  return {
+    url: `http://127.0.0.1:${port}`,
+    requests,
+    respond: (operationKey, handler) => handlers.set(operationKey, handler),
+    received: (operationKey, kind) =>
+      requests.filter((r) => r.operationKey === operationKey && (!kind || r.kind === kind)),
+    close: async () => {
+      for (const res of hanging) res.destroy();
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+  };
+}

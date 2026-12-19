@@ -31,6 +31,7 @@
   },
   "devDependencies": {
     "@nestjs/testing": "12.7.3",
+    "@obmen/emulator": "0.0.0",
     "@swc-node/register": "1.12.1",
     "@swc/core": "1.16.31",
     "@testcontainers/postgresql": "12.2.3",

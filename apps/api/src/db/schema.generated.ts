@@ -5,9 +5,15 @@
 
 import type { ColumnType } from "kysely";
 
-export type AuditAction = "closed" | "receipt" | "rejection" | "replaced" | "result" | "resumed" | "task_created";
+export type AttemptOutcome = "attempt_expired" | "format_error" | "receipt" | "rejected" | "sending" | "temporary_failure" | "unknown" | "unparsed";
+
+export type AttemptTrigger = "resume" | "retry_now" | "system";
+
+export type AuditAction = "attempt" | "closed" | "receipt" | "rejection" | "replaced" | "result" | "resumed" | "status_query" | "task_created";
 
 export type AuditObject = "executor_message" | "queue_record" | "reconciliation_run" | "task";
+
+export type ExecutorMessageSource = "attempt_response" | "message" | "status_query_response";
 
 export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
   ? ColumnType<S, I | undefined, U>
@@ -16,6 +22,8 @@ export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
 export type InfoKind = "none" | "receipt" | "rejection" | "result";
 
 export type InfoSource = "attempt" | "message" | "reconciliation" | "status_query";
+
+export type InfoVerdict = "applied" | "conflict" | "duplicate" | "stale";
 
 export type Int8 = ColumnType<string, bigint | number | string, bigint | number | string>;
 
@@ -33,6 +41,14 @@ export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 
 export type ManualAttempt = "resume" | "retry_now";
 
+export type MessageParseResult = "parsed" | "unknown_key" | "unparsed";
+
+export type QueueRecordKind = "after_close" | "contradiction" | "discrepancy";
+
+export type StatusQueryInitiator = "operator" | "system";
+
+export type StatusQueryOutcome = "info_received" | "not_found" | "not_found_final" | "temporary_failure" | "unparsed";
+
 export type TaskStatus = "accepted" | "closed" | "done" | "rejected" | "sending";
 
 export type TechState = "awaiting_attempt" | "awaiting_result" | "closed_with_receipt" | "closed_without_receipt" | "rejection_received" | "result_received" | "stopped_format_error";
@@ -40,6 +56,18 @@ export type TechState = "awaiting_attempt" | "awaiting_result" | "closed_with_re
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
 export type UserRole = "initiator" | "operator";
+
+export interface Attempts {
+  attempt_number: number;
+  expires_at: Timestamp;
+  failure_detail: string | null;
+  id: string;
+  outcome: Generated<AttemptOutcome>;
+  outcome_at: Timestamp | null;
+  started_at: Timestamp;
+  task_number: number;
+  trigger: AttemptTrigger;
+}
 
 export interface AuditLog {
   action: AuditAction;
@@ -54,6 +82,53 @@ export interface AuditLog {
   task_version: number | null;
 }
 
+export interface ExecutorInfo {
+  attempt_id: string | null;
+  executed_at: Timestamp | null;
+  id: Generated<Int8>;
+  kind: InfoKind;
+  message_id: Int8 | null;
+  payment_document: string | null;
+  raw: Json;
+  received_at: Timestamp;
+  rejection_code: string | null;
+  rejection_text: string | null;
+  seq: number;
+  source: InfoSource;
+  status_query_id: Int8 | null;
+  task_number: number;
+  verdict: InfoVerdict;
+}
+
+export interface ExecutorMessages {
+  attempt_id: string | null;
+  body: string;
+  id: Generated<Int8>;
+  operation_key: string | null;
+  parse_result: MessageParseResult;
+  received_at: Generated<Timestamp>;
+  resolution_comment: string | null;
+  resolved_at: Timestamp | null;
+  resolved_by: number | null;
+  source: ExecutorMessageSource;
+  status_query_id: Int8 | null;
+  task_number: number | null;
+}
+
+export interface QueueRecords {
+  created_at: Generated<Timestamp>;
+  critical: Generated<boolean>;
+  description: string;
+  fingerprint: string | null;
+  id: Generated<Int8>;
+  kind: QueueRecordKind;
+  operation_key: string;
+  resolution_comment: string | null;
+  resolved_at: Timestamp | null;
+  resolved_by: number | null;
+  task_number: number | null;
+}
+
 export interface Recipients {
   code: string;
   id: Generated<number>;
@@ -66,6 +141,17 @@ export interface Sessions {
   last_seen_at: Generated<Timestamp>;
   token_hash: Buffer;
   user_id: number;
+}
+
+export interface StatusQueries {
+  actor_id: number | null;
+  failure_detail: string | null;
+  finished_at: Timestamp;
+  id: Generated<Int8>;
+  initiated_by: StatusQueryInitiator;
+  outcome: StatusQueryOutcome;
+  started_at: Timestamp;
+  task_number: number;
 }
 
 export interface Tasks {
@@ -118,9 +204,14 @@ export interface Users {
 }
 
 export interface DB {
+  attempts: Attempts;
   audit_log: AuditLog;
+  executor_info: ExecutorInfo;
+  executor_messages: ExecutorMessages;
+  queue_records: QueueRecords;
   recipients: Recipients;
   sessions: Sessions;
+  status_queries: StatusQueries;
   tasks: Tasks;
   users: Users;
 }

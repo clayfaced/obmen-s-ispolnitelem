@@ -90,7 +90,11 @@ describe('применение сведений', () => {
     expect(decision.versionChanged).toBe(true);
     expect(decision.queueRecords).toEqual([]);
     expect(decision.initiatorEvents).toEqual([
-      { kind: 'receipt', text: 'Исполнитель принял задание' },
+      {
+        kind: 'receipt',
+        text: ['Исполнитель принял задание'],
+        summary: 'Исполнитель принял задание',
+      },
     ]);
   });
 
@@ -109,7 +113,11 @@ describe('применение сведений', () => {
       techStateSince: at(10),
     });
     expect(decision.initiatorEvents).toEqual([
-      { kind: 'result', text: 'Выплата произведена, платёжный документ ПП-0007' },
+      {
+        kind: 'result',
+        text: ['Выплата произведена: платёжный документ ПП-0007, исполнено в ', { at: at(9) }],
+        summary: 'Выплата произведена: платёжный документ ПП-0007',
+      },
     ]);
   });
 
@@ -130,7 +138,11 @@ describe('применение сведений', () => {
       nextActionAt: null,
     });
     expect(decision.initiatorEvents).toEqual([
-      { kind: 'rejection', text: 'Исполнитель отказал: сумма выше лимита исполнителя' },
+      {
+        kind: 'rejection',
+        text: ['Исполнитель отказал: сумма выше лимита исполнителя'],
+        summary: 'Исполнитель отказал: сумма выше лимита исполнителя',
+      },
     ]);
   });
 
@@ -201,7 +213,8 @@ describe('сведения по закрытому заданию (ADR-0016)', (
     expect(decision.initiatorEvents).toEqual([
       {
         kind: 'receipt',
-        text: 'Исполнитель принял задание уже после закрытия. Результата пока нет',
+        text: ['Исполнитель принял задание уже после закрытия. Результата пока нет'],
+        summary: 'Исполнитель принял задание уже после закрытия. Результата пока нет',
       },
     ]);
     expect(decision.versionChanged).toBe(true);
@@ -225,7 +238,12 @@ describe('сведения по закрытому заданию (ADR-0016)', (
     expect(decision.initiatorEvents).toEqual([
       {
         kind: 'result',
-        text: 'Выплата произведена, платёжный документ ПП-0003 — уже после закрытия оператором',
+        text: [
+          'Выплата произведена: платёжный документ ПП-0003, исполнено в ',
+          { at: at(5) },
+          ' — уже после закрытия оператором',
+        ],
+        summary: 'Выплата произведена: платёжный документ ПП-0003 — уже после закрытия оператором',
       },
     ]);
   });

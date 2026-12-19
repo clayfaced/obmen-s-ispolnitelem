@@ -4,6 +4,8 @@ import * as m0002 from './0002-polzovateli-i-sessii.js';
 import * as m0003 from './0003-spravochnik-poluchatelej.js';
 import * as m0004 from './0004-zadaniya.js';
 import * as m0005 from './0005-zhurnal-dejstvij.js';
+import * as m0006 from './0006-obmen-s-ispolnitelem.js';
+import * as m0007 from './0007-zhurnal-obmena.js';
 
 /**
  * Все миграции по порядку. Имя задаёт порядок применения, поэтому начинается с номера.
@@ -15,4 +17,6 @@ export const migrations: Record<string, Migration> = {
   '0003-spravochnik-poluchatelej': m0003,
   '0004-zadaniya': m0004,
   '0005-zhurnal-dejstvij': m0005,
+  '0006-obmen-s-ispolnitelem': m0006,
+  '0007-zhurnal-obmena': m0007,
 };

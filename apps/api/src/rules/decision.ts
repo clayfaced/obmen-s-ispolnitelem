@@ -1,4 +1,4 @@
-import type { QueueRecordKind, RuleThresholds, TaskRules } from './model.js';
+import type { QueueRecordKind, RuleThresholds, TaskRules, TextPart } from './model.js';
 import { techStateOf } from './status.js';
 
 /** Текущее время и пороги: ядро не обращается к часам и настройкам само. */
@@ -16,8 +16,15 @@ export interface NewQueueRecord {
 /** Событие хронологии инициатора: модуль пишет его в журнал действий видом, видимым инициатору. */
 export interface InitiatorEvent {
   kind: 'receipt' | 'result' | 'rejection' | 'closed' | 'resumed';
-  /** Строка хронологии для инициатора. */
-  text: string;
+  /** Строка хронологии для инициатора: моменты времени — частями, как в тексте статуса. */
+  text: TextPart[];
+  /** Суть той же строкой без моментов времени — для журнала действий. */
+  summary: string;
+}
+
+/** Событие, в тексте которого нет моментов времени. */
+export function plainEvent(kind: InitiatorEvent['kind'], text: string): InitiatorEvent {
+  return { kind, text: [text], summary: text };
 }
 
 /** Решение ядра: что записать в строку задания и рядом с ней. */
