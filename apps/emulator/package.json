@@ -4,6 +4,12 @@
   "private": true,
   "description": "Эмулятор исполнителя: отдельное приложение со своей БД, без общего кода с приложением (ADR-0019)",
   "type": "module",
+  "exports": {
+    "./testing": {
+      "@obmen/source": "./src/testing.ts",
+      "default": "./dist/testing.js"
+    }
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",

@@ -75,6 +75,16 @@ services:
     environment:
       DATABASE_URL: postgres://emulator:${EMULATOR_DB_PASSWORD:-emulator}@emulator-db:5432/emulator
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Общий статический токен контракта: тот же, что у приложения.
+      EXECUTOR_TOKEN: ${EXECUTOR_TOKEN:-demo-executor-token}
+      # Сюда эмулятор отправляет квитанции, результаты и отказы.
+      APP_MESSAGES_URL: http://api:8080/api/executor/messages
+      EXECUTION_DELAY_SECONDS: ${EXECUTION_DELAY_SECONDS:-10}
+      # Правила исполнителя и отправка сообщений; пусто — значение по умолчанию.
+      AMOUNT_LIMIT_KOPECKS:
+      BLOCKED_RECIPIENTS:
+      MESSAGE_RETRY_PAUSE_MIN_SECONDS:
+      MESSAGE_RETRY_PAUSE_MAX_SECONDS:
     ports:
       - ${EMULATOR_PORT:-8081}:8081
     depends_on:
