@@ -8,7 +8,14 @@ import tseslint from 'typescript-eslint';
 
 // Один линтер на все пакеты. Форматирование — за Prettier, поэтому его правила здесь выключены.
 export default defineConfig(
-  globalIgnores(['**/node_modules/', '**/dist/', '**/coverage/', '**/schema.generated.ts']),
+  globalIgnores([
+    '**/node_modules/',
+    '**/dist/',
+    '**/coverage/',
+    '**/schema.generated.ts',
+    'e2e/test-results/',
+    'e2e/playwright-report/',
+  ]),
   js.configs.recommended,
   tseslint.configs.recommendedTypeChecked,
   {
