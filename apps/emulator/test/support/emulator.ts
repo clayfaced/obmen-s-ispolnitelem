@@ -14,6 +14,8 @@ export interface TestEmulator {
   state(operationKey: string): ReturnType<ReturnType<typeof http>['get']>;
   /** Запрос к API пульта. */
   console(path: string): ReturnType<ReturnType<typeof http>['get']>;
+  /** POST в API пульта с телом JSON. */
+  consolePost(path: string, body: unknown): ReturnType<ReturnType<typeof http>['post']>;
   close(): Promise<void>;
 }
 
@@ -33,6 +35,10 @@ export async function startTestEmulator(env: Env = {}): Promise<TestEmulator> {
     state: (operationKey) =>
       http(app).get(`/v1/operations/${operationKey}`).set('Authorization', bearer),
     console: (path) => http(app).get(`/console/api${path}`),
+    consolePost: (path, body) =>
+      http(app)
+        .post(`/console/api${path}`)
+        .send(body as object),
     close: async () => {
       await app.close();
       await testDb.drop();
