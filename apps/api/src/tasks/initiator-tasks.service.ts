@@ -12,7 +12,7 @@ import {
   type TimelineKind,
   type ValidationErrorDetails,
 } from '@obmen/contracts';
-import type { Kysely } from 'kysely';
+import { type Kysely, sql } from 'kysely';
 import type { z } from 'zod';
 import { appendAudit } from '../audit/audit-log.js';
 import { DATABASE } from '../db/database.module.js';
@@ -45,6 +45,9 @@ const TIMELINE_ACTIONS: readonly AuditAction[] = TIMELINE_KINDS;
 
 const SIMILAR_WINDOW_MS = SIMILAR_TASK_WINDOW_MINUTES * 60_000;
 
+/** Пространство транзакционных блокировок создания заданий: вторая часть ключа — инициатор. */
+const TASK_CREATION_LOCK_SPACE = 5;
+
 /** Содержание задания: то, что уходит исполнителю и не меняется после создания (ADR-0015). */
 interface TaskContent {
   recipient_id: number;
@@ -72,7 +75,11 @@ export class InitiatorTasksService {
    * - Тот же ключ отправки с тем же содержанием — уже созданное задание, `created: false`.
    * - Тот же ключ с другим содержанием — `409 submission_key_reused`.
    * - Похожее задание за 10 минут без отметки «Это отдельное задание» — `409 similar_task_exists`.
-   *   Два одновременных запроса с разными ключами могут оба пройти проверку: предупреждение мягкое.
+   *
+   * Создания одного инициатора идут по очереди: транзакция начинается с блокировки по инициатору.
+   * Без неё запрос, не нашедший задание по ключу, мог бы увидеть на проверке похожих уже
+   * зафиксированное задание с тем же ключом и ответить `409` вместо `200`, а одновременные
+   * отправки с разными ключами — создать два одинаковых задания.
    */
   async create(
     initiatorId: number,
@@ -80,6 +87,9 @@ export class InitiatorTasksService {
     now = new Date(),
   ): Promise<CreateTaskResult> {
     const outcome = await this.db.transaction().execute(async (trx) => {
+      await sql`SELECT pg_advisory_xact_lock(${TASK_CREATION_LOCK_SPACE}, ${initiatorId})`.execute(
+        trx,
+      );
       const existing = await findBySubmissionKey(trx, initiatorId, command.submissionKey);
       if (existing !== undefined) return sameContentOrThrow(existing, command);
 
@@ -103,7 +113,7 @@ export class InitiatorTasksService {
           updated_at: now,
           ...taskRulesToRow(createTask(now)),
         })
-        // Одновременная отправка той же формы: вторая вставка ждёт первую и не создаёт ничего.
+        // Страховка на случай вставки в обход этой блокировки: второе задание по ключу не появится.
         .onConflict((oc) => oc.columns(['initiator_id', 'submission_key']).doNothing())
         .returning(['number', 'version'])
         .executeTakeFirst();

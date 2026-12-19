@@ -174,6 +174,26 @@ describe('Создание задания и карточка инициатор
       });
     });
 
+    it('одновременные отправки одинакового содержания с разными ключами без отметки — одно задание, остальным 409', async () => {
+      const body = form();
+
+      const responses = await Promise.all([
+        create(body),
+        create({ ...body, submissionKey: randomUUID() }),
+        create({ ...body, submissionKey: randomUUID() }),
+      ]);
+
+      expect(responses.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+      const created = initiatorTaskCardSchema.parse(responses.find((r) => r.status === 201)?.body);
+      for (const response of responses.filter((r) => r.status === 409)) {
+        const error = apiErrorSchema.parse(response.body);
+        expect(error.code).toBe('similar_task_exists');
+        expect(similarTaskDetailsSchema.parse(error.details).similarTask.number).toBe(
+          created.number,
+        );
+      }
+    });
+
     it('другая сумма, другой инициатор или задание старше 10 минут — не похожие', async () => {
       const body = form();
       const first = initiatorTaskCardSchema.parse((await create(body)).body);
