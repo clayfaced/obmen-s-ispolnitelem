@@ -46,8 +46,11 @@ export class ContractExceptionFilter extends BaseExceptionFilter implements Exce
     const { status, body } = this.toContract(exception);
     if (status >= 500) {
       this.logger.error({ err: exception, path: request.path }, 'Ошибка обработки запроса');
-    } else {
+    } else if (status === 400 || status === 401) {
       this.logger.warn({ path: request.path, ...body }, 'Запрос отклонён');
+    } else {
+      // «Такой операции нет» — обычный ответ на запрос состояния, а не сбой.
+      this.logger.log({ path: request.path, ...body }, 'Запрос отклонён');
     }
     response.status(status).json(body);
   }
