@@ -1,0 +1,374 @@
+import { z } from 'zod';
+import { textPartSchema } from './initiator-tasks.js';
+import {
+  enumListParamSchema,
+  flagParamSchema,
+  listPageSchema,
+  pageParamSchema,
+  pageSizeParamSchema,
+  periodParamsShape,
+  searchParamSchema,
+  sortParamSchema,
+  withPeriodOrder,
+} from './lists.js';
+import { recipientSchema } from './recipients.js';
+import { isoDateTimeSchema, TASK_STATUSES, taskStatusSchema } from './tasks.js';
+
+/**
+ * Семь технических состояний под пятью статусами (ADR-0016). Их видит только оператор.
+ * Порядок — порядок сортировки, как у enum в БД.
+ */
+export const TECH_STATES = [
+  'awaiting_attempt',
+  'stopped_format_error',
+  'awaiting_result',
+  'result_received',
+  'rejection_received',
+  'closed_without_receipt',
+  'closed_with_receipt',
+] as const;
+export const techStateSchema = z.enum(TECH_STATES);
+export type TechState = z.infer<typeof techStateSchema>;
+
+/** Названия технических состояний для фильтров; те же, что отдаёт API в `techStateLabel`. */
+export const TECH_STATE_LABELS: Record<TechState, string> = {
+  awaiting_attempt: 'Ждёт попытки',
+  stopped_format_error: 'Остановлено: ошибка формата',
+  awaiting_result: 'Ждёт результата',
+  result_received: 'Результат получен',
+  rejection_received: 'Отказ получен',
+  closed_without_receipt: 'Снято с контроля, квитанции нет',
+  closed_with_receipt: 'Снято с контроля, есть квитанция',
+};
+
+/** Наибольший номер задания: столбец `integer`. */
+export const MAX_TASK_NUMBER = 2_147_483_647;
+
+const TASK_NUMBER_MESSAGE = 'Номер задания — целое число от 1';
+
+/** Номер задания в параметре адреса. */
+export const taskNumberParamSchema = z.coerce
+  .number({ error: TASK_NUMBER_MESSAGE })
+  .int(TASK_NUMBER_MESSAGE)
+  .min(1, TASK_NUMBER_MESSAGE)
+  .max(MAX_TASK_NUMBER, 'Такого номера задания нет');
+
+/** Человек в ответах: инициатор задания, оператор, автор записи журнала. */
+export const personSchema = z.object({
+  id: z.number().int(),
+  name: z.string(),
+});
+export type Person = z.infer<typeof personSchema>;
+
+/** Поля сортировки «Всех заданий». Статусы сортируются в порядке {@link TASK_STATUSES}. */
+export const OPERATOR_TASK_SORT_FIELDS = ['number', 'updatedAt', 'amount', 'status'] as const;
+export type OperatorTaskSortField = (typeof OPERATOR_TASK_SORT_FIELDS)[number];
+
+/** Сортировка по умолчанию: сначала недавно изменённые. */
+export const DEFAULT_OPERATOR_TASK_SORT = '-updatedAt';
+
+/**
+ * Параметры `GET /api/operator/tasks`. Все фильтры складываются через «и».
+ *
+ * - `number` — номер задания, `operationKey` — ключ операции целиком.
+ * - `initiatorId` — инициатор из `GET /api/operator/initiators`.
+ * - `recipient` — часть названия или кода получателя.
+ * - `status`, `techState` — одно или несколько значений через запятую.
+ * - `from`, `to` — период создания задания: `from` включительно, `to` не включая.
+ * - `closedByOperator` — задание закрывалось оператором, даже если потом возобновлено.
+ * - `page` с 1, `size` — 25, 50 или 100, `sort` — `поле` или `-поле`.
+ */
+export const operatorTaskListQuerySchema = withPeriodOrder(
+  z.object({
+    number: taskNumberParamSchema.optional(),
+    operationKey: z
+      .string({ error: 'Ключ операции — UUID целиком' })
+      .trim()
+      .pipe(z.uuid('Ключ операции — UUID целиком'))
+      .optional(),
+    initiatorId: z.coerce
+      .number({ error: 'Инициатор — номер учётной записи' })
+      .int('Инициатор — номер учётной записи')
+      .min(1, 'Инициатор — номер учётной записи')
+      .max(MAX_TASK_NUMBER, 'Инициатор — номер учётной записи')
+      .optional(),
+    recipient: searchParamSchema,
+    status: enumListParamSchema(
+      TASK_STATUSES,
+      `Статус: одно или несколько из ${TASK_STATUSES.join(', ')}`,
+    ),
+    techState: enumListParamSchema(
+      TECH_STATES,
+      `Техническое состояние: одно или несколько из ${TECH_STATES.join(', ')}`,
+    ),
+    ...periodParamsShape,
+    closedByOperator: flagParamSchema,
+    page: pageParamSchema,
+    size: pageSizeParamSchema,
+    sort: sortParamSchema(OPERATOR_TASK_SORT_FIELDS, DEFAULT_OPERATOR_TASK_SORT),
+  }),
+);
+/** Параметры списка после проверки: значения по умолчанию подставлены. */
+export type OperatorTaskListQuery = z.output<typeof operatorTaskListQuerySchema>;
+
+/** Строка «Всех заданий». */
+export const operatorTaskListItemSchema = z.object({
+  number: z.number().int(),
+  operationKey: z.uuid(),
+  createdAt: isoDateTimeSchema,
+  updatedAt: isoDateTimeSchema,
+  initiator: personSchema,
+  recipient: recipientSchema,
+  amountKopecks: z.number().int(),
+  status: taskStatusSchema,
+  statusLabel: z.string(),
+  techState: techStateSchema,
+  techStateLabel: z.string(),
+  /** С какого момента задание в этом техническом состоянии. */
+  techStateSince: isoDateTimeSchema,
+  /** Закрывалось оператором («Считать выполненным»), даже если потом возобновлено. */
+  closedByOperator: z.boolean(),
+});
+export type OperatorTaskListItem = z.infer<typeof operatorTaskListItemSchema>;
+
+/** Ответ `GET /api/operator/tasks`: страница заданий и их общее число по фильтрам. */
+export const operatorTaskListSchema = listPageSchema(operatorTaskListItemSchema);
+export type OperatorTaskList = z.infer<typeof operatorTaskListSchema>;
+
+/** Ответ `GET /api/operator/initiators`: инициаторы для фильтра «Всех заданий», по имени. */
+export const initiatorListSchema = z.object({ items: z.array(personSchema) });
+export type InitiatorList = z.infer<typeof initiatorListSchema>;
+
+// ---------------------------------------------------------------------------------------------
+// Карточка задания для оператора.
+
+/** Действия оператора над заданием (ADR-0016). */
+export const OPERATOR_ACTIONS = [
+  'retry_now',
+  'query_state',
+  'consider_done',
+  'resume',
+  'resolve',
+] as const;
+export type OperatorAction = (typeof OPERATOR_ACTIONS)[number];
+
+/** Доступно ли действие сейчас, а если нет — почему. Ответ ядра правил. */
+export const operatorActionAvailabilitySchema = z.object({
+  action: z.enum(OPERATOR_ACTIONS),
+  label: z.string(),
+  available: z.boolean(),
+  /** Почему недоступно, текстом для оператора; у доступного — `null`. */
+  reason: z.string().nullable(),
+});
+export type OperatorActionAvailability = z.infer<typeof operatorActionAvailabilitySchema>;
+
+/** Записи очереди: причины, которые снимает только оператор. */
+export const QUEUE_RECORD_KINDS = ['contradiction', 'after_close', 'discrepancy'] as const;
+export type QueueRecordKind = (typeof QUEUE_RECORD_KINDS)[number];
+
+/** Неразобранная запись очереди на задании. */
+export const openQueueRecordSchema = z.object({
+  id: z.string(),
+  kind: z.enum(QUEUE_RECORD_KINDS),
+  kindLabel: z.string(),
+  critical: z.boolean(),
+  description: z.string(),
+  createdAt: isoDateTimeSchema,
+});
+export type OpenQueueRecord = z.infer<typeof openQueueRecordSchema>;
+
+/** Что система сделает сама, когда наступит срок. */
+export const NEXT_ACTION_KINDS = ['attempt', 'status_query'] as const;
+export type NextActionKind = (typeof NEXT_ACTION_KINDS)[number];
+
+/** Кто запустил попытку: Система, «Повторить сейчас» или «Возобновить доставку». */
+export const ATTEMPT_TRIGGERS = ['system', 'retry_now', 'resume'] as const;
+
+/** Исход попытки; «отправляется» — попытка в пути. */
+export const ATTEMPT_OUTCOMES = [
+  'sending',
+  'receipt',
+  'rejected',
+  'format_error',
+  'attempt_expired',
+  'temporary_failure',
+  'unparsed',
+  'unknown',
+] as const;
+
+/** Кто запросил состояние. */
+export const STATUS_QUERY_INITIATORS = ['system', 'operator'] as const;
+
+/** Исход запроса состояния. */
+export const STATUS_QUERY_OUTCOMES = [
+  'info_received',
+  'not_found',
+  'not_found_final',
+  'temporary_failure',
+  'unparsed',
+] as const;
+
+/** Откуда пришли сведения исполнителя. */
+export const INFO_SOURCES = ['attempt', 'message', 'status_query', 'reconciliation'] as const;
+
+/** Вид сведений исполнителя. */
+export const INFO_KINDS = ['receipt', 'result', 'rejection'] as const;
+
+/** Вердикт применения сведений (ADR-0006). */
+export const VERDICTS = ['applied', 'stale', 'duplicate', 'conflict'] as const;
+
+/** Итог разбора сообщения, которое приложение не смогло применить. */
+export const UNPARSED_RESULTS = ['unparsed', 'unknown_key'] as const;
+
+/** Попытка: идентификатор (он же у исполнителя), номер, время захвата, срок действия, исход. */
+export const attemptJournalEntrySchema = z.object({
+  type: z.literal('attempt'),
+  /** Время захвата: попытка записана до отправки. */
+  at: isoDateTimeSchema,
+  id: z.uuid(),
+  attemptNumber: z.number().int(),
+  trigger: z.enum(ATTEMPT_TRIGGERS),
+  triggerLabel: z.string(),
+  expiresAt: isoDateTimeSchema,
+  outcome: z.enum(ATTEMPT_OUTCOMES),
+  outcomeLabel: z.string(),
+  outcomeAt: isoDateTimeSchema.nullable(),
+  /** Подробность сбоя: код HTTP, сетевая ошибка, текст ошибки формата. */
+  failureDetail: z.string().nullable(),
+  /** Ответ исполнителя как пришёл, если его не удалось разобрать. */
+  unparsedResponse: z.string().nullable(),
+});
+
+/** Запрос состояния: кто запросил, когда, исход. */
+export const statusQueryJournalEntrySchema = z.object({
+  type: z.literal('status_query'),
+  at: isoDateTimeSchema,
+  id: z.string(),
+  initiatedBy: z.enum(STATUS_QUERY_INITIATORS),
+  /** Оператор, который запросил состояние; у запросов Системы — `null`. */
+  actor: personSchema.nullable(),
+  finishedAt: isoDateTimeSchema,
+  outcome: z.enum(STATUS_QUERY_OUTCOMES),
+  outcomeLabel: z.string(),
+  failureDetail: z.string().nullable(),
+  unparsedResponse: z.string().nullable(),
+});
+
+/** Сведения исполнителя с вердиктом и исходным видом. */
+export const infoJournalEntrySchema = z.object({
+  type: z.literal('info'),
+  /** Время получения. */
+  at: isoDateTimeSchema,
+  id: z.string(),
+  source: z.enum(INFO_SOURCES),
+  sourceLabel: z.string(),
+  /** Попытка, запрос состояния или сообщение, с которыми пришли сведения. */
+  attemptId: z.uuid().nullable(),
+  statusQueryId: z.string().nullable(),
+  messageId: z.string().nullable(),
+  /** Номер сообщения внутри операции. */
+  seq: z.number().int(),
+  kind: z.enum(INFO_KINDS),
+  kindLabel: z.string(),
+  result: z.object({ paymentDocument: z.string(), executedAt: isoDateTimeSchema }).nullable(),
+  rejection: z.object({ code: z.string(), text: z.string() }).nullable(),
+  verdict: z.enum(VERDICTS),
+  verdictLabel: z.string(),
+  /** Исходный вид: состояние операции или сообщение, как их прислал исполнитель. */
+  raw: z.json(),
+});
+
+/** Исходный вид сведений: JSON как прислал исполнитель. */
+export type RawJson = z.infer<typeof infoJournalEntrySchema>['raw'];
+
+/** Сообщение исполнителя по заданию, которое не удалось разобрать: тело как пришло. */
+export const messageJournalEntrySchema = z.object({
+  type: z.literal('message'),
+  at: isoDateTimeSchema,
+  id: z.string(),
+  parseResult: z.enum(UNPARSED_RESULTS),
+  parseResultLabel: z.string(),
+  body: z.string(),
+  /** Разбор оператором: кто, когда, с каким комментарием. */
+  resolution: z.object({ by: personSchema, at: isoDateTimeSchema, comment: z.string() }).nullable(),
+});
+
+/** Запись журнала действий: человек или Система. */
+export const actionJournalEntrySchema = z.object({
+  type: z.literal('action'),
+  at: isoDateTimeSchema,
+  id: z.string(),
+  /** Вид действия из журнала действий. */
+  action: z.string(),
+  /** Автор; `null` — Система. */
+  actor: personSchema.nullable(),
+  /** Суть; моменты времени — частями, как в карточке инициатора. */
+  text: z.array(textPartSchema),
+  /** Причина или комментарий. */
+  reason: z.string().nullable(),
+});
+
+/** Запись журнала обмена. */
+export const journalEntrySchema = z.discriminatedUnion('type', [
+  attemptJournalEntrySchema,
+  statusQueryJournalEntrySchema,
+  infoJournalEntrySchema,
+  messageJournalEntrySchema,
+  actionJournalEntrySchema,
+]);
+export type JournalEntry = z.infer<typeof journalEntrySchema>;
+
+/**
+ * Карточка задания для оператора: `GET /api/operator/tasks/{number}`. Содержание только для
+ * чтения, статус и техническое состояние, расписание, действия с причинами недоступности,
+ * открытые записи очереди и журнал обмена (ADR-0014, ADR-0016).
+ */
+export const operatorTaskCardSchema = z.object({
+  number: z.number().int(),
+  operationKey: z.uuid(),
+  /** Версия карточки: действия волны 2 присылают её обратно (ADR-0013). */
+  version: z.number().int(),
+  createdAt: isoDateTimeSchema,
+  updatedAt: isoDateTimeSchema,
+  initiator: personSchema,
+  recipient: recipientSchema,
+  amountKopecks: z.number().int(),
+  purpose: z.string(),
+  /** Отметка «Это отдельное задание» при создании. */
+  separateTask: z.boolean(),
+  replacesNumber: z.number().int().nullable(),
+  replacedByNumber: z.number().int().nullable(),
+
+  status: taskStatusSchema,
+  statusLabel: z.string(),
+  techState: techStateSchema,
+  techStateLabel: z.string(),
+  techStateSince: isoDateTimeSchema,
+
+  /** Что и когда система сделает сама; `null` — ничего не запланировано. */
+  nextAction: z.object({ kind: z.enum(NEXT_ACTION_KINDS), at: isoDateTimeSchema }).nullable(),
+  /** Попытка или запрос состояния идёт прямо сейчас. */
+  exchangeInProgress: z.boolean(),
+  /** Начало текущей серии временных сбоев: «Исполнитель недоступен с …». */
+  failingSince: isoDateTimeSchema.nullable(),
+  /** Окончательный ответ «такой операции нет»: после него запросов состояния нет. */
+  notFoundFinalAt: isoDateTimeSchema.nullable(),
+
+  /** Последние применённые сведения. */
+  receiptAt: isoDateTimeSchema.nullable(),
+  infoSource: z.enum(INFO_SOURCES).nullable(),
+  infoSourceLabel: z.string().nullable(),
+  result: z.object({ paymentDocument: z.string(), executedAt: isoDateTimeSchema }).nullable(),
+  rejection: z.object({ code: z.string(), text: z.string() }).nullable(),
+  /** Закрытие «Считать выполненным», если задание сейчас закрыто. */
+  closure: z
+    .object({ closedAt: isoDateTimeSchema, reason: z.string(), closedBy: personSchema.nullable() })
+    .nullable(),
+
+  /** Все пять действий по порядку с признаком доступности и причиной от ядра правил. */
+  actions: z.array(operatorActionAvailabilitySchema),
+  queueRecords: z.array(openQueueRecordSchema),
+  /** Одна хронология, старые записи первыми. */
+  journal: z.array(journalEntrySchema),
+});
+export type OperatorTaskCard = z.infer<typeof operatorTaskCardSchema>;
