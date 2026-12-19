@@ -67,7 +67,8 @@ export async function up(db: Kysely<any>): Promise<void> {
         operation_key uuid NOT NULL REFERENCES operations (operation_key),
         message_number integer NOT NULL CHECK (message_number >= 1),
         kind message_kind NOT NULL,
-        body jsonb NOT NULL,
+        -- json, а не jsonb: тело уходит приложению с тем же порядком полей, с каким записано.
+        body json NOT NULL,
         created_at timestamptz NOT NULL,
         send_at timestamptz NOT NULL,
         send_count integer NOT NULL DEFAULT 0 CHECK (send_count >= 0),
