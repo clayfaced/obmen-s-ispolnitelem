@@ -339,7 +339,7 @@ function planTasks(input: DemoInput, random: SeededRandom): PlannedTask[] {
     ...many(S.closedLateResult, () => task('closedLateResult', businessAgo(6 * HOUR, 4 * DAY))),
     ...many(S.contradiction, () => task('contradiction', businessAgo(3 * HOUR, 5 * DAY))),
     ...many(S.formatError, () => task('formatError', ago(30 * MINUTE, 2 * DAY))),
-    ...many(S.noResult, () => task('noResult', ago(10 * MINUTE, 8 * HOUR))),
+    ...many(S.noResult, () => task('noResult', ago(10 * MINUTE, 4 * HOUR))),
     ...many(S.acceptedRecent, () => task('acceptedRecent', ago(6 * SECOND, 30 * SECOND))),
     ...many(S.sending, () => task('sending', ago(1 * SECOND, 15 * SECOND))),
   ];
@@ -364,11 +364,11 @@ function planTasks(input: DemoInput, random: SeededRandom): PlannedTask[] {
     ),
   ];
 
-  // Большую часть отказов инициаторы уже заменили исправленными; свежие ещё ждут их действия.
+  // Почти все отказы инициаторы уже заменили исправленными; свежие и редкие старые ждут их действия.
   const corrected: PlannedTask[] = [];
   for (const original of rejected) {
     const age = now - original.createdAt.getTime();
-    if (age < 6 * HOUR || !random.chance(0.8)) continue;
+    if (age < 6 * HOUR || !random.chance(0.9)) continue;
     const createdAt = new Date(
       Math.round(
         Math.min(
