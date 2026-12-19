@@ -8,6 +8,7 @@ import { HealthModule } from './health/health.module.js';
 import { ApiExceptionFilter } from './http/api-exception.filter.js';
 import { JsonOnlyGuard } from './http/json-only.guard.js';
 import { loggerModule } from './logging/logging.js';
+import { QueueModule } from './queue/queue.module.js';
 import { RecipientsModule } from './recipients/recipients.module.js';
 import type { Settings } from './settings/settings.js';
 import { SettingsModule } from './settings/settings.module.js';
@@ -27,6 +28,7 @@ export class ApiModule {
         AuthModule.forRoot(settings.profile),
         RecipientsModule,
         TasksModule,
+        QueueModule,
         ExecutorMessagesModule,
       ],
       providers: [
