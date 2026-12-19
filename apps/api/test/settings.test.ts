@@ -51,6 +51,12 @@ describe('Настройки', () => {
     expect(settings.executor.timeoutMs).toBe(10_000);
   });
 
+  it('сессия по умолчанию истекает после 8 часов без обращений', () => {
+    const settings = loadSettings({ ...required, APP_PROFILE: 'production' });
+
+    expect(settings.session.idleTimeoutSeconds).toBe(8 * 60 * 60);
+  });
+
   it('каждое значение переопределяется своей переменной окружения', () => {
     const settings = loadSettings({
       ...required,
@@ -72,6 +78,7 @@ describe('Настройки', () => {
       WORKER_CONCURRENCY: '5',
       LEASE_SECONDS: '15',
       WEB_DIST_DIR: '/srv/web',
+      SESSION_IDLE_TIMEOUT_SECONDS: '600',
     });
 
     expect(settings).toMatchObject({
@@ -90,6 +97,7 @@ describe('Настройки', () => {
         attemptTtlMarginSeconds: 3,
       },
       worker: { pollIntervalMs: 200, batchSize: 20, concurrency: 5, leaseSeconds: 15 },
+      session: { idleTimeoutSeconds: 600 },
     });
   });
 

@@ -5,4 +5,6 @@ import { ru } from 'zod/locales';
 // Настройка выполняется при первом импорте пакета и действует в API и в интерфейсе.
 z.config(ru());
 
+export * from './api-error.js';
+export * from './auth.js';
 export * from './health.js';

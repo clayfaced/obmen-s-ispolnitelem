@@ -53,6 +53,10 @@ export interface Settings {
   };
   thresholds: Thresholds;
   worker: WorkerSettings;
+  session: {
+    /** Сессия скользящая: истекает, если столько секунд не было обращений. */
+    idleTimeoutSeconds: number;
+  };
 }
 
 /** Значения профилей — ADR-0016 и спецификация, раздел «Настройки и профили». */
@@ -131,6 +135,9 @@ export function loadSettings(env: Env): Settings {
       batchSize: read.positiveInt('WORKER_BATCH_SIZE', 10),
       concurrency: read.positiveInt('WORKER_CONCURRENCY', 10),
       leaseSeconds: read.positiveInt('LEASE_SECONDS', 30),
+    },
+    session: {
+      idleTimeoutSeconds: read.positiveInt('SESSION_IDLE_TIMEOUT_SECONDS', 8 * 60 * 60),
     },
   };
   read.throwIfRejected();
