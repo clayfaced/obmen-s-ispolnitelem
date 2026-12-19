@@ -54,9 +54,11 @@ export function operationState(
   };
 }
 
-export const receipt = (operationKey: string): StubReply => ({
+/** Квитанция: операция принята; `delayMs` — исполнитель отвечает не сразу. */
+export const receipt = (operationKey: string, delayMs?: number): StubReply => ({
   status: 200,
   body: { outcome: 'receipt', operation: operationState(operationKey, 'accepted') },
+  delayMs,
 });
 
 export async function startStubExecutor(): Promise<StubExecutor> {
