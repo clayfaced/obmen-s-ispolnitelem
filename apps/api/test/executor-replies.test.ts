@@ -4,6 +4,7 @@ import {
   operationState,
   receipt,
   type StubExecutor,
+  type StubHandler,
   startStubExecutor,
 } from './support/stub-executor.js';
 
@@ -36,9 +37,20 @@ describe('Ответы исполнителя вне обычного пути',
     await stub?.close();
   });
 
-  async function newTask() {
-    const card = await stand.createTask();
-    return { number: card.number, key: await stand.operationKey(card.number) };
+  /**
+   * Новое задание и его ключ операции. Ответ заглушки задаётся до создания: фоновый процесс
+   * берёт задание сразу и под нагрузкой отправляет попытку раньше, чем проверка узнает ключ.
+   */
+  async function newTask(handler: StubHandler) {
+    stub.respondToNew(handler);
+    try {
+      const card = await stand.createTask();
+      const key = await stand.operationKey(card.number);
+      stub.respond(key, handler);
+      return { number: card.number, key };
+    } finally {
+      stub.respondToNew(null);
+    }
   }
 
   function attempts(taskNumber: number) {
@@ -59,11 +71,10 @@ describe('Ответы исполнителя вне обычного пути',
   }
 
   it('прочий 4xx — временный сбой: следующая попытка идёт сама, в логе запись уровня error', async () => {
-    const task = await newTask();
-    stub.respond(task.key, (request) =>
+    const task = await newTask((request) =>
       request.n === 1
         ? { status: 401, body: { error: 'unauthorized', message: 'Нет токена или он неверный' } }
-        : receipt(task.key),
+        : receipt(request.operationKey),
     );
 
     await waitForStatus(task.number, 'accepted');
@@ -110,11 +121,12 @@ describe('Ответы исполнителя вне обычного пути',
   ])(
     'ответ 2xx, который не разобран (%s), уходит в неразобранные, задание повторяется как при временном сбое',
     async (_case, body) => {
-      const task = await newTask();
-      const raw = typeof body === 'function' ? body(task.key) : body;
-      stub.respond(task.key, (request) =>
-        request.n === 1 ? { status: 200, body: raw } : receipt(task.key),
-      );
+      // Тело собирается один раз: в нём время регистрации.
+      let raw: string | undefined;
+      const task = await newTask((request) => {
+        raw ??= typeof body === 'function' ? body(request.operationKey) : body;
+        return request.n === 1 ? { status: 200, body: raw } : receipt(request.operationKey);
+      });
 
       await waitForStatus(task.number, 'accepted');
 
@@ -139,8 +151,9 @@ describe('Ответы исполнителя вне обычного пути',
   );
 
   it('нет ответа дольше таймаута — временный сбой', async () => {
-    const task = await newTask();
-    stub.respond(task.key, (request) => (request.n === 1 ? 'hang' : receipt(task.key)));
+    const task = await newTask((request) =>
+      request.n === 1 ? 'hang' : receipt(request.operationKey),
+    );
 
     await waitForStatus(task.number, 'accepted');
 
@@ -151,8 +164,7 @@ describe('Ответы исполнителя вне обычного пути',
   });
 
   it('ошибка формата останавливает автоповторы до ручного повтора', async () => {
-    const task = await newTask();
-    stub.respond(task.key, () => ({
+    const task = await newTask(() => ({
       status: 400,
       body: {
         error: 'format_error',
@@ -179,12 +191,11 @@ describe('Ответы исполнителя вне обычного пути',
   });
 
   it('ответ на запрос состояния, который не разобран, уходит в неразобранные; следующий запрос приносит результат', async () => {
-    const task = await newTask();
-    stub.respond(task.key, (request) => {
-      if (request.kind === 'attempt') return receipt(task.key);
+    const task = await newTask((request) => {
+      if (request.kind === 'attempt') return receipt(request.operationKey);
       return request.n === 1
         ? { status: 200, body: '{"state":' }
-        : { status: 200, body: operationState(task.key, 'executed') };
+        : { status: 200, body: operationState(request.operationKey, 'executed') };
     });
 
     const done = await waitForStatus(task.number, 'done');

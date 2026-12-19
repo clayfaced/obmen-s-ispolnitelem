@@ -33,6 +33,58 @@ export const contractErrorSchema = z.object({
   message: z.string().optional(),
 });
 
+/** Номер сообщения: целое с 1; потолок — столбец `integer` в БД. */
+const messageNumber = z.int().min(1).max(2_147_483_647);
+
+/**
+ * Сообщение исполнителя на адрес приложения (контракт, часть 2): ключ операции, номер сообщения
+ * внутри операции, вид и содержание этого вида.
+ */
+export const executorMessageSchema = z.discriminatedUnion('kind', [
+  z.object({
+    operationKey: z.uuid(),
+    messageNumber,
+    kind: z.literal('receipt'),
+    receipt: z.object({ registeredAt: isoTime }),
+  }),
+  z.object({
+    operationKey: z.uuid(),
+    messageNumber,
+    kind: z.literal('result'),
+    result: z.object({ paymentDocumentNumber: z.string().min(1), executedAt: isoTime }),
+  }),
+  z.object({
+    operationKey: z.uuid(),
+    messageNumber,
+    kind: z.literal('rejection'),
+    rejection: z.object({ code: z.string(), message: z.string().min(1) }),
+  }),
+]);
+export type ExecutorMessage = z.infer<typeof executorMessageSchema>;
+
+/** Сведения исполнителя из сообщения: номер сообщения — номер сведений (ADR-0006). */
+export function infoFromMessage(message: ExecutorMessage): ExecutorInfo {
+  const seq = message.messageNumber;
+  switch (message.kind) {
+    case 'receipt':
+      return { kind: 'receipt', seq };
+    case 'result':
+      return {
+        kind: 'result',
+        seq,
+        paymentDocument: message.result.paymentDocumentNumber,
+        executedAt: new Date(message.result.executedAt),
+      };
+    case 'rejection':
+      return {
+        kind: 'rejection',
+        seq,
+        reasonCode: message.rejection.code,
+        reasonText: message.rejection.message,
+      };
+  }
+}
+
 /**
  * Сведения исполнителя из состояния операции. `null` — состояние противоречит само себе или
  * пришло по другому ключу операции: такой ответ считается неразобранным.
