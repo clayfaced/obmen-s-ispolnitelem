@@ -99,7 +99,7 @@ function QueueGroupSection({ group, now }: { group: QueueGroup; now: number }) {
 
 /** Строка элемента: номер, получатель и записи, статус, сумма, с какого момента в причине. */
 const ROW =
-  'grid grid-cols-[6rem_1fr_auto] items-center gap-x-4 px-4 py-3 text-sm sm:grid-cols-[6rem_1fr_auto_8rem_9rem]';
+  'grid grid-cols-[5rem_1fr_auto] items-center gap-x-4 px-4 py-3 text-sm sm:grid-cols-[5rem_1fr_13rem_8rem_7rem]';
 
 /**
  * Элемент группы ведёт в карточку задания. Расхождение по операции, которой у нас нет,
@@ -109,9 +109,13 @@ function QueueItemRow({ item, now }: { item: QueueItem; now: number }) {
   const { task } = item;
   const details = (
     <span className="flex min-w-0 flex-col gap-1">
-      {task !== null && (
+      {task !== null ? (
         <span className="truncate" title={task.recipient.name}>
           {task.recipient.name}
+        </span>
+      ) : (
+        <span className="font-mono text-xs break-all" title="Ключ операции">
+          {item.operationKey}
         </span>
       )}
       {item.records.map((record) => (
@@ -134,9 +138,7 @@ function QueueItemRow({ item, now }: { item: QueueItem; now: number }) {
   if (task === null) {
     return (
       <div className={ROW}>
-        <span className="font-mono text-xs break-all text-muted-foreground" title="Ключ операции">
-          {item.operationKey}
-        </span>
+        <span className="text-xs whitespace-nowrap text-muted-foreground">нет задания</span>
         {details}
         <span className="hidden sm:block" />
         <span className="hidden sm:block" />
