@@ -19,6 +19,8 @@ export interface EntrypointExit {
 }
 
 export interface RunningEntrypoint {
+  /** Записи лога, полученные к этому моменту. */
+  logs(): LogRecord[];
   /** Ждёт запись лога, которая подходит под условие. */
   waitForLog(match: (record: LogRecord) => boolean, timeoutMs?: number): Promise<LogRecord>;
   /** Отправляет процессу сигнал. На Windows любой сигнал завершает процесс сразу. */
@@ -69,6 +71,7 @@ export function startEntrypoint(
   });
 
   return {
+    logs: () => [...logs],
     exited,
     kill: (signal = 'SIGTERM') => child.kill(signal),
     waitForLog: (match, timeoutMs = 20_000) =>
