@@ -42,12 +42,34 @@ describe('Эмулятор на чистой БД', () => {
 });
 
 describe('Настройки эмулятора', () => {
-  it('по умолчанию слушает порт 8081', () => {
-    expect(loadSettings({ DATABASE_URL: 'postgres://e:e@localhost:5432/e' }).port).toBe(8081);
+  const required = {
+    DATABASE_URL: 'postgres://e:e@localhost:5432/e',
+    EXECUTOR_TOKEN: 'token',
+    APP_MESSAGES_URL: 'http://localhost:8080/api/executor/messages',
+  };
+
+  it('по умолчанию слушает порт 8081 и исполняет операцию через 10 с', () => {
+    const settings = loadSettings(required);
+
+    expect(settings.port).toBe(8081);
+    expect(settings.rules.executionDelaySeconds).toBe(10);
+  });
+
+  it('без токена и адреса приложения не запускается, ошибка называет обе переменные', () => {
+    const load = () => loadSettings({ DATABASE_URL: required.DATABASE_URL });
+
+    expect(load).toThrow(/EXECUTOR_TOKEN/);
+    expect(load).toThrow(/APP_MESSAGES_URL/);
+  });
+
+  it('заблокированные получатели задаются списком через запятую', () => {
+    const settings = loadSettings({ ...required, BLOCKED_RECIPIENTS: ' R-1, R-2 ,,' });
+
+    expect(settings.rules.blockedRecipientCodes).toEqual(['R-1', 'R-2']);
   });
 
   it('неверное значение не принимается, и ошибка называет переменную', () => {
-    const load = () => loadSettings({ DATABASE_URL: 'postgres://e:e@localhost/e', PORT: 'порт' });
+    const load = () => loadSettings({ ...required, PORT: 'порт' });
 
     expect(load).toThrow(SettingsError);
     expect(load).toThrow(/PORT/);

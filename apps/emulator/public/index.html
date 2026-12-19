@@ -8,25 +8,205 @@
       :root {
         color-scheme: light dark;
         font-family: system-ui, sans-serif;
+        font-size: 14px;
+        --muted: color-mix(in srgb, currentColor 60%, transparent);
+        --line: color-mix(in srgb, currentColor 15%, transparent);
+        --alert-bg: color-mix(in srgb, #d92d20 18%, transparent);
+        --alert: light-dark(#b42318, #ff8a80);
       }
       body {
         margin: 0;
-        padding: 2rem;
+        padding: 1.5rem 2rem;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.5rem 1.5rem;
+        margin-bottom: 1rem;
       }
       h1 {
-        margin: 0 0 0.5rem;
+        margin: 0;
         font-size: 1.25rem;
       }
-      p {
-        margin: 0;
-        opacity: 0.7;
+      a {
+        color: inherit;
+      }
+      dl {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 1.5rem;
+        margin: 0 0 1rem;
+      }
+      dt {
+        color: var(--muted);
+      }
+      dd {
+        margin: 0 0 0 0.35rem;
+      }
+      dl div {
+        display: flex;
+      }
+      .status {
+        color: var(--muted);
+        margin: 0 0 0.5rem;
+      }
+      .status.error {
+        color: var(--alert);
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+      }
+      th,
+      td {
+        padding: 0.4rem 0.6rem;
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        font-weight: 600;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .key {
+        font-family: ui-monospace, monospace;
+        font-size: 0.9em;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      tr.repeated {
+        background: var(--alert-bg);
+      }
+      tr.repeated .count {
+        color: var(--alert);
+        font-weight: 700;
       }
     </style>
   </head>
   <body>
-    <main>
+    <header>
       <h1>Пульт эмулятора</h1>
-      <p>Операций пока нет</p>
-    </main>
+      <a href="/openapi.yaml">Описание контракта (OpenAPI)</a>
+    </header>
+    <dl id="rules" aria-label="Правила исполнителя"></dl>
+    <p id="status" class="status" role="status">Загружаем операции…</p>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Ключ операции</th>
+          <th scope="col">Получатель</th>
+          <th scope="col" class="num">Сумма</th>
+          <th scope="col">Состояние</th>
+          <th scope="col" class="num">Исполнений</th>
+          <th scope="col">Зарегистрирована</th>
+          <th scope="col">Итог</th>
+        </tr>
+      </thead>
+      <tbody id="operations"></tbody>
+    </table>
+    <script type="module">
+      // Пульт опрашивает API пульта. Данные операций пришли извне, поэтому в разметку
+      // они попадают только как текст.
+      const POLL_MS = 2000;
+      const STATES = { accepted: 'Принята', executed: 'Исполнена', rejected: 'Отклонена' };
+      const rubles = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB' });
+      const time = (iso) => (iso ? new Date(iso).toLocaleString('ru-RU') : '');
+
+      const el = (tag, text, className) => {
+        const node = document.createElement(tag);
+        if (text !== undefined) node.textContent = text;
+        if (className) node.className = className;
+        return node;
+      };
+
+      async function load(path) {
+        const response = await fetch(`/console/api${path}`, { cache: 'no-store' });
+        if (!response.ok) throw new Error(`API пульта ответил ${response.status}`);
+        return response.json();
+      }
+
+      function showRules(rules) {
+        const items = [
+          ['Лимит суммы', rubles.format(rules.amountLimitKopecks / 100)],
+          [
+            'Заблокированные получатели',
+            rules.blockedRecipientCodes.length > 0 ? rules.blockedRecipientCodes.join(', ') : 'нет',
+          ],
+          ['Исполнение через', `${rules.executionDelaySeconds} с после регистрации`],
+        ];
+        document.getElementById('rules').replaceChildren(
+          ...items.map(([term, value]) => {
+            const item = el('div');
+            item.append(el('dt', `${term}:`), el('dd', value));
+            return item;
+          }),
+        );
+      }
+
+      function outcome(operation) {
+        if (operation.result) {
+          return `Платёжный документ ${operation.result.paymentDocumentNumber}, ${time(operation.result.executedAt)}`;
+        }
+        if (operation.rejection) return operation.rejection.message;
+        if (operation.executeAt) return `Исполнение в ${time(operation.executeAt)}`;
+        return 'Исполнение не запланировано';
+      }
+
+      function row(operation) {
+        const tr = el('tr', undefined, operation.executionCount > 1 ? 'repeated' : '');
+        const recipient = el('td', operation.recipient.name);
+        recipient.append(el('div', operation.recipient.code, 'muted'));
+        const count = el('td', String(operation.executionCount), 'num count');
+        if (operation.executionCount > 1) count.title = 'Операция исполнена больше одного раза';
+        tr.append(
+          el('td', operation.operationKey, 'key'),
+          recipient,
+          el('td', rubles.format(operation.amountKopecks / 100), 'num'),
+          el('td', STATES[operation.state] ?? operation.state),
+          count,
+          el('td', time(operation.registeredAt)),
+          el('td', outcome(operation)),
+        );
+        return tr;
+      }
+
+      function showOperations({ total, items }) {
+        document.getElementById('operations').replaceChildren(...items.map(row));
+        const status = document.getElementById('status');
+        status.className = 'status';
+        status.textContent =
+          total === 0
+            ? 'Операций пока нет'
+            : total > items.length
+              ? `Операций: ${total}, показаны последние ${items.length}`
+              : `Операций: ${total}`;
+      }
+
+      async function poll() {
+        try {
+          const [rules, operations] = await Promise.all([
+            load('/settings'),
+            load('/operations?limit=100'),
+          ]);
+          showRules(rules);
+          showOperations(operations);
+        } catch {
+          const status = document.getElementById('status');
+          status.className = 'status error';
+          status.textContent = 'Нет связи с эмулятором, пробуем снова';
+        }
+        setTimeout(poll, POLL_MS);
+      }
+
+      poll();
+    </script>
   </body>
 </html>

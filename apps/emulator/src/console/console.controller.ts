@@ -1,0 +1,146 @@
+import {
+  Controller,
+  DefaultValuePipe,
+  Get,
+  Inject,
+  NotFoundException,
+  Param,
+  ParseIntPipe,
+  ParseUUIDPipe,
+  Query,
+} from '@nestjs/common';
+import type { Selectable } from 'kysely';
+import { DATABASE } from '../db/database.module.js';
+import type { Database } from '../db/database.js';
+import type { OutgoingMessagesTable, ReceivedAttemptsTable } from '../db/schema.js';
+import { type OperationRow, rejectionOf, resultOf } from '../operations/operation-view.js';
+import type { ExecutorRules } from '../operations/rules.js';
+import { RulesService } from '../operations/rules.service.js';
+
+/**
+ * API пульта эмулятора — для пульта, автотестов и демо-сценариев. Входа нет:
+ * пульт не относится к ролям приложения (ADR-0010).
+ */
+@Controller('console/api')
+export class ConsoleController {
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    private readonly rules: RulesService,
+  ) {}
+
+  /** Полученные операции, новые сверху, со счётчиком исполнений. */
+  @Get('operations')
+  async operations(
+    @Query('limit', new DefaultValuePipe(100), ParseIntPipe) limit: number,
+  ): Promise<{ total: number; items: ConsoleOperation[] }> {
+    const [rows, total] = await Promise.all([
+      this.db
+        .selectFrom('operations')
+        .selectAll()
+        .orderBy('registered_at', 'desc')
+        .orderBy('operation_key')
+        .limit(Math.min(Math.max(limit, 1), 1_000))
+        .execute(),
+      this.db
+        .selectFrom('operations')
+        .select((eb) => eb.fn.countAll<string>().as('count'))
+        .executeTakeFirstOrThrow(),
+    ]);
+    return { total: Number(total.count), items: rows.map(toConsoleOperation) };
+  }
+
+  /** Одна операция с исходящими сообщениями и полученными попытками. */
+  @Get('operations/:operationKey')
+  async operation(
+    @Param('operationKey', new ParseUUIDPipe()) operationKey: string,
+  ): Promise<ConsoleOperationDetails> {
+    const row = await this.db
+      .selectFrom('operations')
+      .selectAll()
+      .where('operation_key', '=', operationKey)
+      .executeTakeFirst();
+    if (!row) throw new NotFoundException('Такой операции нет');
+    const [messages, attempts] = await Promise.all([
+      this.db
+        .selectFrom('outgoing_messages')
+        .selectAll()
+        .where('operation_key', '=', operationKey)
+        .orderBy('id')
+        .execute(),
+      this.db
+        .selectFrom('received_attempts')
+        .selectAll()
+        .where('operation_key', '=', operationKey)
+        .orderBy('id')
+        .execute(),
+    ]);
+    return {
+      ...toConsoleOperation(row),
+      messages: messages.map(toConsoleMessage),
+      attempts: attempts.map(toConsoleAttempt),
+    };
+  }
+
+  /** Правила исполнителя, которые действуют сейчас. */
+  @Get('settings')
+  settings(): Promise<ExecutorRules> {
+    return this.rules.read();
+  }
+}
+
+export interface ConsoleOperation {
+  operationKey: string;
+  registeredAt: string;
+  state: string;
+  executionCount: number;
+  executeAt: string | null;
+  lastMessageNumber: number;
+  recipient: { code: string; name: string };
+  amountKopecks: number;
+  purpose: string;
+  result: { paymentDocumentNumber: string; executedAt: string } | null;
+  rejection: { code: string; message: string } | null;
+}
+
+export interface ConsoleOperationDetails extends ConsoleOperation {
+  messages: ReturnType<typeof toConsoleMessage>[];
+  attempts: ReturnType<typeof toConsoleAttempt>[];
+}
+
+function toConsoleOperation(row: OperationRow): ConsoleOperation {
+  return {
+    operationKey: row.operation_key,
+    registeredAt: row.registered_at.toISOString(),
+    state: row.state,
+    executionCount: row.execution_count,
+    executeAt: row.execute_at?.toISOString() ?? null,
+    lastMessageNumber: row.last_message_number,
+    recipient: { code: row.recipient_code, name: row.recipient_name },
+    amountKopecks: Number(row.amount_kopecks),
+    purpose: row.purpose,
+    result: resultOf(row),
+    rejection: rejectionOf(row),
+  };
+}
+
+function toConsoleMessage(row: Selectable<OutgoingMessagesTable>) {
+  return {
+    messageNumber: row.message_number,
+    kind: row.kind,
+    body: row.body,
+    sendAt: row.send_at.toISOString(),
+    sendCount: row.send_count,
+    deliveredAt: row.delivered_at?.toISOString() ?? null,
+    lastError: row.last_error,
+  };
+}
+
+function toConsoleAttempt(row: Selectable<ReceivedAttemptsTable>) {
+  return {
+    attemptId: row.attempt_id,
+    attemptNumber: row.attempt_number,
+    expiresAt: row.expires_at.toISOString(),
+    receivedAt: row.received_at.toISOString(),
+    outcome: row.outcome,
+  };
+}
