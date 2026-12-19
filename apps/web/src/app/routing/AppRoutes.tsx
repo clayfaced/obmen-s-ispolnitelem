@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { Navigate, Route, Routes } from 'react-router';
+import { InitiatorTaskPage } from '@/pages/initiator-task';
 import { LoginPage } from '@/pages/login';
 import { MyTasksPage } from '@/pages/my-tasks';
+import { NewTaskPage } from '@/pages/new-task';
 import { OperatorQueuePage } from '@/pages/operator-queue';
 import { sessionQuery } from '@/shared/auth';
 import { homePathFor, routes } from '@/shared/config/routes';
@@ -19,6 +21,8 @@ export function AppRoutes() {
       <Route path={routes.initiator.root} element={<RequireRole role="initiator" />}>
         <Route index element={<Navigate to={routes.initiator.tasks} replace />} />
         <Route path={routes.initiator.tasks} element={<MyTasksPage />} />
+        <Route path={routes.initiator.newTask} element={<NewTaskPage />} />
+        <Route path={routes.initiator.task} element={<InitiatorTaskPage />} />
         <Route path="*" element={<Navigate to={routes.initiator.tasks} replace />} />
       </Route>
 

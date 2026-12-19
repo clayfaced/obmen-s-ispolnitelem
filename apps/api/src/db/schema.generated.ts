@@ -5,13 +5,60 @@
 
 import type { ColumnType } from "kysely";
 
+export type AuditAction = "closed" | "receipt" | "rejection" | "replaced" | "result" | "resumed" | "task_created";
+
+export type AuditObject = "executor_message" | "queue_record" | "reconciliation_run" | "task";
+
 export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
   ? ColumnType<S, I | undefined, U>
   : ColumnType<T, T | undefined, T>;
 
+export type InfoKind = "none" | "receipt" | "rejection" | "result";
+
+export type InfoSource = "attempt" | "message" | "reconciliation" | "status_query";
+
+export type Int8 = ColumnType<string, bigint | number | string, bigint | number | string>;
+
+export type Json = JsonValue;
+
+export type JsonArray = JsonValue[];
+
+export type JsonObject = {
+  [x: string]: JsonValue | undefined;
+};
+
+export type JsonPrimitive = boolean | number | string | null;
+
+export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
+
+export type ManualAttempt = "resume" | "retry_now";
+
+export type TaskStatus = "accepted" | "closed" | "done" | "rejected" | "sending";
+
+export type TechState = "awaiting_attempt" | "awaiting_result" | "closed_with_receipt" | "closed_without_receipt" | "rejection_received" | "result_received" | "stopped_format_error";
+
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
 export type UserRole = "initiator" | "operator";
+
+export interface AuditLog {
+  action: AuditAction;
+  actor_id: number | null;
+  at: Generated<Timestamp>;
+  details: Json | null;
+  id: Generated<Int8>;
+  object: AuditObject;
+  reason: string | null;
+  summary: string;
+  task_number: number | null;
+  task_version: number | null;
+}
+
+export interface Recipients {
+  code: string;
+  id: Generated<number>;
+  name: string;
+}
 
 export interface Sessions {
   created_at: Generated<Timestamp>;
@@ -19,6 +66,46 @@ export interface Sessions {
   last_seen_at: Generated<Timestamp>;
   token_hash: Buffer;
   user_id: number;
+}
+
+export interface Tasks {
+  amount_kopecks: Int8;
+  close_reason: string | null;
+  closed: Generated<boolean>;
+  closed_at: Timestamp | null;
+  closed_by: number | null;
+  created_at: Generated<Timestamp>;
+  ever_closed: Generated<boolean>;
+  executed_at: Timestamp | null;
+  failing_since: Timestamp | null;
+  format_stopped: Generated<boolean>;
+  info_kind: Generated<InfoKind>;
+  info_seq: Generated<number>;
+  info_source: InfoSource | null;
+  initiator_id: number;
+  last_attempt_expires_at: Timestamp | null;
+  lease_expires_at: Timestamp | null;
+  next_action_at: Timestamp | null;
+  not_found_final_at: Timestamp | null;
+  number: Generated<number>;
+  operation_key: string;
+  payment_document: string | null;
+  pending_manual_attempt: ManualAttempt | null;
+  purpose: string;
+  receipt_at: Timestamp | null;
+  recipient_id: number;
+  rejection_code: string | null;
+  rejection_text: string | null;
+  replaces_number: number | null;
+  retry_pause_seconds: number | null;
+  separate_task: Generated<boolean>;
+  status: Generated<TaskStatus>;
+  status_query_interval_seconds: number | null;
+  submission_key: string;
+  tech_state: Generated<TechState>;
+  tech_state_since: Generated<Timestamp>;
+  updated_at: Generated<Timestamp>;
+  version: Generated<number>;
 }
 
 export interface Users {
@@ -31,6 +118,9 @@ export interface Users {
 }
 
 export interface DB {
+  audit_log: AuditLog;
+  recipients: Recipients;
   sessions: Sessions;
+  tasks: Tasks;
   users: Users;
 }

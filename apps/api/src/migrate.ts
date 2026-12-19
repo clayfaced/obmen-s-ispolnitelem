@@ -2,6 +2,7 @@ import { seedDemoAccounts } from './auth/demo-accounts.js';
 import { createDatabase } from './db/database.js';
 import { migrateToLatest } from './db/migrate.js';
 import { createLogger } from './logging/logging.js';
+import { seedRecipients } from './recipients/demo-recipients.js';
 import { loadSettingsOrExit } from './startup.js';
 
 // Точка входа разового сервиса `migrate`: применяет миграции, на пустой БД заполняет демо-данные
@@ -21,6 +22,13 @@ try {
     accounts > 0
       ? `Созданы демо-учётные записи: ${accounts}`
       : 'Пользователи уже есть, демо-учётные записи не создаются',
+  );
+  // Справочник получателей тоже нужен в любом профиле: в приложении он не редактируется (ADR-0015).
+  const recipients = await seedRecipients(db);
+  logger.info(
+    recipients > 0
+      ? `Заполнен справочник получателей: ${recipients}`
+      : 'Справочник получателей уже заполнен',
   );
 } catch (error) {
   logger.fatal({ err: error }, error instanceof Error ? error.message : 'Миграции не применены');
