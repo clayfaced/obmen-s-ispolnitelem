@@ -5,6 +5,7 @@ import {
   receipt,
   type StubExecutor,
   type StubHandler,
+  onAttempt,
   startStubExecutor,
 } from './support/stub-executor.js';
 import { sleepUntil, UNTIL } from './support/wait.js';
@@ -75,10 +76,12 @@ describe('Ответы исполнителя вне обычного пути',
   }
 
   it('прочий 4xx — временный сбой: следующая попытка идёт сама, в логе запись уровня error', async () => {
-    const task = await newTask((request) =>
-      request.n === 1
-        ? { status: 401, body: { error: 'unauthorized', message: 'Нет токена или он неверный' } }
-        : receipt(request.operationKey),
+    const task = await newTask(
+      onAttempt((request) =>
+        request.n === 1
+          ? { status: 401, body: { error: 'unauthorized', message: 'Нет токена или он неверный' } }
+          : receipt(request.operationKey),
+      ),
     );
 
     await waitForStatus(task.number, 'accepted');
@@ -127,10 +130,12 @@ describe('Ответы исполнителя вне обычного пути',
     async (_case, body) => {
       // Тело собирается один раз: в нём время регистрации.
       let raw: string | undefined;
-      const task = await newTask((request) => {
-        raw ??= typeof body === 'function' ? body(request.operationKey) : body;
-        return request.n === 1 ? { status: 200, body: raw } : receipt(request.operationKey);
-      });
+      const task = await newTask(
+        onAttempt((request) => {
+          raw ??= typeof body === 'function' ? body(request.operationKey) : body;
+          return request.n === 1 ? { status: 200, body: raw } : receipt(request.operationKey);
+        }),
+      );
 
       await waitForStatus(task.number, 'accepted');
 
@@ -155,8 +160,8 @@ describe('Ответы исполнителя вне обычного пути',
   );
 
   it('нет ответа дольше таймаута — временный сбой', async () => {
-    const task = await newTask((request) =>
-      request.n === 1 ? 'hang' : receipt(request.operationKey),
+    const task = await newTask(
+      onAttempt((request) => (request.n === 1 ? 'hang' : receipt(request.operationKey))),
     );
 
     await waitForStatus(task.number, 'accepted');
@@ -168,13 +173,15 @@ describe('Ответы исполнителя вне обычного пути',
   });
 
   it('ошибка формата останавливает автоповторы до ручного повтора', async () => {
-    const task = await newTask(() => ({
-      status: 400,
-      body: {
-        error: 'format_error',
-        message: 'Запрос не разобран: payout.purpose: слишком длинное',
-      },
-    }));
+    const task = await newTask(
+      onAttempt(() => ({
+        status: 400,
+        body: {
+          error: 'format_error',
+          message: 'Запрос не разобран: payout.purpose: слишком длинное',
+        },
+      })),
+    );
 
     const card = await vi.waitFor(async () => {
       const current = await stand.card(task.number);
@@ -192,7 +199,7 @@ describe('Ответы исполнителя вне обычного пути',
       .where('task_number', '=', task.number)
       .executeTakeFirstOrThrow();
     await sleepUntil(failed.outcome_at!.getTime() + RETRY_PAUSE_SECONDS * 1_000 + 100);
-    const control = await newTask((request) => receipt(request.operationKey));
+    const control = await newTask(onAttempt((request) => receipt(request.operationKey)));
     await waitForStatus(control.number, 'accepted');
 
     expect(await attempts(task.number)).toEqual([

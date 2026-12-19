@@ -23,7 +23,8 @@ export type StubHandler = (request: StubRequest) => StubReply;
 /**
  * Заглушка исполнителя для проверок уровня 2: отвечает на попытку и запрос состояния так, как
  * задала проверка, — в том числе ответами, которых настоящий эмулятор не даёт. По умолчанию
- * отвечает квитанцией. Настоящий эмулятор — на стенде уровня 3.
+ * отвечает на попытку квитанцией, на запрос состояния — «принята». Настоящий эмулятор — на стенде
+ * уровня 3.
  */
 export interface StubExecutor {
   url: string;
@@ -31,7 +32,7 @@ export interface StubExecutor {
   /** Как отвечать по этому ключу операции. */
   respond(operationKey: string, handler: StubHandler): void;
   /**
-   * Как отвечать по ключам без своего ответа; `null` — квитанцией. Для задания, которое
+   * Как отвечать по ключам без своего ответа; `null` — как по умолчанию. Для задания, которое
    * фоновый процесс берёт сразу: попытка может прийти раньше, чем проверка узнает ключ операции.
    */
   respondToNew(handler: StubHandler | null): void;
@@ -70,6 +71,21 @@ export const receipt = (operationKey: string, until?: Promise<unknown>): StubRep
   until,
 });
 
+/**
+ * Ответ на попытку задаёт проверка, на запрос состояния — «принята». После квитанции фоновый
+ * процесс сам спрашивает состояние, и на медленной машине это случается раньше, чем проверка
+ * прочтёт итог: запрос не должен получать ответ, предназначенный попытке.
+ */
+export function onAttempt(reply: (request: StubRequest) => StubReply): StubHandler {
+  return (request) =>
+    request.kind === 'attempt'
+      ? reply(request)
+      : { status: 200, body: operationState(request.operationKey, 'accepted') };
+}
+
+/** Ответ по умолчанию: попытка принята, запрос состояния — «принята». */
+const byDefault = onAttempt((request) => receipt(request.operationKey));
+
 export async function startStubExecutor(): Promise<StubExecutor> {
   const requests: StubRequest[] = [];
   const handlers = new Map<string, StubHandler>();
@@ -98,7 +114,7 @@ export async function startStubExecutor(): Promise<StubExecutor> {
       };
       requests.push(request);
 
-      const handler = handlers.get(operationKey) ?? fallback ?? (() => receipt(operationKey));
+      const handler = handlers.get(operationKey) ?? fallback ?? byDefault;
       const reply = handler(request);
       if (reply === 'hang') {
         hanging.add(res);

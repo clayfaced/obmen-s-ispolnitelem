@@ -6,7 +6,12 @@ import { writeDecision } from '../src/tasks/write-decision.js';
 import { createWorkerApp } from '../src/worker-app.js';
 import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
 import { testSettings } from './support/settings.js';
-import { receipt, type StubExecutor, startStubExecutor } from './support/stub-executor.js';
+import {
+  onAttempt,
+  receipt,
+  type StubExecutor,
+  startStubExecutor,
+} from './support/stub-executor.js';
 import { UNTIL } from './support/wait.js';
 
 /** Пауза автоповтора на стенде, с. */
@@ -123,7 +128,10 @@ describe('Пока обмен в пути', () => {
   it('оператор закрыл задание, пока попытка в пути, а исполнитель её принял: квитанция применена, задание в очереди как «Сведения после закрытия»', async () => {
     const task = await newTask();
     const gate = Promise.withResolvers<void>();
-    stub.respond(task.key, () => receipt(task.key, gate.promise));
+    stub.respond(
+      task.key,
+      onAttempt(() => receipt(task.key, gate.promise)),
+    );
     worker = await startWorker();
     await vi.waitFor(() => expect(stub.received(task.key, 'attempt')).toHaveLength(1), UNTIL);
 
@@ -153,8 +161,11 @@ describe('Пока обмен в пути', () => {
   it('оператор нажал «Повторить сейчас», пока попытка в пути: после сбоя следующая попытка идёт сразу, а не через паузу', async () => {
     const task = await newTask();
     const gate = Promise.withResolvers<void>();
-    stub.respond(task.key, (request) =>
-      request.n === 1 ? { status: 503, until: gate.promise } : receipt(task.key),
+    stub.respond(
+      task.key,
+      onAttempt((request) =>
+        request.n === 1 ? { status: 503, until: gate.promise } : receipt(task.key),
+      ),
     );
     worker = await startWorker();
     await vi.waitFor(() => expect(stub.received(task.key, 'attempt')).toHaveLength(1), UNTIL);
@@ -184,7 +195,10 @@ describe('Пока обмен в пути', () => {
 
   it('процесс убит посреди попытки: после аренды другой процесс повторяет её с новым идентификатором, брошенная получает «исход неизвестен»', async () => {
     const task = await newTask();
-    stub.respond(task.key, (request) => (request.n === 1 ? 'hang' : receipt(task.key)));
+    stub.respond(
+      task.key,
+      onAttempt((request) => (request.n === 1 ? 'hang' : receipt(task.key))),
+    );
     // Аренда убиваемого процесса короткая: замена подхватит попытку через секунды. Процесс убит
     // раньше, чем она истечёт: иначе он сам взял бы своё задание снова.
     const doomed = await stand.startWorker({ LEASE_SECONDS: '8' });
@@ -215,7 +229,10 @@ describe('Пока обмен в пути', () => {
   it('остановка процесса: новые задания не берутся, начатый обмен завершается и его исход записан', async () => {
     const started = await newTask();
     const gate = Promise.withResolvers<void>();
-    stub.respond(started.key, () => receipt(started.key, gate.promise));
+    stub.respond(
+      started.key,
+      onAttempt(() => receipt(started.key, gate.promise)),
+    );
     worker = await startWorker();
     await vi.waitFor(() => expect(stub.received(started.key, 'attempt')).toHaveLength(1), UNTIL);
 
