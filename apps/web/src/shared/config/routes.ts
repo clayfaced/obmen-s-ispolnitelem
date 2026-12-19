@@ -17,6 +17,9 @@ export const routes = {
   operator: {
     root: '/operator',
     queue: '/operator/queue',
+    tasks: '/operator/tasks',
+    /** Карточка задания: адрес — {@link operatorTaskPath}. */
+    task: '/operator/tasks/:number',
   },
 } as const;
 
@@ -28,4 +31,9 @@ export function homePathFor(role: Role): string {
 /** Карточка задания инициатора: «/initiator/tasks/1024». */
 export function initiatorTaskPath(number: number): string {
   return `${routes.initiator.tasks}/${number}`;
+}
+
+/** Карточка задания оператора: «/operator/tasks/1024». */
+export function operatorTaskPath(number: number): string {
+  return `${routes.operator.tasks}/${number}`;
 }

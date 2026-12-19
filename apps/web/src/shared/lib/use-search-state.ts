@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { type NavigateOptions, useSearchParams } from 'react-router';
+import type { z } from 'zod';
 
 /** Как состояние страницы лежит в адресе: чтение с значениями по умолчанию и запись без них. */
 export interface SearchCodec<State> {
@@ -30,4 +31,15 @@ export function useSearchState<State>(codec: SearchCodec<State>) {
   );
 
   return [state, update] as const;
+}
+
+/**
+ * Значение параметра адреса по схеме параметра API. Неверное или пустое — `undefined`:
+ * кодек подставляет значение по умолчанию, и мусор в адресе не ломает страницу.
+ */
+export function readParam<Schema extends z.ZodType>(
+  schema: Schema,
+  raw: string | string[] | null,
+): z.output<Schema> | undefined {
+  return schema.safeParse(raw ?? undefined).data;
 }

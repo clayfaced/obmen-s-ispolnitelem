@@ -5,6 +5,8 @@ import { LoginPage } from '@/pages/login';
 import { MyTasksPage } from '@/pages/my-tasks';
 import { NewTaskPage } from '@/pages/new-task';
 import { OperatorQueuePage } from '@/pages/operator-queue';
+import { OperatorTaskPage } from '@/pages/operator-task';
+import { OperatorTasksPage } from '@/pages/operator-tasks';
 import { sessionQuery } from '@/shared/auth';
 import { homePathFor, routes } from '@/shared/config/routes';
 import { RequireRole } from './RequireRole';
@@ -29,6 +31,8 @@ export function AppRoutes() {
       <Route path={routes.operator.root} element={<RequireRole role="operator" />}>
         <Route index element={<Navigate to={routes.operator.queue} replace />} />
         <Route path={routes.operator.queue} element={<OperatorQueuePage />} />
+        <Route path={routes.operator.tasks} element={<OperatorTasksPage />} />
+        <Route path={routes.operator.task} element={<OperatorTaskPage />} />
         <Route path="*" element={<Navigate to={routes.operator.queue} replace />} />
       </Route>
 

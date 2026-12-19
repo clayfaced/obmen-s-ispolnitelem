@@ -9,6 +9,7 @@ import { useQuery } from '@tanstack/react-query';
 import { functionalUpdate, type PaginationState, type SortingState } from '@tanstack/react-table';
 import { useCallback, useEffect, useMemo } from 'react';
 import { Link, type NavigateOptions, useNavigate } from 'react-router';
+import { TaskStatusFilter } from '@/entities/task';
 import { initiatorCountersQuery } from '@/shared/api';
 import { initiatorTaskPath, routes } from '@/shared/config/routes';
 import { useSearchState } from '@/shared/lib/use-search-state';
@@ -30,7 +31,6 @@ import {
   toApiQuery,
 } from '../model/my-tasks-search';
 import { myTasksColumns } from './my-tasks-columns';
-import { StatusFilter } from './StatusFilter';
 
 const NO_ROWS: InitiatorTaskListItem[] = [];
 
@@ -110,7 +110,10 @@ export function MyTasksPage() {
             </Badge>
           )}
         </Toggle>
-        <StatusFilter value={search.status} onValueChange={(status) => setFilters({ status })} />
+        <TaskStatusFilter
+          value={search.status}
+          onValueChange={(status) => setFilters({ status })}
+        />
         <PeriodPicker
           label="Создано"
           placeholder="Период создания"

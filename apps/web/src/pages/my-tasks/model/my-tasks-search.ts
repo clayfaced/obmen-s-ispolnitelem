@@ -7,9 +7,8 @@ import {
   type SortParam,
   type TaskStatus,
 } from '@obmen/contracts';
-import type { z } from 'zod';
 import { type DayPeriod, formatDay, parseDay, periodToInstants } from '@/shared/lib/period';
-import type { SearchCodec } from '@/shared/lib/use-search-state';
+import { readParam as read, type SearchCodec } from '@/shared/lib/use-search-state';
 
 /** Фильтры над таблицей «Моих заданий». */
 export interface MyTasksFilters {
@@ -28,14 +27,6 @@ export interface MyTasksSearch extends MyTasksFilters {
 }
 
 const params = initiatorTaskListQuerySchema.shape;
-
-/** Значение параметра по схеме API; неверное или пустое — значение по умолчанию. */
-function read<Schema extends z.ZodType>(
-  schema: Schema,
-  raw: string | string[] | null,
-): z.output<Schema> | undefined {
-  return schema.safeParse(raw ?? undefined).data;
-}
 
 /**
  * Адрес страницы ↔ состояние списка. Параметры те же, что у API, кроме периода: в адресе —

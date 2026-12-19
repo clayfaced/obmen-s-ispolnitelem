@@ -1,5 +1,6 @@
 import { format, isSameDay } from 'date-fns';
 import { ru } from 'date-fns/locale';
+import type { TextPart } from '@obmen/contracts';
 
 const amountFormat = new Intl.NumberFormat('ru-RU', {
   style: 'currency',
@@ -34,4 +35,14 @@ export function formatMoment(iso: string, now = new Date()): string {
 /** Дата и время в списке, коротко и в поясе браузера: «19 дек. 2026, 12:03». */
 export function formatShortDateTime(iso: string): string {
   return format(new Date(iso), 'd MMM yyyy, HH:mm', { locale: ru });
+}
+
+/** Время события обмена с секундами: «19 дек. 2026, 12:03:15». */
+export function formatPreciseDateTime(iso: string): string {
+  return format(new Date(iso), 'd MMM yyyy, HH:mm:ss', { locale: ru });
+}
+
+/** Пояснение из частей: моменты времени — в поясе браузера, как во фразе. */
+export function formatTextParts(parts: readonly TextPart[]): string {
+  return parts.map((part) => (typeof part === 'string' ? part : formatMoment(part.at))).join('');
 }
