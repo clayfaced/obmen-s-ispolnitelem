@@ -1,10 +1,22 @@
 import { z } from 'zod';
+import {
+  enumListParamSchema,
+  flagParamSchema,
+  listPageSchema,
+  pageParamSchema,
+  pageSizeParamSchema,
+  periodParamsShape,
+  searchParamSchema,
+  sortParamSchema,
+  withPeriodOrder,
+} from './lists.js';
 import { recipientSchema } from './recipients.js';
 import {
   amountKopecksSchema,
   amountRublesSchema,
   isoDateTimeSchema,
   purposeSchema,
+  TASK_STATUSES,
   taskStatusSchema,
 } from './tasks.js';
 
@@ -117,3 +129,61 @@ export const initiatorTaskCardSchema = z.object({
   timeline: z.array(timelineEntrySchema),
 });
 export type InitiatorTaskCard = z.infer<typeof initiatorTaskCardSchema>;
+
+/** Поля сортировки «Моих заданий». Статусы сортируются в порядке {@link TASK_STATUSES}. */
+export const INITIATOR_TASK_SORT_FIELDS = ['number', 'updatedAt', 'amount', 'status'] as const;
+export type InitiatorTaskSortField = (typeof INITIATOR_TASK_SORT_FIELDS)[number];
+
+/** Сортировка по умолчанию: сначала недавно изменённые. */
+export const DEFAULT_INITIATOR_TASK_SORT = '-updatedAt';
+
+/**
+ * Параметры `GET /api/initiator/tasks`.
+ *
+ * - `status` — один или несколько статусов через запятую.
+ * - `from`, `to` — период создания задания: `from` включительно, `to` не включая.
+ * - `q` — номер задания («1024», «№ 1024») или часть названия получателя.
+ * - `needsAction` — только «Требуют моего действия»: «Отклонено» без замены.
+ * - `page` с 1, `size` — 25, 50 или 100, `sort` — `поле` или `-поле`.
+ */
+export const initiatorTaskListQuerySchema = withPeriodOrder(
+  z.object({
+    status: enumListParamSchema(
+      TASK_STATUSES,
+      `Статус: одно или несколько из ${TASK_STATUSES.join(', ')}`,
+    ),
+    ...periodParamsShape,
+    q: searchParamSchema,
+    needsAction: flagParamSchema,
+    page: pageParamSchema,
+    size: pageSizeParamSchema,
+    sort: sortParamSchema(INITIATOR_TASK_SORT_FIELDS, DEFAULT_INITIATOR_TASK_SORT),
+  }),
+);
+/** Параметры списка после проверки: значения по умолчанию подставлены. */
+export type InitiatorTaskListQuery = z.output<typeof initiatorTaskListQuerySchema>;
+
+/** Строка «Моих заданий». */
+export const initiatorTaskListItemSchema = z.object({
+  number: z.number().int(),
+  createdAt: isoDateTimeSchema,
+  updatedAt: isoDateTimeSchema,
+  recipient: recipientSchema,
+  amountKopecks: z.number().int(),
+  status: taskStatusSchema,
+  statusLabel: z.string(),
+  /** «Требует моего действия»: «Отклонено» без замены. */
+  actionRequired: z.boolean(),
+});
+export type InitiatorTaskListItem = z.infer<typeof initiatorTaskListItemSchema>;
+
+/** Ответ `GET /api/initiator/tasks`: страница своих заданий и их общее число по фильтрам. */
+export const initiatorTaskListSchema = listPageSchema(initiatorTaskListItemSchema);
+export type InitiatorTaskList = z.infer<typeof initiatorTaskListSchema>;
+
+/** Ответ `GET /api/initiator/counters`. */
+export const initiatorCountersSchema = z.object({
+  /** «Требуют моего действия»: свои задания «Отклонено» без замены. */
+  needsAction: z.number().int(),
+});
+export type InitiatorCounters = z.infer<typeof initiatorCountersSchema>;

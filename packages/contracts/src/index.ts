@@ -9,5 +9,6 @@ export * from './api-error.js';
 export * from './auth.js';
 export * from './health.js';
 export * from './initiator-tasks.js';
+export * from './lists.js';
 export * from './recipients.js';
 export * from './tasks.js';

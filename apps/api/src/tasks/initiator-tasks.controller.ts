@@ -2,12 +2,16 @@ import { Controller, Get, Param, Post, Res } from '@nestjs/common';
 import {
   createTaskRequestSchema,
   type InitiatorTaskCard,
+  type InitiatorTaskList,
+  type InitiatorTaskListQuery,
+  initiatorTaskListQuerySchema,
   type SessionUser,
 } from '@obmen/contracts';
 import type { Response } from 'express';
 import { CurrentUser, ForRole } from '../auth/access.js';
 import { ApiError } from '../http/api-error.js';
-import { ZodBody } from '../http/zod-validation.pipe.js';
+import { ZodBody, ZodQuery } from '../http/zod-validation.pipe.js';
+import { InitiatorTaskListService } from './initiator-task-list.service.js';
 import { type CreateTaskCommand, InitiatorTasksService } from './initiator-tasks.service.js';
 
 /** Наибольший номер задания: столбец `integer`. */
@@ -17,7 +21,19 @@ const MAX_TASK_NUMBER = 2_147_483_647;
 @Controller('initiator/tasks')
 @ForRole('initiator')
 export class InitiatorTasksController {
-  constructor(private readonly tasks: InitiatorTasksService) {}
+  constructor(
+    private readonly tasks: InitiatorTasksService,
+    private readonly taskList: InitiatorTaskListService,
+  ) {}
+
+  /** «Мои задания»: страница своих заданий по фильтрам и сортировке, общее число. */
+  @Get()
+  list(
+    @ZodQuery(initiatorTaskListQuerySchema) query: InitiatorTaskListQuery,
+    @CurrentUser() user: SessionUser,
+  ): Promise<InitiatorTaskList> {
+    return this.taskList.list(user.id, query);
+  }
 
   /** `201` с новым заданием; повторная отправка той же формы — `200` с уже созданным. */
   @Post()

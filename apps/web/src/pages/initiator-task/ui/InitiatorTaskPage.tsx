@@ -13,7 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/sha
 import { Skeleton } from '@/shared/ui/skeleton';
 import { ApiError } from '@/shared/api';
 import { taskCardQuery } from '../api/task-card';
-import { TaskStatusBadge } from './TaskStatusBadge';
+import { TaskStatusBadge } from '@/entities/task';
 
 /** Карточка задания инициатора: статус, «Ваше действие», пояснение, содержание и хронология. */
 export function InitiatorTaskPage() {

@@ -5,6 +5,15 @@ export const TASK_STATUSES = ['sending', 'accepted', 'done', 'rejected', 'closed
 export const taskStatusSchema = z.enum(TASK_STATUSES);
 export type TaskStatus = z.infer<typeof taskStatusSchema>;
 
+/** Названия статусов для фильтров интерфейса; те же, что отдаёт API в `statusLabel`. */
+export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
+  sending: 'Передаётся',
+  accepted: 'Принято исполнителем',
+  done: 'Выполнено',
+  rejected: 'Отклонено',
+  closed: 'Закрыто без подтверждения',
+};
+
 /** Момент времени в ответах API: ISO 8601 в UTC. Интерфейс показывает его в поясе браузера. */
 export const isoDateTimeSchema = z.iso.datetime({ offset: true });
 
