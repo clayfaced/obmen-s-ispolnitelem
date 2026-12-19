@@ -1,0 +1,292 @@
+import { PAGE_SIZES, type PageSize } from '@obmen/contracts';
+import {
+  createTableHook,
+  type Header,
+  metaHelper,
+  type ReactTable,
+  type RowData,
+  rowPaginationFeature,
+  rowSortingFeature,
+  tableFeatures,
+} from '@tanstack/react-table';
+import { cn } from 'cn';
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ChevronsUpDownIcon,
+} from 'lucide-react';
+import { type MouseEvent, type ReactNode, useId } from 'react';
+import { Button, buttonVariants } from '@/shared/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/shared/ui/select';
+import { Skeleton } from '@/shared/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table';
+
+/** Оформление столбца: числа выравниваются по правому краю. */
+export interface ServerColumnMeta {
+  align?: 'start' | 'end';
+  /**
+   * Ширина столбца классом Tailwind, например `w-28`. Таблица с постоянной раскладкой:
+   * ширины не прыгают при смене страницы или сортировки. Столбцы без ширины делят остаток.
+   */
+  width?: string;
+}
+
+/**
+ * Таблица списка, который страницы, сортировку и фильтры выполняет на сервере (ADR-0026):
+ * TanStack Table v9 без готового оформления в режиме `manual*`. Данные — одна страница ответа
+ * API, общее число строк — `rowCount`. Сортировка всегда по одному столбцу и не снимается.
+ * Фильтры живут вне таблицы — панелью над ней и в адресе страницы.
+ */
+const serverTable = createTableHook({
+  features: tableFeatures({
+    rowSortingFeature,
+    rowPaginationFeature,
+    columnMeta: metaHelper<ServerColumnMeta>(),
+  }),
+  manualSorting: true,
+  manualPagination: true,
+  enableMultiSort: false,
+  enableSortingRemoval: false,
+});
+
+export type ServerTableFeatures = typeof serverTable.appFeatures;
+export type ServerTableInstance<TData extends RowData> = ReactTable<ServerTableFeatures, TData>;
+
+/** Помощник столбцов: `const column = createServerColumnHelper<Строка>()`, затем `column.columns([...])`. */
+export const createServerColumnHelper = serverTable.createAppColumnHelper;
+
+/**
+ * Таблица списка. Состояние `sorting` и `pagination` передаётся снаружи (из адреса страницы)
+ * вместе с `onSortingChange` и `onPaginationChange`; `data` — строки текущей страницы, без новой
+ * пустой копии на каждый рендер.
+ */
+export const useServerTable = serverTable.useAppTable;
+
+interface ServerTableProps<TData extends RowData> {
+  table: ServerTableInstance<TData>;
+  /** Подпись таблицы для чтения с экрана. */
+  label: string;
+  /** Первая загрузка: вместо строк — заготовки. */
+  loading: boolean;
+  /** Показаны прежние строки, пока загружаются новые по изменённым параметрам. */
+  pending: boolean;
+  /** Что показать, когда строк нет. */
+  empty: ReactNode;
+  /** Щелчок по строке, кроме ссылок и кнопок внутри неё: например, переход в карточку. */
+  onRowClick?: (row: TData) => void;
+}
+
+const SKELETON_ROWS = 5;
+
+/** Разметка таблицы: заголовки с сортировкой, строки, заготовки и пустое состояние. */
+export function ServerTable<TData extends RowData>({
+  table,
+  label,
+  loading,
+  pending,
+  empty,
+  onRowClick,
+}: ServerTableProps<TData>) {
+  const columns = table.getAllLeafColumns();
+  const rows = table.getRowModel().rows;
+
+  return (
+    <Table aria-label={label} aria-busy={loading || pending} className="table-fixed">
+      <TableHeader>
+        {table.getHeaderGroups().map((group) => (
+          <TableRow key={group.id} className="hover:bg-transparent">
+            {group.headers.map((header) => (
+              <TableHead
+                key={header.id}
+                aria-sort={ariaSort(header)}
+                className={cn(
+                  header.column.columnDef.meta?.width,
+                  alignOf(header.column.columnDef.meta) === 'end' && 'text-right',
+                )}
+              >
+                {header.isPlaceholder ? null : header.column.getCanSort() ? (
+                  <SortButton header={header}>
+                    <table.FlexRender header={header} />
+                  </SortButton>
+                ) : (
+                  <table.FlexRender header={header} />
+                )}
+              </TableHead>
+            ))}
+          </TableRow>
+        ))}
+      </TableHeader>
+      <TableBody className={cn('transition-opacity duration-200', pending && 'opacity-60')}>
+        {loading ? (
+          Array.from({ length: SKELETON_ROWS }, (_, index) => (
+            <TableRow key={index} className="hover:bg-transparent">
+              {columns.map((column) => (
+                <TableCell key={column.id}>
+                  <Skeleton className="h-5 w-full" />
+                </TableCell>
+              ))}
+            </TableRow>
+          ))
+        ) : rows.length === 0 ? (
+          <TableRow className="hover:bg-transparent">
+            <TableCell colSpan={columns.length} className="whitespace-normal">
+              {empty}
+            </TableCell>
+          </TableRow>
+        ) : (
+          rows.map((row) => (
+            <TableRow
+              key={row.id}
+              className={cn(onRowClick !== undefined && 'cursor-pointer')}
+              onClick={
+                onRowClick === undefined
+                  ? undefined
+                  : (event) => {
+                      if (isOwnClick(event)) onRowClick(row.original);
+                    }
+              }
+            >
+              {row.getAllCells().map((cell) => (
+                <TableCell
+                  key={cell.id}
+                  className={cn(
+                    alignOf(cell.column.columnDef.meta) === 'end' && 'text-right tabular-nums',
+                  )}
+                >
+                  <table.FlexRender cell={cell} />
+                </TableCell>
+              ))}
+            </TableRow>
+          ))
+        )}
+      </TableBody>
+    </Table>
+  );
+}
+
+function alignOf(meta: ServerColumnMeta | undefined): 'start' | 'end' {
+  return meta?.align ?? 'start';
+}
+
+function ariaSort<TData extends RowData>(header: Header<ServerTableFeatures, TData, unknown>) {
+  const sorted = header.column.getIsSorted();
+  if (sorted === 'asc') return 'ascending';
+  if (sorted === 'desc') return 'descending';
+  return undefined;
+}
+
+/** Щелчок по самой строке: не по ссылке или кнопке в ней и не выделение текста. */
+function isOwnClick(event: MouseEvent<HTMLElement>): boolean {
+  if (event.target instanceof Element && event.target.closest('a, button') !== null) return false;
+  return (window.getSelection()?.toString() ?? '') === '';
+}
+
+function SortButton<TData extends RowData>({
+  header,
+  children,
+}: {
+  header: Header<ServerTableFeatures, TData, unknown>;
+  children: ReactNode;
+}) {
+  const sorted = header.column.getIsSorted();
+  const end = alignOf(header.column.columnDef.meta) === 'end';
+  const Icon =
+    sorted === 'asc' ? ArrowUpIcon : sorted === 'desc' ? ArrowDownIcon : ChevronsUpDownIcon;
+  return (
+    <button
+      type="button"
+      onClick={header.column.getToggleSortingHandler()}
+      className={cn(
+        buttonVariants({ variant: 'ghost', size: 'sm' }),
+        end ? '-mr-2.5 flex-row-reverse' : '-ml-2.5',
+      )}
+    >
+      {children}
+      <Icon className={cn(sorted === false && 'text-muted-foreground')} aria-hidden />
+    </button>
+  );
+}
+
+const PAGE_SIZE_ITEMS = PAGE_SIZES.map((size) => ({ value: size, label: String(size) }));
+
+/** Под таблицей: «1–25 из 134», выбор строк на странице, переход по страницам. */
+export function ServerTablePagination<TData extends RowData>({
+  table,
+  total,
+}: {
+  table: ServerTableInstance<TData>;
+  total: number;
+}) {
+  const { pageIndex, pageSize } = table.state.pagination;
+  const first = total === 0 ? 0 : pageIndex * pageSize + 1;
+  const last = Math.min(total, (pageIndex + 1) * pageSize);
+  const pageCount = Math.max(1, table.getPageCount());
+  const sizeLabelId = useId();
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-sm">
+      <span className="text-muted-foreground tabular-nums">
+        {first}–{last} из {total}
+      </span>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div className="flex items-center gap-2">
+          <span id={sizeLabelId} className="text-muted-foreground">
+            Строк на странице
+          </span>
+          <Select
+            items={PAGE_SIZE_ITEMS}
+            value={pageSize as PageSize}
+            onValueChange={(size) => {
+              if (size !== null) table.setPageSize(size);
+            }}
+          >
+            <SelectTrigger size="sm" aria-labelledby={sizeLabelId}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {PAGE_SIZE_ITEMS.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="tabular-nums">
+            Страница {pageIndex + 1} из {pageCount}
+          </span>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label="Предыдущая страница"
+            disabled={!table.getCanPreviousPage()}
+            onClick={() => table.previousPage()}
+          >
+            <ChevronLeftIcon />
+          </Button>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label="Следующая страница"
+            disabled={!table.getCanNextPage()}
+            onClick={() => table.nextPage()}
+          >
+            <ChevronRightIcon />
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -28,7 +28,7 @@ export function AppShell({ user }: { user: SessionUser }) {
           </Link>
           <nav aria-label="Разделы" className="flex items-center gap-1">
             {/* Ссылка с видом кнопки: Button с render добавил бы ссылке role="button". */}
-            {roleNavigation[user.role].map(({ to, label, icon: Icon }) => (
+            {roleNavigation[user.role].map(({ to, label, icon: Icon, counter: Counter }) => (
               <NavLink
                 key={to}
                 to={to}
@@ -36,6 +36,7 @@ export function AppShell({ user }: { user: SessionUser }) {
               >
                 <Icon data-icon="inline-start" />
                 {label}
+                {Counter !== undefined && <Counter />}
               </NavLink>
             ))}
           </nav>
