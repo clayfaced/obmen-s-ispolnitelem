@@ -1,6 +1,11 @@
 import { type DynamicModule, Module } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { AccessGuard } from './auth/access.guard.js';
+import { AuthModule } from './auth/auth.module.js';
 import { DatabaseModule } from './db/database.module.js';
 import { HealthModule } from './health/health.module.js';
+import { ApiExceptionFilter } from './http/api-exception.filter.js';
+import { JsonOnlyGuard } from './http/json-only.guard.js';
 import { loggerModule } from './logging/logging.js';
 import type { Settings } from './settings/settings.js';
 import { SettingsModule } from './settings/settings.module.js';
@@ -16,6 +21,14 @@ export class ApiModule {
         loggerModule(settings.logLevel, 'api'),
         DatabaseModule.forRoot(settings.databaseUrl),
         HealthModule,
+        AuthModule.forRoot(settings.profile),
+      ],
+      providers: [
+        // Ошибки — в едином формате `{ code, message, details? }`.
+        { provide: APP_FILTER, useClass: ApiExceptionFilter },
+        // Порядок важен: сначала сессия и роль (401, 403), затем формат тела (415).
+        { provide: APP_GUARD, useClass: AccessGuard },
+        { provide: APP_GUARD, useClass: JsonOnlyGuard },
       ],
     };
   }

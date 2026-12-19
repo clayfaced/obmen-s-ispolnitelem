@@ -13,9 +13,14 @@ export async function createApiApp(settings: Settings): Promise<NestExpressAppli
   const app = await NestFactory.create<NestExpressApplication>(ApiModule.forRoot(settings), {
     bufferLogs: true,
   });
+  configureApiApp(app, settings);
+  return app;
+}
+
+/** Настройка приложения поверх модулей: лог, префикс `/api`, раздача интерфейса. */
+export function configureApiApp(app: NestExpressApplication, settings: Settings): void {
   app.useLogger(app.get(Logger));
   app.disable('x-powered-by');
   app.setGlobalPrefix('api', { exclude: ['health/live', 'health/ready'] });
   serveWeb(app, settings.webDistDir);
-  return app;
 }

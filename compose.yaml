@@ -25,6 +25,7 @@ x-app-environment: &app-environment
   WORKER_BATCH_SIZE:
   WORKER_CONCURRENCY:
   LEASE_SECONDS:
+  SESSION_IDLE_TIMEOUT_SECONDS:
 
 x-app-build: &app-build
   context: .

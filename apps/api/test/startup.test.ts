@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApiApp } from '../src/api-app.js';
+import { http } from './support/http.js';
 import { startEntrypoint } from './support/run-entrypoint.js';
+import { testSettings } from './support/settings.js';
 import { createTestDatabase, type TestDatabase } from './support/test-database.js';
 
 const baseEnv = {
@@ -37,13 +40,36 @@ describe('Запуск процессов пакета API', () => {
       await testDb.drop();
     });
 
-    it('migrate применяет миграции и завершается с кодом 0', async () => {
+    it('migrate применяет миграции, заполняет демо-учётные записи и завершается с кодом 0', async () => {
       const migrate = startEntrypoint('src/migrate.ts', { ...baseEnv, DATABASE_URL: testDb.url });
 
       const { exitCode, logs } = await migrate.exited;
 
       expect(exitCode).toBe(0);
       expect(logs.at(-1)).toMatchObject({ level: 'info', service: 'migrate' });
+      expect(logs.map((record) => record.msg)).toContain('Созданы демо-учётные записи: 5');
+
+      const app = await createApiApp(testSettings({ DATABASE_URL: testDb.url }));
+      await app.init();
+      try {
+        const login = await http(app)
+          .post('/api/auth/login')
+          .send({ login: 'kovaleva', password: 'demo' });
+        expect(login.status).toBe(200);
+      } finally {
+        await app.close();
+      }
+    });
+
+    it('повторный migrate не меняет уже заполненные учётные записи', async () => {
+      const migrate = startEntrypoint('src/migrate.ts', { ...baseEnv, DATABASE_URL: testDb.url });
+
+      const { exitCode, logs } = await migrate.exited;
+
+      expect(exitCode).toBe(0);
+      expect(logs.map((record) => record.msg)).toContain(
+        'Пользователи уже есть, демо-учётные записи не создаются',
+      );
     });
 
     it('фоновый процесс стартует и пишет в лог свои настройки', async () => {
