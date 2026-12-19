@@ -12,9 +12,7 @@ import type { Database } from '../db/database.js';
 import type { DB } from '../db/schema.generated.js';
 import { escapeLike } from '../recipients/recipients.service.js';
 import { STATUS_LABELS } from '../rules/index.js';
-
-/** Наибольший номер задания: столбец `integer`. */
-const MAX_TASK_NUMBER = 2_147_483_647;
+import { taskNumberIn } from './task-number.js';
 
 /** Столбец сортировки для каждого поля. Статус — enum: порядок значений задаёт порядок строк. */
 const SORT_COLUMNS = {
@@ -42,14 +40,6 @@ function needsAction(eb: TaskScope) {
       ),
     ),
   ]);
-}
-
-/** Номер задания из строки поиска: «1024», «№ 1024», «№1024». Не номер — `null`. */
-function taskNumberIn(q: string): number | null {
-  const digits = /^№?\s*(\d{1,10})$/.exec(q)?.[1];
-  if (digits === undefined) return null;
-  const number = Number(digits);
-  return number >= 1 && number <= MAX_TASK_NUMBER ? number : null;
 }
 
 /**

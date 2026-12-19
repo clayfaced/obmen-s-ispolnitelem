@@ -1,10 +1,15 @@
-import type { InitiatorTaskCard, TextPart } from '@obmen/contracts';
+import type { InitiatorTaskCard } from '@obmen/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { TriangleAlertIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { initiatorTaskPath, routes } from '@/shared/config/routes';
-import { formatAmount, formatDateTime, formatMoment, formatTaskNumber } from '@/shared/lib/format';
+import {
+  formatAmount,
+  formatDateTime,
+  formatTaskNumber,
+  formatTextParts,
+} from '@/shared/lib/format';
 import { cn } from '@/shared/lib/utils';
 import { Alert, AlertTitle } from '@/shared/ui/alert';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
@@ -53,7 +58,7 @@ function TaskCard({ task }: { task: InitiatorTaskCard }) {
           <CardTitle className={cn(!task.actionRequired && 'font-normal')}>
             {task.actionLine}
           </CardTitle>
-          <CardDescription>{renderText(task.text)}</CardDescription>
+          <CardDescription>{formatTextParts(task.text)}</CardDescription>
         </CardHeader>
         {task.warning !== null && (
           <CardContent>
@@ -102,7 +107,7 @@ function TaskCard({ task }: { task: InitiatorTaskCard }) {
                 <time dateTime={entry.at} className="shrink-0 text-muted-foreground sm:w-44">
                   {formatDateTime(entry.at)}
                 </time>
-                <span>{renderText(entry.text)}</span>
+                <span>{formatTextParts(entry.text)}</span>
               </li>
             ))}
           </ol>
@@ -110,11 +115,6 @@ function TaskCard({ task }: { task: InitiatorTaskCard }) {
       </Card>
     </div>
   );
-}
-
-/** Пояснение ядра: моменты времени показываются в поясе браузера. */
-function renderText(parts: TextPart[]): string {
-  return parts.map((part) => (typeof part === 'string' ? part : formatMoment(part.at))).join('');
 }
 
 function Detail({ term, children }: { term: string; children: ReactNode }) {
