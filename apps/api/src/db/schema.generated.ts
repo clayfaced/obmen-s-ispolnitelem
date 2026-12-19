@@ -3,4 +3,34 @@
  * Please do not edit it manually.
  */
 
-export interface DB {}
+import type { ColumnType } from "kysely";
+
+export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
+  ? ColumnType<S, I | undefined, U>
+  : ColumnType<T, T | undefined, T>;
+
+export type Timestamp = ColumnType<Date, Date | string, Date | string>;
+
+export type UserRole = "initiator" | "operator";
+
+export interface Sessions {
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+  last_seen_at: Generated<Timestamp>;
+  token_hash: Buffer;
+  user_id: number;
+}
+
+export interface Users {
+  created_at: Generated<Timestamp>;
+  display_name: string;
+  id: Generated<number>;
+  login: string;
+  password_hash: string;
+  role: UserRole;
+}
+
+export interface DB {
+  sessions: Sessions;
+  users: Users;
+}
