@@ -15,6 +15,8 @@ export async function createEmulatorApp(settings: Settings): Promise<NestExpress
   });
   app.useLogger(app.get(Logger));
   app.disable('x-powered-by');
+  // Импорт демо-данных передаёт до 1000 операций за запрос: умолчание body-parser — 100 КБ.
+  app.useBodyParser('json', { limit: '10mb' });
   app.useStaticAssets(CONSOLE_DIR);
   return app;
 }

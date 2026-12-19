@@ -1,21 +1,27 @@
 import {
+  BadRequestException,
+  Body,
   Controller,
   DefaultValuePipe,
   Get,
+  HttpCode,
   Inject,
   NotFoundException,
   Param,
   ParseIntPipe,
   ParseUUIDPipe,
+  Post,
   Query,
 } from '@nestjs/common';
 import type { Selectable } from 'kysely';
+import { describeIssues } from '../contract/attempt-request.js';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
 import type { OutgoingMessagesTable, ReceivedAttemptsTable } from '../db/schema.js';
 import { type OperationRow, rejectionOf, resultOf } from '../operations/operation-view.js';
 import type { ExecutorRules } from '../operations/rules.js';
 import { RulesService } from '../operations/rules.service.js';
+import { ImportRequest, type ImportResult, importOperations } from './operation-import.js';
 
 /**
  * API пульта эмулятора — для пульта, автотестов и демо-сценариев. Входа нет:
@@ -79,6 +85,20 @@ export class ConsoleController {
       messages: messages.map(toConsoleMessage),
       attempts: attempts.map(toConsoleAttempt),
     };
+  }
+
+  /**
+   * Импорт операций для демо-данных приложения (ADR-0019), до 1000 за запрос. Идемпотентен
+   * по ключу операции: известные ключи пропускаются. Несогласованный запрос отвергается целиком.
+   */
+  @Post('operations/import')
+  @HttpCode(200)
+  importOperations(@Body() body: unknown): Promise<ImportResult> {
+    const request = ImportRequest.safeParse(body);
+    if (!request.success) {
+      throw new BadRequestException(`Импорт не принят: ${describeIssues(request.error)}`);
+    }
+    return importOperations(this.db, request.data.operations);
   }
 
   /** Правила исполнителя, которые действуют сейчас. */
