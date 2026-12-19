@@ -1,0 +1,32 @@
+import { format, isSameDay } from 'date-fns';
+import { ru } from 'date-fns/locale';
+
+const amountFormat = new Intl.NumberFormat('ru-RU', {
+  style: 'currency',
+  currency: 'RUB',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** Сумма из копеек: «1 250,00 ₽». */
+export function formatAmount(kopecks: number): string {
+  return amountFormat.format(kopecks / 100);
+}
+
+/** Номер задания так, как его называют люди: «№ 1024». */
+export function formatTaskNumber(number: number): string {
+  return `№ ${number}`;
+}
+
+/** Дата и время в поясе браузера: «19 декабря 2026, 12:03». */
+export function formatDateTime(iso: string): string {
+  return format(new Date(iso), 'd MMMM yyyy, HH:mm', { locale: ru });
+}
+
+/** Момент внутри фразы: сегодня — «12:03», в другой день — «18 декабря 12:03». */
+export function formatMoment(iso: string, now = new Date()): string {
+  const date = new Date(iso);
+  return isSameDay(date, now)
+    ? format(date, 'HH:mm', { locale: ru })
+    : format(date, 'd MMMM HH:mm', { locale: ru });
+}

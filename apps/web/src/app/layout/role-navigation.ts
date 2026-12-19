@@ -1,5 +1,5 @@
 import type { Role } from '@obmen/contracts';
-import { ClipboardListIcon, InboxIcon, type LucideIcon } from 'lucide-react';
+import { ClipboardListIcon, InboxIcon, type LucideIcon, PlusIcon } from 'lucide-react';
 import { routes } from '@/shared/config/routes';
 
 export interface NavigationItem {
@@ -10,6 +10,9 @@ export interface NavigationItem {
 
 /** Пункты навигации каждой роли по порядку. Новая страница роли добавляет свой пункт сюда. */
 export const roleNavigation: Record<Role, NavigationItem[]> = {
-  initiator: [{ to: routes.initiator.tasks, label: 'Мои задания', icon: ClipboardListIcon }],
+  initiator: [
+    { to: routes.initiator.tasks, label: 'Мои задания', icon: ClipboardListIcon },
+    { to: routes.initiator.newTask, label: 'Новое задание', icon: PlusIcon },
+  ],
   operator: [{ to: routes.operator.queue, label: 'Очередь', icon: InboxIcon }],
 };

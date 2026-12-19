@@ -10,6 +10,9 @@ export const routes = {
   initiator: {
     root: '/initiator',
     tasks: '/initiator/tasks',
+    newTask: '/initiator/new-task',
+    /** Карточка задания: адрес — {@link initiatorTaskPath}. */
+    task: '/initiator/tasks/:number',
   },
   operator: {
     root: '/operator',
@@ -20,4 +23,9 @@ export const routes = {
 /** Стартовая страница роли: «Мои задания» у инициатора, «Очередь оператора» у оператора. */
 export function homePathFor(role: Role): string {
   return role === 'initiator' ? routes.initiator.tasks : routes.operator.queue;
+}
+
+/** Карточка задания инициатора: «/initiator/tasks/1024». */
+export function initiatorTaskPath(number: number): string {
+  return `${routes.initiator.tasks}/${number}`;
 }
