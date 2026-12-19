@@ -16,6 +16,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test -c e2e",
+    "load:k6": "k6 run load/demo-users.js",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
