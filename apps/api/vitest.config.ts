@@ -15,7 +15,9 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, 'test/rules/**'],
     environment: 'node',
     globalSetup: ['test/support/postgres.global-setup.ts'],
-    testTimeout: 30_000,
-    hookTimeout: 120_000,
+    // Сроки с запасом на медленную машину: проверки уровней 2 и 3 ждут условий (test/support/wait.ts),
+    // стенд поднимает API, эмулятор и процессы ОС. Зелёный прогон эти сроки не удлиняют.
+    testTimeout: 180_000,
+    hookTimeout: 240_000,
   },
 });

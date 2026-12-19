@@ -10,7 +10,9 @@ export default defineConfig({
     include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
     environment: 'node',
     globalSetup: ['test/support/postgres.global-setup.ts'],
-    testTimeout: 30_000,
+    // Сроки с запасом на медленную машину: проверки ждут условий (test/support/wait.ts).
+    // Зелёный прогон эти сроки не удлиняют.
+    testTimeout: 120_000,
     hookTimeout: 120_000,
   },
 });

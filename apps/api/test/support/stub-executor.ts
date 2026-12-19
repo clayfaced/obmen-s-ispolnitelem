@@ -11,8 +11,12 @@ export interface StubRequest {
   at: Date;
 }
 
-/** Ответ заглушки: код и тело (строка уходит как есть, объект — JSON) или «нет ответа». */
-export type StubReply = { status: number; body?: unknown; delayMs?: number } | 'hang';
+/**
+ * Ответ заглушки: код и тело (строка уходит как есть, объект — JSON) или «нет ответа».
+ * `until` — ответ уходит, когда проверка откроет ворота: так обмен остаётся «в пути», пока
+ * проверка делает своё, сколько бы это ни заняло на медленной машине.
+ */
+export type StubReply = { status: number; body?: unknown; until?: Promise<unknown> } | 'hang';
 
 export type StubHandler = (request: StubRequest) => StubReply;
 
@@ -59,11 +63,11 @@ export function operationState(
   };
 }
 
-/** Квитанция: операция принята; `delayMs` — исполнитель отвечает не сразу. */
-export const receipt = (operationKey: string, delayMs?: number): StubReply => ({
+/** Квитанция: операция принята; `until` — исполнитель отвечает, когда проверка откроет ворота. */
+export const receipt = (operationKey: string, until?: Promise<unknown>): StubReply => ({
   status: 200,
   body: { outcome: 'receipt', operation: operationState(operationKey, 'accepted') },
-  delayMs,
+  until,
 });
 
 export async function startStubExecutor(): Promise<StubExecutor> {
@@ -109,8 +113,8 @@ export async function startStubExecutor(): Promise<StubExecutor> {
               : JSON.stringify(reply.body);
         res.writeHead(reply.status, { 'Content-Type': 'application/json' }).end(body);
       };
-      if (reply.delayMs === undefined) send();
-      else setTimeout(send, reply.delayMs);
+      if (reply.until === undefined) send();
+      else void reply.until.then(send);
     });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

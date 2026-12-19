@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { attemptBody, startTestEmulator, type TestEmulator } from './support/emulator.js';
 import { isoTime } from './support/matchers.js';
+import { UNTIL } from './support/wait.js';
 
 interface StateBody {
   state: string;
@@ -27,7 +28,7 @@ describe('Исполнение операции', () => {
     const key = randomUUID();
     await emulator.attempt(key, attemptBody());
 
-    await expect.poll(async () => (await stateOf(key)).state, { timeout: 5_000 }).toBe('executed');
+    await expect.poll(async () => (await stateOf(key)).state, UNTIL).toBe('executed');
 
     const state = await stateOf(key);
     expect(state).toMatchObject({
@@ -45,10 +46,10 @@ describe('Исполнение операции', () => {
   it('повтор с тем же ключом после исполнения возвращает результат, счётчик исполнений остаётся 1', async () => {
     const key = randomUUID();
     await emulator.attempt(key, attemptBody({ attemptNumber: 1 }));
-    await expect.poll(async () => (await stateOf(key)).state, { timeout: 5_000 }).toBe('executed');
+    await expect.poll(async () => (await stateOf(key)).state, UNTIL).toBe('executed');
 
     const repeat = await emulator.attempt(key, attemptBody({ attemptNumber: 2 }));
-    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await emulator.barrier();
 
     expect(repeat.body).toEqual({ outcome: 'receipt', operation: await stateOf(key) });
     const operation = await emulator.console(`/operations/${key}`);
@@ -59,7 +60,7 @@ describe('Исполнение операции', () => {
   it('отклонённая операция не исполняется', async () => {
     const key = randomUUID();
     await emulator.attempt(key, attemptBody({ amountKopecks: 999_999_999_999 }));
-    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await emulator.barrier();
 
     expect(await stateOf(key)).toMatchObject({ state: 'rejected', lastMessageNumber: 1 });
     expect((await emulator.console(`/operations/${key}`)).body).toMatchObject({

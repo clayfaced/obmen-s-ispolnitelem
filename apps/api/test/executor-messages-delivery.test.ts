@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
+import { UNTIL } from './support/wait.js';
 
 /** Сообщение исполнителя на пульте эмулятора: сколько раз отправлено и когда доставлено. */
 interface EmulatorMessage {
@@ -28,20 +29,26 @@ describe('Входящие сообщения исполнителя на сте
     const created = await stand.createTask();
     const key = await stand.operationKey(created.number);
 
-    const done = await vi.waitFor(
-      async () => {
-        const card = await stand.card(created.number);
-        expect(card.status).toBe('done');
-        return card;
-      },
-      { timeout: 20_000, interval: 250 },
-    );
+    const done = await vi.waitFor(async () => {
+      const card = await stand.card(created.number);
+      expect(card.status).toBe('done');
+      return card;
+    }, UNTIL);
 
     const operation = await stand.emulatorOperation(key);
     expect(operation).toMatchObject({ state: 'executed', executionCount: 1 });
+    // Сообщения одной операции эмулятор шлёт без порядка (ADR-0006): если результат применён
+    // раньше любой квитанции, квитанция устарела и строки о ней в хронологии нет.
+    const receiptApplied = await stand.db
+      .selectFrom('executor_info')
+      .select('id')
+      .where('task_number', '=', created.number)
+      .where('kind', '=', 'receipt')
+      .where('verdict', '=', 'applied')
+      .execute();
     expect(done.timeline.map((entry) => entry.text[0])).toEqual([
       'Задание создано',
-      'Исполнитель принял задание',
+      ...(receiptApplied.length > 0 ? ['Исполнитель принял задание'] : []),
       `Выплата произведена: платёжный документ ${done.result?.paymentDocument}, исполнено в `,
     ]);
 
@@ -77,6 +84,6 @@ describe('Входящие сообщения исполнителя на сте
         { messageNumber: 1, kind: 'receipt', sendCount: 1, delivered: true },
         { messageNumber: 2, kind: 'result', sendCount: 1, delivered: true },
       ]);
-    });
+    }, UNTIL);
   });
 });

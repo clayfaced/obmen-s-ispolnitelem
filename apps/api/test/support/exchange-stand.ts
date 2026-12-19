@@ -14,6 +14,7 @@ import { type RunningEntrypoint, startEntrypoint } from './run-entrypoint.js';
 import { DEMO_LOGINS, signIn } from './session.js';
 import { startTestApi, type TestApi } from './test-api.js';
 import { createTestDatabase, type TestDatabase } from './test-database.js';
+import { PROCESS_START_MS } from './wait.js';
 
 const EXECUTOR_TOKEN = 'test-executor-token';
 
@@ -71,7 +72,8 @@ export interface ExchangeStand {
   workers: RunningEntrypoint[];
   /** Окружение фоновых процессов: тем же можно запустить ещё один. */
   workerEnv: Record<string, string>;
-  startWorker(): Promise<RunningEntrypoint>;
+  /** Запускает ещё один фоновый процесс; `env` — переменные поверх {@link workerEnv}. */
+  startWorker(env?: Record<string, string>): Promise<RunningEntrypoint>;
   startEmulator(): Promise<void>;
   stopEmulator(): Promise<void>;
   /** Операция на пульте эмулятора; `null` — эмулятор её не получал. */
@@ -145,13 +147,16 @@ export async function startExchangeStand(
       for (const worker of workers) worker.kill('SIGKILL');
       await Promise.all(workers.map((worker) => worker.exited));
     });
-    const startWorker = async () => {
-      const worker = startEntrypoint('src/worker.ts', workerEnv);
+    const startWorker = async (own: Record<string, string> = {}) => {
+      const worker = startEntrypoint('src/worker.ts', { ...workerEnv, ...own });
       workers.push(worker);
-      await worker.waitForLog((record) => record.msg === 'Фоновый процесс запущен', 60_000);
+      await worker.waitForLog(
+        (record) => record.msg === 'Фоновый процесс запущен',
+        PROCESS_START_MS,
+      );
       return worker;
     };
-    await Promise.all(Array.from({ length: options.workers ?? 2 }, startWorker));
+    await Promise.all(Array.from({ length: options.workers ?? 2 }, () => startWorker()));
 
     const initiator = await signIn(api.app, DEMO_LOGINS.initiator);
     const list = await http(api.app).get('/api/recipients').set('Cookie', initiator);
