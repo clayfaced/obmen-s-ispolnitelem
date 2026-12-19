@@ -7,8 +7,10 @@ import { HealthModule } from './health/health.module.js';
 import { ApiExceptionFilter } from './http/api-exception.filter.js';
 import { JsonOnlyGuard } from './http/json-only.guard.js';
 import { loggerModule } from './logging/logging.js';
+import { RecipientsModule } from './recipients/recipients.module.js';
 import type { Settings } from './settings/settings.js';
 import { SettingsModule } from './settings/settings.module.js';
+import { TasksModule } from './tasks/tasks.module.js';
 
 /** Корневой модуль API. Модули областей подключаются здесь. */
 @Module({})
@@ -22,6 +24,8 @@ export class ApiModule {
         DatabaseModule.forRoot(settings.databaseUrl),
         HealthModule,
         AuthModule.forRoot(settings.profile),
+        RecipientsModule,
+        TasksModule,
       ],
       providers: [
         // Ошибки — в едином формате `{ code, message, details? }`.

@@ -6,6 +6,7 @@ import { ApiModule } from '../../src/api.module.js';
 import { seedDemoAccounts } from '../../src/auth/demo-accounts.js';
 import { createDatabase } from '../../src/db/database.js';
 import { migrateToLatest } from '../../src/db/migrate.js';
+import { seedRecipients } from '../../src/recipients/demo-recipients.js';
 import type { Env } from '../../src/settings/settings.js';
 import { testSettings } from './settings.js';
 import { createTestDatabase } from './test-database.js';
@@ -27,7 +28,7 @@ export interface TestApiOptions {
 
 /**
  * API приложения на своей БД в общем контейнере PostgreSQL 18: миграции применены, демо-учётные
- * записи заполнены, как после `migrate`. Запросы — `http(api.app)`, сессия — `signIn(...)`.
+ * записи и справочник получателей заполнены, как после `migrate`. Запросы — `http(api.app)`, сессия — `signIn(...)`.
  */
 export async function startTestApi(options: TestApiOptions = {}): Promise<TestApi> {
   const testDb = await createTestDatabase();
@@ -35,6 +36,7 @@ export async function startTestApi(options: TestApiOptions = {}): Promise<TestAp
   try {
     await migrateToLatest(db);
     await seedDemoAccounts(db);
+    await seedRecipients(db);
   } finally {
     await db.destroy();
   }

@@ -1,0 +1,119 @@
+import { z } from 'zod';
+import { recipientSchema } from './recipients.js';
+import {
+  amountKopecksSchema,
+  amountRublesSchema,
+  isoDateTimeSchema,
+  purposeSchema,
+  taskStatusSchema,
+} from './tasks.js';
+
+const recipientIdSchema = z
+  .number({ error: 'Выберите получателя' })
+  .int('Выберите получателя')
+  .positive('Выберите получателя');
+
+/**
+ * Тело `POST /api/initiator/tasks`.
+ *
+ * - `submissionKey` форма создаёт при открытии и повторяет при каждой отправке (ADR-0003):
+ *   тот же ключ с тем же содержанием даёт уже созданное задание, с другим — `409`.
+ * - `separateTask` — отметка «Это отдельное задание»: без неё похожее задание за 10 минут
+ *   даёт `409 similar_task_exists`.
+ */
+export const createTaskRequestSchema = z.object({
+  submissionKey: z.uuid('Ключ отправки — UUID'),
+  recipientId: recipientIdSchema,
+  amountKopecks: amountKopecksSchema,
+  purpose: purposeSchema,
+  separateTask: z.boolean().default(false),
+});
+export type CreateTaskRequest = z.input<typeof createTaskRequestSchema>;
+
+/**
+ * Форма «Новое задание»: те же правила, что у запроса, но сумма вводится в рублях с копейками.
+ * На выходе сумма уже в копейках (`amount`), ключ отправки форма добавляет сама.
+ */
+export const taskFormSchema = z.object({
+  recipientId: recipientIdSchema,
+  amount: amountRublesSchema,
+  purpose: purposeSchema,
+  separateTask: z.boolean(),
+});
+export type TaskFormInput = z.input<typeof taskFormSchema>;
+export type TaskFormOutput = z.output<typeof taskFormSchema>;
+
+/** Сколько минут назад созданное задание с тем же получателем и суммой считается похожим. */
+export const SIMILAR_TASK_WINDOW_MINUTES = 10;
+
+/** Ссылка на задание в ответах и ошибках. */
+export const taskRefSchema = z.object({
+  number: z.number().int(),
+  createdAt: isoDateTimeSchema,
+});
+export type TaskRef = z.infer<typeof taskRefSchema>;
+
+/** `details` ошибки `409 similar_task_exists`: похожее задание, на которое ведёт ссылка. */
+export const similarTaskDetailsSchema = z.object({ similarTask: taskRefSchema });
+export type SimilarTaskDetails = z.infer<typeof similarTaskDetailsSchema>;
+
+/** `details` ошибки `409 submission_key_reused`: задание, уже созданное по этой форме. */
+export const submissionKeyReusedDetailsSchema = z.object({ task: taskRefSchema });
+export type SubmissionKeyReusedDetails = z.infer<typeof submissionKeyReusedDetailsSchema>;
+
+/**
+ * Часть пояснения: строка или момент времени. Время интерфейс показывает в поясе браузера,
+ * поэтому сервер отдаёт момент, а не готовые «ЧЧ:ММ».
+ */
+export const textPartSchema = z.union([z.string(), z.object({ at: isoDateTimeSchema })]);
+export type TextPart = z.infer<typeof textPartSchema>;
+
+/** Виды событий хронологии, которые видит инициатор (из журнала действий). */
+export const TIMELINE_KINDS = [
+  'task_created',
+  'receipt',
+  'result',
+  'rejection',
+  'closed',
+  'resumed',
+  'replaced',
+] as const;
+export const timelineKindSchema = z.enum(TIMELINE_KINDS);
+export type TimelineKind = z.infer<typeof timelineKindSchema>;
+
+export const timelineEntrySchema = z.object({
+  at: isoDateTimeSchema,
+  kind: timelineKindSchema,
+  text: z.string(),
+});
+export type TimelineEntry = z.infer<typeof timelineEntrySchema>;
+
+/**
+ * Карточка задания для инициатора: `GET /api/initiator/tasks/{number}` и ответ на создание.
+ * Без ключа операции, попыток и других технических подробностей (ADR-0004).
+ */
+export const initiatorTaskCardSchema = z.object({
+  number: z.number().int(),
+  createdAt: isoDateTimeSchema,
+  updatedAt: isoDateTimeSchema,
+  recipient: recipientSchema,
+  amountKopecks: z.number().int(),
+  purpose: z.string(),
+  status: taskStatusSchema,
+  statusLabel: z.string(),
+  /** «Ваше действие: требуется» — только у «Отклонено» без замены. */
+  actionRequired: z.boolean(),
+  actionLine: z.string(),
+  /** Пояснение человеческим языком: чего ждать. */
+  text: z.array(textPartSchema),
+  /** Предупреждение у «Закрыто без подтверждения» (ADR-0008). */
+  warning: z.string().nullable(),
+  result: z.object({ paymentDocument: z.string(), executedAt: isoDateTimeSchema }).nullable(),
+  rejection: z.object({ code: z.string(), text: z.string() }).nullable(),
+  closure: z.object({ closedAt: isoDateTimeSchema, reason: z.string() }).nullable(),
+  /** «Заменяет № …» и «Заменено № …» (ADR-0011). */
+  replacesNumber: z.number().int().nullable(),
+  replacedByNumber: z.number().int().nullable(),
+  timeline: z.array(timelineEntrySchema),
+});
+export type InitiatorTaskCard = z.infer<typeof initiatorTaskCardSchema>;
