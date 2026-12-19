@@ -3,6 +3,7 @@ import { ClipboardListIcon, InboxIcon, ListIcon, type LucideIcon, PlusIcon } fro
 import type { ComponentType } from 'react';
 import { routes } from '@/shared/config/routes';
 import { NeedsActionCount } from './NeedsActionCount';
+import { QueueCounts } from './QueueCounts';
 
 export interface NavigationItem {
   to: string;
@@ -24,7 +25,7 @@ export const roleNavigation: Record<Role, NavigationItem[]> = {
     { to: routes.initiator.newTask, label: 'Новое задание', icon: PlusIcon },
   ],
   operator: [
-    { to: routes.operator.queue, label: 'Очередь', icon: InboxIcon },
+    { to: routes.operator.queue, label: 'Очередь', icon: InboxIcon, counter: QueueCounts },
     { to: routes.operator.tasks, label: 'Все задания', icon: ListIcon },
   ],
 };
