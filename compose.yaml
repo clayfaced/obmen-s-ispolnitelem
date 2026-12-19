@@ -83,7 +83,8 @@ services:
       EXECUTION_DELAY_SECONDS: ${EXECUTION_DELAY_SECONDS:-10}
       # Правила исполнителя и отправка сообщений; пусто — значение по умолчанию.
       AMOUNT_LIMIT_KOPECKS:
-      BLOCKED_RECIPIENTS:
+      # Два заблокированных получателя демо-справочника: на них в демо-данных есть отказы.
+      BLOCKED_RECIPIENTS: ${BLOCKED_RECIPIENTS:-RCP-018,RCP-024}
       MESSAGE_RETRY_PAUSE_MIN_SECONDS:
       MESSAGE_RETRY_PAUSE_MAX_SECONDS:
     ports:
@@ -98,8 +99,9 @@ services:
       retries: 15
       start_period: 5s
 
-  # Разовый сервис: миграции БД приложения. Завершается с кодом 0,
-  # и только после этого стартуют API и фоновые процессы.
+  # Разовый сервис: миграции БД приложения, затем на пустой БД — демо-данные: задания
+  # и согласованные с ними операции, которые эмулятор принимает через свой API импорта.
+  # Завершается с кодом 0, и только после этого стартуют API и фоновые процессы.
   migrate:
     build: *app-build
     command: [node, --enable-source-maps, dist/migrate.js]

@@ -11,6 +11,9 @@ const baseEnv = {
   LOG_LEVEL: 'info',
 };
 
+/** migrate без демо-данных заданий: их заполнение с эмулятором проверяет demo-data.test.ts. */
+const migrateEnv = { ...baseEnv, APP_PROFILE: 'production' };
+
 describe('Запуск процессов пакета API', () => {
   it.each(['src/main.ts', 'src/worker.ts', 'src/migrate.ts'])(
     '%s при неверной настройке не стартует и называет неверное значение',
@@ -41,13 +44,21 @@ describe('Запуск процессов пакета API', () => {
     });
 
     it('migrate применяет миграции, заполняет демо-учётные записи и завершается с кодом 0', async () => {
-      const migrate = startEntrypoint('src/migrate.ts', { ...baseEnv, DATABASE_URL: testDb.url });
+      const migrate = startEntrypoint('src/migrate.ts', {
+        ...migrateEnv,
+        DATABASE_URL: testDb.url,
+      });
 
       const { exitCode, logs } = await migrate.exited;
 
       expect(exitCode).toBe(0);
       expect(logs.at(-1)).toMatchObject({ level: 'info', service: 'migrate' });
-      expect(logs.map((record) => record.msg)).toContain('Созданы демо-учётные записи: 5');
+      expect(logs.map((record) => record.msg)).toEqual(
+        expect.arrayContaining([
+          'Созданы демо-учётные записи: 5',
+          'Профиль «рабочий»: демо-данные заданий не заполняются',
+        ]),
+      );
 
       const app = await createApiApp(testSettings({ DATABASE_URL: testDb.url }));
       await app.init();
@@ -62,7 +73,10 @@ describe('Запуск процессов пакета API', () => {
     });
 
     it('повторный migrate не меняет уже заполненные учётные записи', async () => {
-      const migrate = startEntrypoint('src/migrate.ts', { ...baseEnv, DATABASE_URL: testDb.url });
+      const migrate = startEntrypoint('src/migrate.ts', {
+        ...migrateEnv,
+        DATABASE_URL: testDb.url,
+      });
 
       const { exitCode, logs } = await migrate.exited;
 
