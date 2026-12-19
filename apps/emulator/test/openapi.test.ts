@@ -9,6 +9,7 @@ import {
 import { attemptBody, startTestEmulator, type TestEmulator } from './support/emulator.js';
 import { http } from './support/http.js';
 import { type MessageReceiver, startMessageReceiver } from './support/message-receiver.js';
+import { UNTIL } from './support/wait.js';
 
 const ATTEMPTS = '/v1/operations/{operationKey}/attempts';
 const STATE = '/v1/operations/{operationKey}';
@@ -54,7 +55,7 @@ describe('Описание контракта в OpenAPI', () => {
       unauthorized: await http(emulator.app).post(`/v1/operations/${accepted}/attempts`).send({}),
     };
     await expect
-      .poll(async () => ((await emulator.state(accepted)).body as { state: string }).state)
+      .poll(async () => ((await emulator.state(accepted)).body as { state: string }).state, UNTIL)
       .toBe('executed');
     const states = {
       executed: await emulator.state(accepted),
@@ -80,7 +81,10 @@ describe('Описание контракта в OpenAPI', () => {
     await emulator.attempt(rejected, attemptBody({ recipientCode: 'R-BLOCKED' }));
 
     await expect
-      .poll(() => receiver.forOperation(accepted).length + receiver.forOperation(rejected).length)
+      .poll(
+        () => receiver.forOperation(accepted).length + receiver.forOperation(rejected).length,
+        UNTIL,
+      )
       .toBe(3);
 
     const messages = [...receiver.forOperation(accepted), ...receiver.forOperation(rejected)];
