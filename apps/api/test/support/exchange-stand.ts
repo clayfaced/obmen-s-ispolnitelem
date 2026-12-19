@@ -42,6 +42,11 @@ export interface ExchangeStandOptions {
   workers?: number;
   /** Запустить эмулятор сразу (по умолчанию) или позже через `startEmulator()`. */
   emulatorRunning?: boolean;
+  /**
+   * Исполнитель по этому адресу вместо эмулятора — заглушка для проверок уровня 2 с ответами,
+   * которых эмулятор не даёт. Эмулятор тогда не запускается.
+   */
+  executorUrl?: string;
 }
 
 /** Операция на пульте эмулятора. */
@@ -60,8 +65,8 @@ export interface ExchangeStand {
   api: TestApi;
   /** БД приложения: журнал обмена в карточке оператора появится позже, пока проверки читают её. */
   db: Database;
-  /** Адрес эмулятора — `EXECUTOR_URL` приложения. Занят заранее, даже если эмулятор не запущен. */
-  emulatorUrl: string;
+  /** Адрес исполнителя — `EXECUTOR_URL` приложения. Порт эмулятора занят заранее, даже если он не запущен. */
+  executorUrl: string;
   /** Запущенные фоновые процессы: `kill()` убивает процесс, `waitForLog()` ждёт запись лога. */
   workers: RunningEntrypoint[];
   /** Окружение фоновых процессов: тем же можно запустить ещё один. */
@@ -85,12 +90,12 @@ export async function startExchangeStand(
   options: ExchangeStandOptions = {},
 ): Promise<ExchangeStand> {
   const env = { ...STAND_THRESHOLDS, ...options.env };
-  const emulatorPort = await freePort();
-  const emulatorUrl = `http://127.0.0.1:${emulatorPort}`;
+  const emulatorPort = options.executorUrl === undefined ? await freePort() : 0;
+  const executorUrl = options.executorUrl ?? `http://127.0.0.1:${emulatorPort}`;
 
   // Эмулятор в том же процессе пишет в лог через общий Logger NestJS — лог API: только ошибки.
   const api = await startTestApi({
-    env: { LOG_LEVEL: 'error', ...env, EXECUTOR_URL: emulatorUrl },
+    env: { LOG_LEVEL: 'error', ...env, EXECUTOR_URL: executorUrl },
   });
   const resources: Array<() => Promise<void>> = [() => api.close()];
   try {
@@ -99,10 +104,8 @@ export async function startExchangeStand(
     const server = (await api.app.listen(0, '127.0.0.1')) as Server;
     const apiUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-    const emulatorDb: TestDatabase = await createTestDatabase();
-    resources.push(() => emulatorDb.drop());
+    let emulatorDb: TestDatabase | null = null;
     const emulatorEnv = {
-      DATABASE_URL: emulatorDb.url,
       EXECUTOR_TOKEN,
       APP_MESSAGES_URL: `${apiUrl}/api/executor/messages`,
       EXECUTION_DELAY_SECONDS: '0',
@@ -113,17 +116,27 @@ export async function startExchangeStand(
       await emulator?.close();
       emulator = null;
     };
-    resources.push(stopEmulator);
+    resources.push(async () => {
+      await stopEmulator();
+      await emulatorDb?.drop();
+    });
     const startEmulatorNow = async () => {
-      emulator ??= await startEmulator(emulatorEnv, emulatorPort);
+      if (options.executorUrl !== undefined) throw new Error('На стенде заглушка вместо эмулятора');
+      emulatorDb ??= await createTestDatabase();
+      emulator ??= await startEmulator(
+        { DATABASE_URL: emulatorDb.url, ...emulatorEnv },
+        emulatorPort,
+      );
     };
-    if (options.emulatorRunning ?? true) await startEmulatorNow();
+    if (options.executorUrl === undefined && (options.emulatorRunning ?? true)) {
+      await startEmulatorNow();
+    }
 
     const workerEnv: Record<string, string> = {
       APP_PROFILE: 'demo',
       LOG_LEVEL: 'info',
       DATABASE_URL: api.databaseUrl,
-      EXECUTOR_URL: emulatorUrl,
+      EXECUTOR_URL: executorUrl,
       EXECUTOR_TOKEN,
       ...env,
     };
@@ -148,14 +161,14 @@ export async function startExchangeStand(
     return {
       api,
       db,
-      emulatorUrl,
+      executorUrl,
       workers,
       workerEnv,
       startWorker,
       startEmulator: startEmulatorNow,
       stopEmulator,
       async emulatorOperation(operationKey) {
-        const response = await fetch(`${emulatorUrl}/console/api/operations/${operationKey}`);
+        const response = await fetch(`${executorUrl}/console/api/operations/${operationKey}`);
         if (response.status === 404) return null;
         if (!response.ok) throw new Error(`Пульт эмулятора ответил ${response.status}`);
         return (await response.json()) as EmulatorOperation;
