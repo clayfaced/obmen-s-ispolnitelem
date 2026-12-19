@@ -27,6 +27,7 @@ import {
 import { DEMO_LOGINS, signIn } from './support/session.js';
 import { testSettings } from './support/settings.js';
 import { createTestDatabase, type TestDatabase } from './support/test-database.js';
+import { UNTIL } from './support/wait.js';
 
 const EXECUTOR_TOKEN = 'test-executor-token';
 const BLOCKED_RECIPIENTS = 'RCP-018,RCP-024';
@@ -130,7 +131,7 @@ describe('Демо-данные', () => {
     await app.init();
     operator = await signIn(app, DEMO_LOGINS.operator);
     noResultAfterFill = await groupTotal('no_result');
-  }, 120_000);
+  });
 
   afterAll(async () => {
     for (const worker of workers) worker.kill('SIGKILL');
@@ -144,19 +145,16 @@ describe('Демо-данные', () => {
     const filled = migrateLogs.find((record) => record.msg.startsWith('Демо-данные заполнены'));
 
     expect(filled).toMatchObject({ level: 'info', service: 'migrate', tasks: 5000 });
-    expect(filled?.durationMs).toBeLessThan(20_000);
+    // Секунды, а не минуты: без нагрузки ~7 с, под нагрузкой параллельных прогонов — до ~20 с.
+    expect(filled?.durationMs).toBeLessThan(60_000);
     expect((await operatorTasks('size=25')).total).toBe(5000);
   });
 
   it('в каждом статусе есть задания, большинство — «Выполнено»', async () => {
-    const totals = Object.fromEntries(
-      await Promise.all(
-        TASK_STATUSES.map(async (status) => [
-          status,
-          (await operatorTasks(`status=${status}`)).total,
-        ]),
-      ),
-    ) as Record<TaskStatus, number>;
+    const totals = {} as Record<TaskStatus, number>;
+    for (const status of TASK_STATUSES) {
+      totals[status] = (await operatorTasks(`status=${status}`)).total;
+    }
 
     for (const status of TASK_STATUSES) expect(totals[status], status).toBeGreaterThan(0);
     expect(totals.done).toBeGreaterThan(5000 * 0.8);
@@ -188,13 +186,13 @@ describe('Демо-данные', () => {
     expect(counters.needsAction).toBeGreaterThan(0);
 
     const rejected = await operatorTasks('status=rejected&size=100');
-    const cards = await Promise.all(
-      rejected.items.map(async (task) =>
-        operatorTaskCardSchema.parse(
-          (await http(app).get(`/api/operator/tasks/${task.number}`).set('Cookie', operator)).body,
-        ),
-      ),
-    );
+    const cards = [];
+    for (const task of rejected.items) {
+      const response = await http(app)
+        .get(`/api/operator/tasks/${task.number}`)
+        .set('Cookie', operator);
+      cards.push(operatorTaskCardSchema.parse(response.body));
+    }
     const replaced = cards.filter((card) => card.replacedByNumber !== null);
     expect(replaced.length).toBeGreaterThan(0);
     const corrected = operatorTaskCardSchema.parse(
@@ -205,7 +203,7 @@ describe('Демо-данные', () => {
       ).body,
     );
     expect(corrected.replacesNumber).toBe(replaced[0]!.number);
-  }, 60_000);
+  });
 
   it('у выполненного задания есть попытка, сведения, журнал действий и хронология со временем исполнения', async () => {
     const [done] = (await operatorTasks('status=done&size=25')).items;
@@ -232,15 +230,19 @@ describe('Демо-данные', () => {
   });
 
   it('состояние эмулятора согласовано: операция в том же состоянии, исполнена ровно один раз', async () => {
-    // Свежая минута до первого шага исполнения: принятые со сроком ещё не исполнены.
-    await restartEmulator();
     const tasks: OperatorTaskListItem[] = [];
     for (let page = 1; tasks.length < 5000; page += 1) {
       tasks.push(...(await operatorTasks(`size=100&page=${page}&sort=number`)).items);
     }
+    // Меняться может только принятая операция со сроком исполнения: их — первыми, сразу после
+    // перезапуска эмулятора, пока его первый шаг исполнения через минуту ещё не наступил.
+    const changing = (task: OperatorTaskListItem) =>
+      EXPECTED_OPERATION[task.techState]?.state === 'accepted' ? 0 : 1;
+    tasks.sort((a, b) => changing(a) - changing(b));
+    await restartEmulator();
 
     const mismatches: string[] = [];
-    await inBatches(tasks, 25, async (task) => {
+    await inBatches(tasks, 5, async (task) => {
       const { status, body } = await consoleApi<ConsoleOperation>(
         `/operations/${task.operationKey}`,
       );
@@ -256,7 +258,7 @@ describe('Демо-данные', () => {
     const withOperation = tasks.filter((task) => EXPECTED_OPERATION[task.techState] !== null);
     const operations = await consoleApi<{ total: number }>('/operations?limit=1');
     expect(operations.body.total).toBe(withOperation.length);
-  }, 120_000);
+  });
 
   it('результат и отказ у задания и у операции эмулятора совпадают', async () => {
     const sample = [
@@ -278,7 +280,7 @@ describe('Демо-данные', () => {
         body.rejection,
       );
     }
-  }, 60_000);
+  });
 
   it('повторный migrate ничего не меняет', async () => {
     const before = await consoleApi<{ total: number }>('/operations?limit=1');
@@ -316,23 +318,17 @@ describe('Демо-данные', () => {
       });
       workers.push(worker);
     }
-    await Promise.all(
-      workers.map((worker) =>
-        worker.waitForLog((record) => record.msg === 'Фоновый процесс запущен', 60_000),
-      ),
-    );
+    for (const worker of workers) {
+      await worker.waitForLog((record) => record.msg === 'Фоновый процесс запущен');
+    }
 
+    // Остаются «Передаётся» только остановленные ошибкой формата: их повторяет оператор.
+    const formatErrors = await groupTotal('format_error');
     await expect
-      .poll(async () => (await operatorTasks('status=sending')).total, {
-        timeout: 60_000,
-        interval: 1_000,
-      })
-      .toBe(await groupTotal('format_error'));
+      .poll(async () => (await operatorTasks('status=sending')).total, UNTIL)
+      .toBe(formatErrors);
     await expect
-      .poll(async () => (await operatorTasks('status=accepted')).total, {
-        timeout: 60_000,
-        interval: 1_000,
-      })
+      .poll(async () => (await operatorTasks('status=accepted')).total, UNTIL)
       .toBe(noResult);
     expect(await groupTotal('no_result')).toBe(noResult);
     const stillWaiting = await operatorTasks('status=accepted&size=100');
@@ -340,7 +336,7 @@ describe('Демо-данные', () => {
       const { body } = await consoleApi<ConsoleOperation>(`/operations/${task.operationKey}`);
       expect(body).toMatchObject({ state: 'accepted', executionCount: 0 });
     }
-  }, 150_000);
+  });
 });
 
 /** Логин инициатора задания по имени в списке оператора. */
