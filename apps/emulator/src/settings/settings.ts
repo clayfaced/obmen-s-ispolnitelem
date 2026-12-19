@@ -6,6 +6,28 @@ export interface Settings {
   port: number;
   databaseUrl: string;
   logLevel: LogLevel;
+  /** Общий статический токен контракта: эмулятор проверяет его и сам отправляет приложению. */
+  executorToken: string;
+  /** Адрес приложения, на который эмулятор отправляет свои сообщения. */
+  appMessagesUrl: string;
+  /** Правила исполнителя. При старте записываются в таблицу настроек его БД. */
+  rules: {
+    /** Через сколько секунд после регистрации операция исполняется. */
+    executionDelaySeconds: number;
+    /** Сумма выше лимита получает отказ. */
+    amountLimitKopecks: number;
+    /** Коды получателей, которым исполнитель отказывает. */
+    blockedRecipientCodes: string[];
+  };
+  messages: {
+    /** Пауза после первой неудачной отправки; дальше она удваивается до потолка. */
+    retryPauseMinSeconds: number;
+    retryPauseMaxSeconds: number;
+    /** Сколько ждать ответа приложения на одно сообщение. */
+    timeoutMs: number;
+  };
+  /** Как часто эмулятор исполняет операции, срок которых наступил, и отправляет сообщения. */
+  pollIntervalMs: number;
 }
 
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -17,27 +39,30 @@ export function loadSettings(env: Env): Settings {
     const value = env[variable]?.trim();
     return value === undefined || value === '' ? undefined : value;
   };
+  const integer = (variable: string, fallback: number, min: number, max: number): number => {
+    const value = raw(variable);
+    if (value === undefined) return fallback;
+    if (/^\d+$/.test(value) && Number(value) >= min && Number(value) <= max) return Number(value);
+    problems.push({
+      variable,
+      problem: `ожидалось целое число от ${min} до ${max}; получено «${value}»`,
+    });
+    return fallback;
+  };
+  const required = (variable: string): string => {
+    const value = raw(variable);
+    if (value === undefined) problems.push({ variable, problem: 'значение обязательно' });
+    return value ?? '';
+  };
 
-  let port = 8081;
-  const portValue = raw('PORT');
-  if (portValue !== undefined) {
-    if (/^\d+$/.test(portValue) && Number(portValue) >= 1 && Number(portValue) <= 65_535) {
-      port = Number(portValue);
-    } else {
-      problems.push({
-        variable: 'PORT',
-        problem: `ожидался номер порта от 1 до 65535; получено «${portValue}»`,
-      });
-    }
-  }
+  const port = integer('PORT', 8081, 1, 65_535);
 
   // Адрес может содержать пароль, поэтому в сообщение об ошибке не попадает.
-  const databaseUrl = raw('DATABASE_URL') ?? '';
-  if (databaseUrl === '') {
-    problems.push({ variable: 'DATABASE_URL', problem: 'значение обязательно' });
-  } else if (
-    !URL.canParse(databaseUrl) ||
-    !['postgres:', 'postgresql:'].includes(new URL(databaseUrl).protocol)
+  const databaseUrl = required('DATABASE_URL');
+  if (
+    databaseUrl !== '' &&
+    (!URL.canParse(databaseUrl) ||
+      !['postgres:', 'postgresql:'].includes(new URL(databaseUrl).protocol))
   ) {
     problems.push({ variable: 'DATABASE_URL', problem: 'ожидался адрес postgres://…' });
   }
@@ -55,8 +80,55 @@ export function loadSettings(env: Env): Settings {
     }
   }
 
+  const executorToken = required('EXECUTOR_TOKEN');
+
+  const appMessagesUrl = required('APP_MESSAGES_URL');
+  if (
+    appMessagesUrl !== '' &&
+    (!URL.canParse(appMessagesUrl) ||
+      !['http:', 'https:'].includes(new URL(appMessagesUrl).protocol))
+  ) {
+    problems.push({
+      variable: 'APP_MESSAGES_URL',
+      problem: `ожидался адрес http://…; получено «${appMessagesUrl}»`,
+    });
+  }
+
+  const rules = {
+    executionDelaySeconds: integer('EXECUTION_DELAY_SECONDS', 10, 0, 86_400 * 365),
+    // По умолчанию лимит — 1 000 000,00 ₽.
+    amountLimitKopecks: integer('AMOUNT_LIMIT_KOPECKS', 100_000_000, 1, Number.MAX_SAFE_INTEGER),
+    blockedRecipientCodes: (raw('BLOCKED_RECIPIENTS') ?? '')
+      .split(',')
+      .map((code) => code.trim())
+      .filter((code) => code !== ''),
+  };
+
+  const messages = {
+    retryPauseMinSeconds: integer('MESSAGE_RETRY_PAUSE_MIN_SECONDS', 1, 1, 86_400),
+    retryPauseMaxSeconds: integer('MESSAGE_RETRY_PAUSE_MAX_SECONDS', 60, 1, 86_400),
+    timeoutMs: integer('MESSAGE_TIMEOUT_MS', 5_000, 1, 600_000),
+  };
+  if (messages.retryPauseMaxSeconds < messages.retryPauseMinSeconds) {
+    problems.push({
+      variable: 'MESSAGE_RETRY_PAUSE_MAX_SECONDS',
+      problem: 'потолок паузы меньше начальной паузы MESSAGE_RETRY_PAUSE_MIN_SECONDS',
+    });
+  }
+
+  const pollIntervalMs = integer('POLL_INTERVAL_MS', 1_000, 10, 60_000);
+
   if (problems.length > 0) throw new SettingsError(problems);
-  return { port, databaseUrl, logLevel };
+  return {
+    port,
+    databaseUrl,
+    logLevel,
+    executorToken,
+    appMessagesUrl,
+    rules,
+    messages,
+    pollIntervalMs,
+  };
 }
 
 export interface SettingsProblem {
