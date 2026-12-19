@@ -19,7 +19,7 @@ import {
 } from '../rules/index.js';
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
-import { TASK_RULES_COLUMNS, taskRulesFromRow } from '../tasks/task-row.js';
+import { TASK_RULES_COLUMNS, taskRulesFromRow, type TaskRulesRow } from '../tasks/task-row.js';
 import { type LockedTask, versionAfter, writeDecision } from '../tasks/write-decision.js';
 import { type AttemptRequest, ExecutorClient, type ExecutorReply } from './executor-client.js';
 import { receivedInfo, saveInfo } from './executor-info.js';
@@ -69,6 +69,14 @@ export interface StatusQueryExchange extends ExchangeBase {
 
 /** Обмен с исполнителем по одному заданию: попытка или запрос состояния. */
 export type Exchange = AttemptExchange | StatusQueryExchange;
+
+/** Строка задания, взятая на шаге 1: снимок для ядра и содержание выплаты. */
+type CapturedRow = TaskRulesRow & {
+  amount_kopecks: string;
+  purpose: string;
+  recipient_code: string;
+  recipient_name: string;
+};
 
 /** Кому и что писать в лог про обмен: номер задания, ключ операции, идентификатор попытки. */
 type LogFields = Record<string, unknown>;
@@ -135,53 +143,9 @@ export class DeliveryService {
         };
         await this.markAbandonedAttempts(trx, task, now);
 
-        const rules = taskRulesFromRow(row);
-        const action = dueAction(rules);
+        const action = dueAction(taskRulesFromRow(row));
         if (action === 'attempt') {
-          const start = startAttempt(rules, ctx);
-          const last = await trx
-            .selectFrom('attempts')
-            .select((eb) => eb.fn.max<number | null>('attempt_number').as('number'))
-            .where('task_number', '=', task.number)
-            .executeTakeFirst();
-          const attemptNumber = (last?.number ?? 0) + 1;
-          const attemptId = randomUUIDv7();
-          await trx
-            .insertInto('attempts')
-            .values({
-              id: attemptId,
-              task_number: task.number,
-              attempt_number: attemptNumber,
-              trigger: start.trigger,
-              started_at: now,
-              expires_at: start.expiresAt,
-            })
-            .execute();
-          await writeDecision(trx, task, start, {
-            now,
-            actorId: null,
-            extra: { lease_expires_at: lease },
-          });
-          captured.push({
-            kind: 'attempt',
-            taskNumber: task.number,
-            operationKey: task.operationKey,
-            lease,
-            startedAt: now,
-            attemptId,
-            attemptNumber,
-            trigger: start.trigger,
-            request: {
-              attemptId,
-              attemptNumber,
-              expiresAt: start.expiresAt,
-              payout: {
-                recipient: { code: row.recipient_code, name: row.recipient_name },
-                amountKopecks: Number(row.amount_kopecks),
-                purpose: row.purpose,
-              },
-            },
-          });
+          captured.push(await this.captureAttempt(trx, row, task, ctx, lease));
         } else if (action === 'status_query') {
           await trx
             .updateTable('tasks')
@@ -216,6 +180,60 @@ export class DeliveryService {
       this.logger.debug(exchangeFields(exchange), 'Обмен начат');
     }
     return exchanges;
+  }
+
+  /** Шаг 1 попытки: номер, новый идентификатор и срок действия записываются до отправки. */
+  private async captureAttempt(
+    trx: Kysely<DB>,
+    row: CapturedRow,
+    task: LockedTask,
+    ctx: RuleContext,
+    lease: Date,
+  ): Promise<AttemptExchange> {
+    const start = startAttempt(taskRulesFromRow(row), ctx);
+    const last = await trx
+      .selectFrom('attempts')
+      .select((eb) => eb.fn.max<number | null>('attempt_number').as('number'))
+      .where('task_number', '=', task.number)
+      .executeTakeFirst();
+    const attemptNumber = (last?.number ?? 0) + 1;
+    const attemptId = randomUUIDv7();
+    await trx
+      .insertInto('attempts')
+      .values({
+        id: attemptId,
+        task_number: task.number,
+        attempt_number: attemptNumber,
+        trigger: start.trigger,
+        started_at: ctx.now,
+        expires_at: start.expiresAt,
+      })
+      .execute();
+    await writeDecision(trx, task, start, {
+      now: ctx.now,
+      actorId: null,
+      extra: { lease_expires_at: lease },
+    });
+    return {
+      kind: 'attempt',
+      taskNumber: task.number,
+      operationKey: task.operationKey,
+      lease,
+      startedAt: ctx.now,
+      attemptId,
+      attemptNumber,
+      trigger: start.trigger,
+      request: {
+        attemptId,
+        attemptNumber,
+        expiresAt: start.expiresAt,
+        payout: {
+          recipient: { code: row.recipient_code, name: row.recipient_name },
+          amountKopecks: Number(row.amount_kopecks),
+          purpose: row.purpose,
+        },
+      },
+    };
   }
 
   /** Шаги 2 и 3: HTTP вне транзакции, затем запись исхода под блокировкой задания. */
@@ -284,7 +302,7 @@ export class DeliveryService {
         taskVersion: versionAfter(task, decision),
         summary:
           `Попытка № ${exchange.attemptNumber}: ${ATTEMPT_OUTCOME_LABELS[outcome.kind]}` +
-          (decision.verdict === null ? '' : `, сведения: ${VERDICT_LABELS[decision.verdict]}`),
+          (decision.verdict === null ? '' : ` — ${VERDICT_LABELS[decision.verdict]}`),
         details: {
           attemptId: exchange.attemptId,
           attemptNumber: exchange.attemptNumber,
@@ -384,7 +402,7 @@ export class DeliveryService {
         taskVersion: versionAfter(task, decision),
         summary:
           `Запрос состояния: ${STATUS_QUERY_OUTCOME_LABELS[decision.recordedOutcome]}` +
-          (decision.verdict === null ? '' : `, сведения: ${VERDICT_LABELS[decision.verdict]}`),
+          (decision.verdict === null ? '' : ` — ${VERDICT_LABELS[decision.verdict]}`),
         details: {
           statusQueryId: query.id,
           outcome: decision.recordedOutcome,

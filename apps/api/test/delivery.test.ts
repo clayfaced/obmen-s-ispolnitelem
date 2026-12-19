@@ -42,6 +42,34 @@ describe('Доставка задания исполнителю фоновым�
       'Исполнитель принял задание',
       `Выплата произведена, платёжный документ ${done.result?.paymentDocument}`,
     ]);
+
+    // Каждая попытка и каждый запрос состояния — в журнале действий от имени «Системы».
+    const exchange = await stand.db
+      .selectFrom('audit_log')
+      .select(['action', 'actor_id', 'summary'])
+      .where('task_number', '=', created.number)
+      .where('action', 'in', ['attempt', 'status_query'])
+      .orderBy('id')
+      .execute();
+    const [attempts, queries] = await Promise.all([
+      stand.db
+        .selectFrom('attempts')
+        .select('id')
+        .where('task_number', '=', created.number)
+        .execute(),
+      stand.db
+        .selectFrom('status_queries')
+        .select('id')
+        .where('task_number', '=', created.number)
+        .execute(),
+    ]);
+    expect(exchange.filter((entry) => entry.action === 'attempt')).toHaveLength(attempts.length);
+    expect(exchange.filter((entry) => entry.action === 'status_query')).toHaveLength(
+      queries.length,
+    );
+    expect(exchange.every((entry) => entry.actor_id === null)).toBe(true);
+    expect(exchange[0]?.summary).toBe('Попытка № 1: квитанция — применено');
+    expect(exchange.at(-1)?.summary).toBe('Запрос состояния: сведения получены — применено');
   });
 
   it('пакет из 24 заданий при двух процессах: каждая операция исполнена один раз, попытки одного задания не пересекаются', async () => {
