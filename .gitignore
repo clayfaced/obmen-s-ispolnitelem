@@ -7,3 +7,7 @@ dist/
 coverage/
 e2e/test-results/
 e2e/playwright-report/
+
+# Итоги нагрузочных прогонов k6 (load/README.md)
+load/results/*
+!load/results/.gitkeep
