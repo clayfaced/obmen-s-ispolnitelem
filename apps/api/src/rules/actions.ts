@@ -1,5 +1,5 @@
 import { addSeconds, decide, type Decision, type RuleContext } from './decision.js';
-import { OPERATOR_ACTIONS, type OperatorActionKind, type TaskRules } from './model.js';
+import { OPERATOR_ACTIONS, type OperatorActionKind, type Status, type TaskRules } from './model.js';
 import { statusOf } from './status.js';
 
 /** Действие оператора с его данными. Причина уже проверена схемой запроса. */
@@ -23,7 +23,31 @@ export type ActionAvailability =
 
 export type ActionResult = { ok: true; decision: Decision } | { ok: false; reason: string };
 
-/** Почему действие недоступно, текстом для оператора; null — доступно (ADR-0016). */
+/** Таблица ADR-0016 по статусам: null — доступно, иначе текст отказа для оператора. */
+const RETRY_NOW_REFUSALS: Record<Status, string | null> = {
+  sending: null,
+  accepted:
+    'Исполнитель уже принял задание: повторная отправка ничего не ускорит и ничего нового не скажет. Чтобы узнать исход, нажмите «Запросить состояние».',
+  done: 'Результат уже получен — отправлять нечего.',
+  rejected:
+    'Отклонённое задание повторно не отправляется: исправить его может только инициатор, создав исправленное задание.',
+  closed: 'Задание снято с контроля. Чтобы снова отправлять его, нажмите «Возобновить доставку».',
+};
+
+const CONSIDER_DONE_REFUSALS: Record<Status, string | null> = {
+  sending: null,
+  accepted: null,
+  done: 'Задание уже выполнено: результат получен от исполнителя.',
+  rejected: 'Исполнитель отказал, дальше решает инициатор. Снимать с контроля нечего.',
+  closed: 'Задание уже закрыто без подтверждения.',
+};
+
+const RESUME_REFUSAL = 'Возобновить можно только задание в статусе «Закрыто без подтверждения».';
+
+const RESOLVE_REFUSAL =
+  'Отмечать нечего. «Долго не доставляется», «Нет результата» и «Ошибка формата» снимаются сами, когда причина исчезает. Разбирать вручную нужно только противоречия, сведения после закрытия и расхождения.';
+
+/** Почему действие недоступно, текстом для оператора; null — доступно. */
 function refusal(
   task: TaskRules,
   action: OperatorActionKind,
@@ -32,44 +56,16 @@ function refusal(
   const status = statusOf(task);
   switch (action) {
     case 'retry_now':
-      switch (status) {
-        case 'sending':
-          return null;
-        case 'accepted':
-          return 'Исполнитель уже принял задание: повторная отправка ничего не ускорит и ничего нового не скажет. Чтобы узнать исход, нажмите «Запросить состояние».';
-        case 'done':
-          return 'Результат уже получен — отправлять нечего.';
-        case 'rejected':
-          return 'Отклонённое задание повторно не отправляется: исправить его может только инициатор, создав исправленное задание.';
-        case 'closed':
-          return 'Задание снято с контроля. Чтобы снова отправлять его, нажмите «Возобновить доставку».';
-      }
-      break;
+      return RETRY_NOW_REFUSALS[status];
     case 'query_state':
       return null;
     case 'consider_done':
-      switch (status) {
-        case 'sending':
-        case 'accepted':
-          return null;
-        case 'done':
-          return 'Задание уже выполнено: результат получен от исполнителя.';
-        case 'rejected':
-          return 'Исполнитель отказал, дальше решает инициатор. Снимать с контроля нечего.';
-        case 'closed':
-          return 'Задание уже закрыто без подтверждения.';
-      }
-      break;
+      return CONSIDER_DONE_REFUSALS[status];
     case 'resume':
-      return status === 'closed'
-        ? null
-        : 'Возобновить можно только задание в статусе «Закрыто без подтверждения».';
+      return status === 'closed' ? null : RESUME_REFUSAL;
     case 'resolve':
-      return options.hasOpenQueueRecords
-        ? null
-        : 'Отмечать нечего. «Долго не доставляется», «Нет результата» и «Ошибка формата» снимаются сами, когда причина исчезает. Разбирать вручную нужно только противоречия, сведения после закрытия и расхождения.';
+      return options.hasOpenQueueRecords ? null : RESOLVE_REFUSAL;
   }
-  return null;
 }
 
 /** Доступно ли действие сейчас, а если нет — почему. */
