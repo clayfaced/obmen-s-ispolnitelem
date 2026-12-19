@@ -54,13 +54,15 @@ test('инициатор создаёт задание и видит «Выпо�
       executionCount: 1,
       amountKopecks: payout.amountKopecks,
     });
+    const paymentDocument = operation?.result?.paymentDocumentNumber;
+    expect(paymentDocument, 'исполнитель выдал номер платёжного документа').toBeTruthy();
 
     await expect(
       page
         .getByRole('list', { name: 'Хронология' })
         .getByRole('listitem')
         .filter({ hasText: 'Выплата произведена' }),
-    ).toContainText(`платёжный документ ${operation?.result?.paymentDocumentNumber}`);
+    ).toContainText(`платёжный документ ${paymentDocument}`);
   });
 });
 
