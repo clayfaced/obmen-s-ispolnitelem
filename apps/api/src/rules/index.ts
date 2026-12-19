@@ -40,5 +40,4 @@ export {
   renderText,
   type InitiatorView,
   type InitiatorViewContext,
-  type TextPart,
 } from './initiator.js';

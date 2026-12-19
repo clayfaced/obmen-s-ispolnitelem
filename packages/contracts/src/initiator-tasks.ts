@@ -96,7 +96,8 @@ export type TimelineKind = z.infer<typeof timelineKindSchema>;
 export const timelineEntrySchema = z.object({
   at: isoDateTimeSchema,
   kind: timelineKindSchema,
-  text: z.string(),
+  /** Строка хронологии; моменты времени — частями, как в пояснении. */
+  text: z.array(textPartSchema),
 });
 export type TimelineEntry = z.infer<typeof timelineEntrySchema>;
 

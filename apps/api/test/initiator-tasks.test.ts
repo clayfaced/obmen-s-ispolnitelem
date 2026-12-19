@@ -81,7 +81,7 @@ describe('Создание задания и карточка инициатор
         closure: null,
         replacesNumber: null,
         replacedByNumber: null,
-        timeline: [{ at: created.createdAt, kind: 'task_created', text: 'Задание создано' }],
+        timeline: [{ at: created.createdAt, kind: 'task_created', text: ['Задание создано'] }],
       });
       expect(created).not.toHaveProperty('operationKey');
 

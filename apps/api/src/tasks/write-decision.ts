@@ -3,6 +3,7 @@ import { appendAudit } from '../audit/audit-log.js';
 import type { DB, Tasks } from '../db/schema.generated.js';
 import type { Decision } from '../rules/index.js';
 import { taskRulesToRow } from './task-row.js';
+import { timelineDetails } from './timeline-text.js';
 
 /** Задание, к которому применяется решение: прочитано в этой же транзакции под блокировкой. */
 export interface LockedTask {
@@ -22,7 +23,8 @@ export function versionAfter(task: LockedTask, decision: Decision): number {
  * - изменившиеся поля задания и `extra` (например, аренду), а при смене версии — версию
  *   и время последнего изменения;
  * - новые записи очереди;
- * - события хронологии инициатора — в журнал действий от имени `actorId` (`null` — «Система»).
+ * - события хронологии инициатора — в журнал действий от имени `actorId` (`null` — «Система»):
+ *   суть без времени в `summary`, строка с моментами времени — в `details.text`.
  *
  * Возвращает версию карточки после решения.
  */
@@ -66,7 +68,8 @@ export async function writeDecision(
       object: 'task',
       taskNumber: task.number,
       taskVersion: version,
-      summary: event.text,
+      summary: event.summary,
+      details: timelineDetails(event.text),
     });
   }
   return version;

@@ -7,7 +7,6 @@ import {
   type SimilarTaskDetails,
   type SubmissionKeyReusedDetails,
   type TaskStatus,
-  type TextPart,
   TIMELINE_KINDS,
   type TimelineKind,
   type ValidationErrorDetails,
@@ -23,6 +22,7 @@ import { createTask, initiatorView, type Status } from '../rules/index.js';
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
 import { TASK_RULES_COLUMNS, taskRulesFromRow, taskRulesToRow } from './task-row.js';
+import { serializeText, timelineText } from './timeline-text.js';
 
 export type CreateTaskCommand = z.output<typeof createTaskRequestSchema>;
 
@@ -173,7 +173,7 @@ export class InitiatorTasksService {
         .executeTakeFirst(),
       this.db
         .selectFrom('audit_log')
-        .select(['at', 'action', 'summary'])
+        .select(['at', 'action', 'summary', 'details'])
         .where('task_number', '=', number)
         .where('action', 'in', TIMELINE_ACTIONS)
         .orderBy('at')
@@ -200,7 +200,7 @@ export class InitiatorTasksService {
       statusLabel: view.statusLabel,
       actionRequired: view.actionRequired,
       actionLine: view.actionLine,
-      text: view.text.map(serializeTextPart),
+      text: serializeText(view.text),
       warning: view.warning,
       result:
         rules.infoKind === 'result' && rules.paymentDocument !== null && rules.executedAt !== null
@@ -219,7 +219,7 @@ export class InitiatorTasksService {
       timeline: timeline.map((entry) => ({
         at: entry.at.toISOString(),
         kind: timelineKind(entry.action),
-        text: entry.summary,
+        text: timelineText(entry.summary, entry.details),
       })),
     };
   }
@@ -229,10 +229,6 @@ function timelineKind(action: AuditAction): TimelineKind {
   const kind = TIMELINE_KINDS.find((candidate) => candidate === action);
   if (kind === undefined) throw new Error(`Вид ${action} не входит в хронологию инициатора`);
   return kind;
-}
-
-function serializeTextPart(part: string | { at: Date }): TextPart {
-  return typeof part === 'string' ? part : { at: part.at.toISOString() };
 }
 
 function findBySubmissionKey(db: Kysely<DB>, initiatorId: number, submissionKey: string) {

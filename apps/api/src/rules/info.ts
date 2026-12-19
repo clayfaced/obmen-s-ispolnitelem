@@ -4,6 +4,7 @@ import {
   type Decision,
   type InitiatorEvent,
   type NewQueueRecord,
+  plainEvent,
   type RuleContext,
 } from './decision.js';
 import {
@@ -81,29 +82,32 @@ function describeInfo(info: ExecutorInfo): string {
   }
 }
 
+const AFTER_CLOSE = ' — уже после закрытия оператором';
+
 function initiatorEvent(info: ExecutorInfo, closed: boolean): InitiatorEvent {
   switch (info.kind) {
     case 'receipt':
-      return closed
-        ? {
-            kind: 'receipt',
-            text: 'Исполнитель принял задание уже после закрытия. Результата пока нет',
-          }
-        : { kind: 'receipt', text: 'Исполнитель принял задание' };
-    case 'result':
+      return plainEvent(
+        'receipt',
+        closed
+          ? 'Исполнитель принял задание уже после закрытия. Результата пока нет'
+          : 'Исполнитель принял задание',
+      );
+    case 'result': {
+      // Как в тексте статуса: время исполнения — моментом, интерфейс покажет его в поясе браузера.
+      const paid = `Выплата произведена: платёжный документ ${info.paymentDocument}`;
+      const suffix = closed ? AFTER_CLOSE : '';
       return {
         kind: 'result',
-        text:
-          `Выплата произведена, платёжный документ ${info.paymentDocument}` +
-          (closed ? ' — уже после закрытия оператором' : ''),
+        text: [`${paid}, исполнено в `, { at: info.executedAt }, ...(suffix ? [suffix] : [])],
+        summary: paid + suffix,
       };
+    }
     case 'rejection':
-      return {
-        kind: 'rejection',
-        text:
-          `Исполнитель отказал: ${info.reasonText}` +
-          (closed ? ' — уже после закрытия оператором' : ''),
-      };
+      return plainEvent(
+        'rejection',
+        `Исполнитель отказал: ${info.reasonText}` + (closed ? AFTER_CLOSE : ''),
+      );
   }
 }
 

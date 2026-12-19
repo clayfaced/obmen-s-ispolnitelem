@@ -1,4 +1,4 @@
-import { addSeconds, decide, type Decision, type RuleContext } from './decision.js';
+import { addSeconds, decide, type Decision, plainEvent, type RuleContext } from './decision.js';
 import { OPERATOR_ACTIONS, type OperatorActionKind, type Status, type TaskRules } from './model.js';
 import { statusOf } from './status.js';
 
@@ -140,10 +140,10 @@ export function applyOperatorAction(
         ok: true,
         decision: decide(task, next, now, {
           initiatorEvents: [
-            {
-              kind: 'closed',
-              text: `Оператор закрыл задание без подтверждения исполнителя. Причина: «${action.reason}»`,
-            },
+            plainEvent(
+              'closed',
+              `Оператор закрыл задание без подтверждения исполнителя. Причина: «${action.reason}»`,
+            ),
           ],
         }),
       };
@@ -171,7 +171,7 @@ export function applyOperatorAction(
       return {
         ok: true,
         decision: decide(task, next, now, {
-          initiatorEvents: [{ kind: 'resumed', text: 'Оператор возобновил доставку задания' }],
+          initiatorEvents: [plainEvent('resumed', 'Оператор возобновил доставку задания')],
         }),
       };
     }

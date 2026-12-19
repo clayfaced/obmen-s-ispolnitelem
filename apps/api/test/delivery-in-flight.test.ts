@@ -131,9 +131,9 @@ describe('Пока обмен в пути', () => {
     );
     const card = await stand.card(task.number);
     expect(card.status).toBe('closed');
-    expect(card.timeline.map((entry) => entry.text)).toContain(
+    expect(card.timeline.map((entry) => entry.text)).toContainEqual([
       'Исполнитель принял задание уже после закрытия. Результата пока нет',
-    );
+    ]);
     const records = await stand.db
       .selectFrom('queue_records')
       .select(['kind', 'operation_key', 'resolved_at'])

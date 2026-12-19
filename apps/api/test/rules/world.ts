@@ -162,7 +162,7 @@ export class World {
     task.rules = decision.task;
     if (decision.versionChanged) task.version += 1;
     for (const r of decision.queueRecords) task.records.push({ ...r, resolved: false });
-    for (const e of decision.initiatorEvents) task.history.push(e.text);
+    for (const e of decision.initiatorEvents) task.history.push(renderText(e.text, hhmm));
   }
 
   private noteInfo(task: WorldTask, source: InfoSource, info: ExecutorInfo, verdict: Verdict) {
