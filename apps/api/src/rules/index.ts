@@ -8,3 +8,29 @@ export { statusOf, techStateOf } from './status.js';
 export { createTask } from './task.js';
 export type { Decision, InitiatorEvent, NewQueueRecord, RuleContext } from './decision.js';
 export { applyInfo, judgeInfo, type InfoDecision, type InfoEvent } from './info.js';
+export {
+  applyAttemptOutcome,
+  applyStatusQueryOutcome,
+  dueAction,
+  isFinalNotFound,
+  startAttempt,
+  type AttemptDecision,
+  type AttemptEvent,
+  type AttemptOutcome,
+  type AttemptStart,
+  type DueAction,
+  type StatusQueryDecision,
+  type StatusQueryEvent,
+  type StatusQueryOutcome,
+  type StatusQueryRecordedOutcome,
+} from './schedule.js';
+export {
+  applyOperatorAction,
+  checkOperatorAction,
+  operatorActions,
+  type ActionAvailability,
+  type ActionContext,
+  type ActionOptions,
+  type ActionResult,
+  type OperatorAction,
+} from './actions.js';
