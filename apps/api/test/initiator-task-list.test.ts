@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import {
   apiErrorSchema,
   initiatorCountersSchema,
@@ -7,94 +6,14 @@ import {
   type TaskStatus,
 } from '@obmen/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createDatabase, type Database } from '../src/db/database.js';
-import { createTask, type TaskRules } from '../src/rules/index.js';
-import { taskRulesToRow } from '../src/tasks/task-row.js';
+import { createDatabase } from '../src/db/database.js';
 import { http } from './support/http.js';
 import { DEMO_LOGINS, signIn } from './support/session.js';
+import { insertTask } from './support/task-seeds.js';
 import { startTestApi, type TestApi } from './support/test-api.js';
 
 /** Третий инициатор: у него много заданий для проверки страниц. */
 const PAGING_INITIATOR = 'kovaleva';
-
-/** Задание с нужным статусом, суммой и временем, вставленное прямо в БД. */
-interface TaskSeed {
-  initiator: string;
-  recipientCode: string;
-  amountKopecks: number;
-  status: TaskStatus;
-  createdAt: string;
-  updatedAt: string;
-  replaces?: number;
-}
-
-/** Поля правил, которые дают статус: результат, отказ, закрытие или квитанция. */
-function rulesFor(status: TaskStatus, at: Date): TaskRules {
-  const rules = createTask(at);
-  switch (status) {
-    case 'sending':
-      return rules;
-    case 'accepted':
-      return { ...rules, infoKind: 'receipt', infoSeq: 1, infoSource: 'message', receiptAt: at };
-    case 'done':
-      return {
-        ...rules,
-        infoKind: 'result',
-        infoSeq: 2,
-        infoSource: 'message',
-        receiptAt: at,
-        paymentDocument: 'ПД-1',
-        executedAt: at,
-      };
-    case 'rejected':
-      return {
-        ...rules,
-        infoKind: 'rejection',
-        infoSeq: 1,
-        infoSource: 'message',
-        rejectionCode: 'amount_over_limit',
-        rejectionText: 'Сумма больше лимита',
-      };
-    case 'closed':
-      return {
-        ...rules,
-        closed: true,
-        closedAt: at,
-        closeReason: 'Подтверждено по телефону',
-        everClosed: true,
-      };
-  }
-}
-
-async function insertTask(db: Database, seed: TaskSeed): Promise<number> {
-  const user = await db
-    .selectFrom('users')
-    .select('id')
-    .where('login', '=', seed.initiator)
-    .executeTakeFirstOrThrow();
-  const recipient = await db
-    .selectFrom('recipients')
-    .select('id')
-    .where('code', '=', seed.recipientCode)
-    .executeTakeFirstOrThrow();
-  const row = await db
-    .insertInto('tasks')
-    .values({
-      operation_key: randomUUID(),
-      initiator_id: user.id,
-      recipient_id: recipient.id,
-      amount_kopecks: String(seed.amountKopecks),
-      purpose: 'Оплата по договору',
-      submission_key: randomUUID(),
-      replaces_number: seed.replaces ?? null,
-      created_at: new Date(seed.createdAt),
-      updated_at: new Date(seed.updatedAt),
-      ...taskRulesToRow(rulesFor(seed.status, new Date(seed.updatedAt))),
-    })
-    .returning('number')
-    .executeTakeFirstOrThrow();
-  return row.number;
-}
 
 describe('«Мои задания»: список и счётчик инициатора', () => {
   let api: TestApi;
@@ -131,7 +50,7 @@ describe('«Мои задания»: список и счётчик инициа
           initiator: me,
           recipientCode,
           amountKopecks,
-          status,
+          state: status,
           createdAt: `2026-11-${createdAt}T10:00:00Z`,
           updatedAt: `2026-11-${updatedAt}T10:00:00Z`,
           replaces,
@@ -154,7 +73,7 @@ describe('«Мои задания»: список и счётчик инициа
             initiator: DEMO_LOGINS.otherInitiator,
             recipientCode: 'RCP-001',
             amountKopecks: 1_000_00,
-            status,
+            state: status,
             createdAt: '2026-11-05T10:00:00Z',
             updatedAt: '2026-11-30T10:00:00Z',
           }),
@@ -167,7 +86,7 @@ describe('«Мои задания»: список и счётчик инициа
           initiator: PAGING_INITIATOR,
           recipientCode: 'RCP-010',
           amountKopecks: 100 + i,
-          status: 'sending',
+          state: 'sending',
           createdAt: at,
           updatedAt: at,
         });
