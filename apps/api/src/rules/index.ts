@@ -34,3 +34,11 @@ export {
   type ActionResult,
   type OperatorAction,
 } from './actions.js';
+export { stateReasons, type StateReasonEntry } from './reasons.js';
+export {
+  initiatorView,
+  renderText,
+  type InitiatorView,
+  type InitiatorViewContext,
+  type TextPart,
+} from './initiator.js';
