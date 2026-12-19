@@ -176,7 +176,7 @@ describe('Сессия скользящая', () => {
   let api: TestApi;
 
   beforeAll(async () => {
-    api = await startTestApi({ env: { SESSION_IDLE_TIMEOUT_SECONDS: '2' } });
+    api = await startTestApi({ env: { SESSION_IDLE_TIMEOUT_SECONDS: '3' } });
   });
 
   afterAll(async () => {
@@ -187,12 +187,15 @@ describe('Сессия скользящая', () => {
     const cookie = await signIn(api.app, DEMO_LOGINS.operator);
     const me = () => http(api.app).get('/api/auth/me').set('Cookie', cookie);
 
-    await sleep(1200);
-    expect((await me()).status).toBe(200);
-    await sleep(1200);
-    // С входа прошло больше 2 с, но последнее обращение было 1,2 с назад.
-    expect((await me()).status).toBe(200);
-    await sleep(2200);
+    // Срок — 3 с, обращения идут через 1,2 с: до истечения остаётся 1,8 с на сам запрос даже
+    // на медленной машине. Задержка запроса только удлиняет паузы, поэтому истечение после
+    // 3,5 с без обращений от неё не зависит.
+    for (let i = 0; i < 3; i++) {
+      await sleep(1200);
+      expect((await me()).status).toBe(200);
+    }
+    // С входа прошло больше 3 с, но последнее обращение было 1,2 с назад — сессия жива.
+    await sleep(3500);
     expect((await me()).status).toBe(401);
   });
 });

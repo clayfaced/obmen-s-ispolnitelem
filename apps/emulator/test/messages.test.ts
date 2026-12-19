@@ -4,6 +4,15 @@ import { attemptBody, startTestEmulator, type TestEmulator } from './support/emu
 import { isoTime } from './support/matchers.js';
 import { type MessageReceiver, startMessageReceiver } from './support/message-receiver.js';
 import { TEST_TOKEN } from './support/settings.js';
+import { UNTIL } from './support/wait.js';
+
+/** Исходящее сообщение на пульте эмулятора. */
+interface ConsoleMessage {
+  messageNumber: number;
+  sendAt: string;
+  sendCount: number;
+  deliveredAt: string | null;
+}
 
 describe('Сообщения исполнителя приложению', () => {
   let receiver: MessageReceiver;
@@ -33,9 +42,12 @@ describe('Сообщения исполнителя приложению', () =>
     const key = randomUUID();
     const registered = await emulator.attempt(key, attemptBody());
 
-    await expect.poll(() => receiver.forOperation(key).length, { timeout: 5_000 }).toBe(2);
+    await expect.poll(() => receiver.forOperation(key).length, UNTIL).toBe(2);
 
-    const [receipt, result] = receiver.forOperation(key);
+    // Порядок прихода не обещан (ADR-0006): сообщения разбираются по номеру.
+    const [receipt, result] = receiver
+      .forOperation(key)
+      .sort((a, b) => a.body.messageNumber - b.body.messageNumber);
     expect(receipt!.headers.authorization).toBe(`Bearer ${TEST_TOKEN}`);
     expect(receipt!.headers['content-type']).toMatch(/^application\/json/);
     expect(receipt!.body).toEqual({
@@ -59,8 +71,9 @@ describe('Сообщения исполнителя приложению', () =>
     const key = randomUUID();
     await emulator.attempt(key, attemptBody({ recipientCode: 'R-BLOCKED' }));
 
-    await expect.poll(() => receiver.forOperation(key).length, { timeout: 5_000 }).toBe(1);
-    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await expect.poll(() => receiver.forOperation(key).length, UNTIL).toBe(1);
+    // Срок исполнения и отправки прошёл — результата за отказом не последовало.
+    await emulator.barrier({ messages: true });
 
     expect(receiver.forOperation(key).map((m) => m.body)).toEqual([
       {
@@ -80,26 +93,27 @@ describe('Сообщения исполнителя приложению', () =>
     );
     await emulator.attempt(key, attemptBody());
 
+    // Ждём не число отправок за отведённое время, а отметку о доставке: эмулятор ставит её после
+    // ответа 2xx. Тогда все отправки квитанции уже пришли.
+    const receiptOnConsole = async () => {
+      const details = await emulator.console(`/operations/${key}`);
+      const { messages } = details.body as { messages: ConsoleMessage[] };
+      return messages.find((m) => m.messageNumber === 1);
+    };
     await expect
-      .poll(() => receiver.forOperation(key).filter((m) => m.body.messageNumber === 1).length, {
-        timeout: 10_000,
-      })
-      .toBe(3);
+      .poll(receiptOnConsole, UNTIL)
+      .toMatchObject({ sendCount: 3, deliveredAt: isoTime });
+    const delivered = (await receiptOnConsole())!;
 
     const receipts = receiver.forOperation(key).filter((m) => m.body.messageNumber === 1);
+    expect(receipts).toHaveLength(3);
     expect(new Set(receipts.map((m) => JSON.stringify(m.body))).size).toBe(1);
+    // Пауза растёт: 1 с после первой неудачи, 2 с после второй. Занятая машина паузы только
+    // удлиняет, поэтому проверяются нижние границы, а не число отправок в окне.
     const [first, second, third] = receipts.map((m) => m.receivedAt);
     expect(second! - first!).toBeGreaterThanOrEqual(900);
     expect(third! - second!).toBeGreaterThanOrEqual(1_900);
-
-    // Доставку эмулятор отмечает после ответа приложения: отметку ждём.
-    await expect
-      .poll(async () => {
-        const details = await emulator.console(`/operations/${key}`);
-        return (details.body as { messages: unknown[] }).messages;
-      })
-      .toContainEqual(
-        expect.objectContaining({ messageNumber: 1, sendCount: 3, deliveredAt: isoTime }),
-      );
+    // Третья отправка — не раньше срока, который эмулятор назначил после второй неудачи.
+    expect(third!).toBeGreaterThanOrEqual(Date.parse(delivered.sendAt));
   });
 });

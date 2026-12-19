@@ -6,14 +6,22 @@ import { writeDecision } from '../src/tasks/write-decision.js';
 import { createWorkerApp } from '../src/worker-app.js';
 import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
 import { testSettings } from './support/settings.js';
-import { receipt, type StubExecutor, startStubExecutor } from './support/stub-executor.js';
+import {
+  onAttempt,
+  receipt,
+  type StubExecutor,
+  startStubExecutor,
+} from './support/stub-executor.js';
+import { UNTIL } from './support/wait.js';
 
-const WAIT = { timeout: 10_000, interval: 50 } as const;
+/** Пауза автоповтора на стенде, с. */
+const RETRY_PAUSE_SECONDS = 30;
 
 /**
  * Уровень 2: что происходит, пока обмен в пути. Шаг 3 перечитывает задание под блокировкой
  * и решает по его текущему состоянию; остановка процесса дожидается начатых обменов.
- * Фоновый процесс запущен в процессе проверки, исполнитель — заглушка, которая отвечает с задержкой.
+ * Фоновый процесс запущен в процессе проверки, исполнитель — заглушка, которая держит ответ,
+ * пока проверка не откроет ворота: обмен в пути столько, сколько нужно проверке.
  */
 describe('Пока обмен в пути', () => {
   let stub: StubExecutor;
@@ -26,12 +34,13 @@ describe('Пока обмен в пути', () => {
       executorUrl: stub.url,
       workers: 0,
       // Пауза автоповтора длинная: попытка «сейчас» отличается от попытки по паузе.
-      // Аренда короткая: брошенную попытку подбирают через секунды.
+      // Аренда и таймаут длинные: обмен в пути не истекает, пока проверка держит ответ.
+      // Короткая аренда — только у процесса, которого убивают посреди попытки.
       env: {
-        RETRY_PAUSE_MIN_SECONDS: '30',
-        RETRY_PAUSE_MAX_SECONDS: '30',
-        EXECUTOR_TIMEOUT_MS: '3000',
-        LEASE_SECONDS: '4',
+        RETRY_PAUSE_MIN_SECONDS: String(RETRY_PAUSE_SECONDS),
+        RETRY_PAUSE_MAX_SECONDS: String(RETRY_PAUSE_SECONDS),
+        EXECUTOR_TIMEOUT_MS: '30000',
+        LEASE_SECONDS: '60',
       },
     });
   });
@@ -93,19 +102,21 @@ describe('Пока обмен в пути', () => {
 
   it('оператор закрыл задание, пока попытка в пути: сбой не планирует новую попытку, дальше идут запросы состояния', async () => {
     const task = await newTask();
+    const gate = Promise.withResolvers<void>();
     stub.respond(task.key, (request) =>
       request.kind === 'attempt'
-        ? { status: 503, delayMs: 1_000 }
+        ? { status: 503, until: gate.promise }
         : { status: 404, body: { error: 'operation_not_found', message: 'Такой операции нет' } },
     );
     worker = await startWorker();
-    await vi.waitFor(() => expect(stub.received(task.key, 'attempt')).toHaveLength(1), WAIT);
+    await vi.waitFor(() => expect(stub.received(task.key, 'attempt')).toHaveLength(1), UNTIL);
 
     await operatorAction(task.number, { kind: 'consider_done', reason: 'Выплачено другим путём' });
+    gate.resolve();
 
     await vi.waitFor(
       () => expect(stub.received(task.key, 'status_query')).not.toHaveLength(0),
-      WAIT,
+      UNTIL,
     );
     expect(stub.received(task.key, 'attempt')).toHaveLength(1);
     expect(await attempts(task.number)).toEqual([
@@ -116,18 +127,23 @@ describe('Пока обмен в пути', () => {
 
   it('оператор закрыл задание, пока попытка в пути, а исполнитель её принял: квитанция применена, задание в очереди как «Сведения после закрытия»', async () => {
     const task = await newTask();
-    stub.respond(task.key, () => receipt(task.key, 1_000));
+    const gate = Promise.withResolvers<void>();
+    stub.respond(
+      task.key,
+      onAttempt(() => receipt(task.key, gate.promise)),
+    );
     worker = await startWorker();
-    await vi.waitFor(() => expect(stub.received(task.key, 'attempt')).toHaveLength(1), WAIT);
+    await vi.waitFor(() => expect(stub.received(task.key, 'attempt')).toHaveLength(1), UNTIL);
 
     await operatorAction(task.number, { kind: 'consider_done', reason: 'Выплачено другим путём' });
+    gate.resolve();
 
     await vi.waitFor(
       async () =>
         expect(await attempts(task.number)).toEqual([
           { attempt_number: 1, trigger: 'system', outcome: 'receipt' },
         ]),
-      WAIT,
+      UNTIL,
     );
     const card = await stand.card(task.number);
     expect(card.status).toBe('closed');
@@ -144,42 +160,61 @@ describe('Пока обмен в пути', () => {
 
   it('оператор нажал «Повторить сейчас», пока попытка в пути: после сбоя следующая попытка идёт сразу, а не через паузу', async () => {
     const task = await newTask();
-    stub.respond(task.key, (request) =>
-      request.n === 1 ? { status: 503, delayMs: 1_000 } : receipt(task.key),
+    const gate = Promise.withResolvers<void>();
+    stub.respond(
+      task.key,
+      onAttempt((request) =>
+        request.n === 1 ? { status: 503, until: gate.promise } : receipt(task.key),
+      ),
     );
     worker = await startWorker();
-    await vi.waitFor(() => expect(stub.received(task.key, 'attempt')).toHaveLength(1), WAIT);
+    await vi.waitFor(() => expect(stub.received(task.key, 'attempt')).toHaveLength(1), UNTIL);
 
     await operatorAction(task.number, { kind: 'retry_now' });
+    gate.resolve();
 
-    // Пауза автоповтора — 30 с; попытка «сейчас» приходит за секунды.
-    await vi.waitFor(async () => expect((await stand.card(task.number)).status).toBe('accepted'), {
-      timeout: 5_000,
-      interval: 100,
-    });
+    await vi.waitFor(
+      async () => expect((await stand.card(task.number)).status).toBe('accepted'),
+      UNTIL,
+    );
     expect(await attempts(task.number)).toEqual([
       { attempt_number: 1, trigger: 'system', outcome: 'temporary_failure' },
       { attempt_number: 2, trigger: 'retry_now', outcome: 'receipt' },
     ]);
+    // Вторая попытка начата раньше, чем истекла бы пауза автоповтора после сбоя первой.
+    const [failed, next] = await stand.db
+      .selectFrom('attempts')
+      .select(['started_at', 'outcome_at'])
+      .where('task_number', '=', task.number)
+      .orderBy('attempt_number')
+      .execute();
+    expect(next!.started_at.getTime()).toBeLessThan(
+      failed!.outcome_at!.getTime() + RETRY_PAUSE_SECONDS * 1_000,
+    );
   });
 
   it('процесс убит посреди попытки: после аренды другой процесс повторяет её с новым идентификатором, брошенная получает «исход неизвестен»', async () => {
     const task = await newTask();
-    stub.respond(task.key, (request) => (request.n === 1 ? 'hang' : receipt(task.key)));
-    const doomed = await stand.startWorker();
+    stub.respond(
+      task.key,
+      onAttempt((request) => (request.n === 1 ? 'hang' : receipt(task.key))),
+    );
+    // Аренда убиваемого процесса короткая: замена подхватит попытку через секунды. Процесс убит
+    // раньше, чем она истечёт: иначе он сам взял бы своё задание снова.
+    const doomed = await stand.startWorker({ LEASE_SECONDS: '8' });
     await vi.waitFor(() => expect(stub.received(task.key, 'attempt')).toHaveLength(1), {
-      timeout: 15_000,
-      interval: 50,
+      ...UNTIL,
+      interval: 20,
     });
 
     doomed.kill('SIGKILL');
     await doomed.exited;
     worker = await startWorker();
 
-    await vi.waitFor(async () => expect((await stand.card(task.number)).status).toBe('accepted'), {
-      timeout: 15_000,
-      interval: 200,
-    });
+    await vi.waitFor(
+      async () => expect((await stand.card(task.number)).status).toBe('accepted'),
+      UNTIL,
+    );
     expect(await attempts(task.number)).toEqual([
       { attempt_number: 1, trigger: 'system', outcome: 'unknown' },
       { attempt_number: 2, trigger: 'system', outcome: 'receipt' },
@@ -193,20 +228,25 @@ describe('Пока обмен в пути', () => {
 
   it('остановка процесса: новые задания не берутся, начатый обмен завершается и его исход записан', async () => {
     const started = await newTask();
-    stub.respond(started.key, () => receipt(started.key, 1_500));
+    const gate = Promise.withResolvers<void>();
+    stub.respond(
+      started.key,
+      onAttempt(() => receipt(started.key, gate.promise)),
+    );
     worker = await startWorker();
-    await vi.waitFor(() => expect(stub.received(started.key, 'attempt')).toHaveLength(1), WAIT);
+    await vi.waitFor(() => expect(stub.received(started.key, 'attempt')).toHaveLength(1), UNTIL);
 
     const closing = worker.close();
     worker = null;
     const late = await newTask();
+    gate.resolve();
     await closing;
 
     expect(await attempts(started.number)).toEqual([
       { attempt_number: 1, trigger: 'system', outcome: 'receipt' },
     ]);
     expect((await stand.card(started.number)).status).toBe('accepted');
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    // Других фоновых процессов на стенде нет: после остановки задание никто не возьмёт.
     expect(stub.received(late.key)).toEqual([]);
     expect(await attempts(late.number)).toEqual([]);
   });

@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { PROCESS_START_MS } from './wait.js';
 
 const API_PACKAGE_DIR = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -21,7 +22,7 @@ export interface EntrypointExit {
 export interface RunningEntrypoint {
   /** Записи лога, полученные к этому моменту. */
   logs(): LogRecord[];
-  /** Ждёт запись лога, которая подходит под условие. */
+  /** Ждёт запись лога, которая подходит под условие; срок по умолчанию — {@link PROCESS_START_MS}. */
   waitForLog(match: (record: LogRecord) => boolean, timeoutMs?: number): Promise<LogRecord>;
   /** Отправляет процессу сигнал. На Windows любой сигнал завершает процесс сразу. */
   kill(signal?: NodeJS.Signals): void;
@@ -74,7 +75,7 @@ export function startEntrypoint(
     logs: () => [...logs],
     exited,
     kill: (signal = 'SIGTERM') => child.kill(signal),
-    waitForLog: (match, timeoutMs = 20_000) =>
+    waitForLog: (match, timeoutMs = PROCESS_START_MS) =>
       new Promise((resolve, reject) => {
         const found = logs.find(match);
         if (found) return resolve(found);

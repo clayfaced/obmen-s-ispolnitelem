@@ -4,6 +4,7 @@ import { type RunningEmulator, startEmulator } from '../src/testing.js';
 import { attemptBody } from './support/emulator.js';
 import { type MessageReceiver, startMessageReceiver } from './support/message-receiver.js';
 import { createTestDatabase, type TestDatabase } from './support/test-database.js';
+import { UNTIL } from './support/wait.js';
 
 describe('Эмулятор в процессе проверки другого пакета', () => {
   let testDb: TestDatabase;
@@ -37,8 +38,17 @@ describe('Эмулятор в процессе проверки другого �
     });
 
     expect(response.status).toBe(200);
+    // Оба сообщения могут уйти одним шагом отправки — порядок прихода не важен, важны номера.
     await expect
-      .poll(() => receiver.forOperation(key).map((m) => m.body.kind))
+      .poll(
+        () =>
+          receiver
+            .forOperation(key)
+            .map((m) => m.body)
+            .sort((a, b) => a.messageNumber - b.messageNumber)
+            .map((body) => body.kind),
+        UNTIL,
+      )
       .toEqual(['receipt', 'result']);
   });
 });

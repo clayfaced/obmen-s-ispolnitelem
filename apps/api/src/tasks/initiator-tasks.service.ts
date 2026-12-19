@@ -146,40 +146,49 @@ export class InitiatorTasksService {
 
   /** Карточка своего задания; чужое и несуществующее — `404`. */
   async card(initiatorId: number, number: number, now = new Date()): Promise<InitiatorTaskCard> {
-    const [row, replacedBy, timeline] = await Promise.all([
-      this.db
-        .selectFrom('tasks')
-        .innerJoin('recipients', 'recipients.id', 'tasks.recipient_id')
-        .select([
-          'tasks.number',
-          'tasks.created_at',
-          'tasks.updated_at',
-          'tasks.amount_kopecks',
-          'tasks.purpose',
-          'tasks.replaces_number',
-          'recipients.id as recipient_id',
-          'recipients.code as recipient_code',
-          'recipients.name as recipient_name',
-          ...TASK_RULES_COLUMNS.map((column) => `tasks.${column}` as const),
-        ])
-        .where('tasks.number', '=', number)
-        .where('tasks.initiator_id', '=', initiatorId)
-        .executeTakeFirst(),
-      this.db
-        .selectFrom('tasks')
-        .select('number')
-        .where('replaces_number', '=', number)
-        .where('initiator_id', '=', initiatorId)
-        .executeTakeFirst(),
-      this.db
-        .selectFrom('audit_log')
-        .select(['at', 'action', 'summary', 'details'])
-        .where('task_number', '=', number)
-        .where('action', 'in', TIMELINE_ACTIONS)
-        .orderBy('at')
-        .orderBy('id')
-        .execute(),
-    ]);
+    // Один снимок: статус и хронология согласованы. Отдельные запросы на разных подключениях
+    // видели бы задание «Выполнено» без строки о выплате, если решение фиксируется между ними.
+    const [row, replacedBy, timeline] = await this.db
+      .transaction()
+      .setIsolationLevel('repeatable read')
+      .setAccessMode('read only')
+      .execute(
+        async (trx) =>
+          [
+            await trx
+              .selectFrom('tasks')
+              .innerJoin('recipients', 'recipients.id', 'tasks.recipient_id')
+              .select([
+                'tasks.number',
+                'tasks.created_at',
+                'tasks.updated_at',
+                'tasks.amount_kopecks',
+                'tasks.purpose',
+                'tasks.replaces_number',
+                'recipients.id as recipient_id',
+                'recipients.code as recipient_code',
+                'recipients.name as recipient_name',
+                ...TASK_RULES_COLUMNS.map((column) => `tasks.${column}` as const),
+              ])
+              .where('tasks.number', '=', number)
+              .where('tasks.initiator_id', '=', initiatorId)
+              .executeTakeFirst(),
+            await trx
+              .selectFrom('tasks')
+              .select('number')
+              .where('replaces_number', '=', number)
+              .where('initiator_id', '=', initiatorId)
+              .executeTakeFirst(),
+            await trx
+              .selectFrom('audit_log')
+              .select(['at', 'action', 'summary', 'details'])
+              .where('task_number', '=', number)
+              .where('action', 'in', TIMELINE_ACTIONS)
+              .orderBy('at')
+              .orderBy('id')
+              .execute(),
+          ] as const,
+      );
     if (row === undefined) throw ApiError.notFound('Задание не найдено');
 
     const rules = taskRulesFromRow(row);

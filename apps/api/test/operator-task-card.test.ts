@@ -12,8 +12,7 @@ import {
   type StubExecutor,
   startStubExecutor,
 } from './support/stub-executor.js';
-
-const WAIT = { timeout: 20_000, interval: 100 } as const;
+import { UNTIL } from './support/wait.js';
 
 /** Запись журнала обмена одной строкой: по ней видна хронология. */
 function brief(entry: JournalEntry): string {
@@ -146,7 +145,7 @@ describe('Карточка задания оператора', () => {
 
     worker = await createWorkerApp(testSettings({ ...stand.workerEnv, LOG_LEVEL: 'error' }));
     await worker.init();
-    await vi.waitFor(async () => expect((await card(created.number)).status).toBe('done'), WAIT);
+    await vi.waitFor(async () => expect((await card(created.number)).status).toBe('done'), UNTIL);
 
     const task = await card(created.number);
     expect(task.journal.map(brief)).toEqual([

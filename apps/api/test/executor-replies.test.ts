@@ -5,10 +5,13 @@ import {
   receipt,
   type StubExecutor,
   type StubHandler,
+  onAttempt,
   startStubExecutor,
 } from './support/stub-executor.js';
+import { sleepUntil, UNTIL } from './support/wait.js';
 
-const WAIT = { timeout: 15_000, interval: 100 } as const;
+/** Пауза автоповтора на стенде, с. */
+const RETRY_PAUSE_SECONDS = 1;
 
 /**
  * Уровень 2: как приложение разбирает ответы исполнителя, которых настоящий эмулятор не даёт.
@@ -24,10 +27,12 @@ describe('Ответы исполнителя вне обычного пути',
     stand = await startExchangeStand({
       executorUrl: stub.url,
       workers: 1,
+      // Таймаут с запасом: заглушка живёт в процессе проверки и на занятой машине отвечает
+      // не мгновенно, а «нет ответа» должно получаться только там, где заглушка молчит.
       env: {
-        EXECUTOR_TIMEOUT_MS: '500',
-        RETRY_PAUSE_MIN_SECONDS: '1',
-        RETRY_PAUSE_MAX_SECONDS: '1',
+        EXECUTOR_TIMEOUT_MS: '5000',
+        RETRY_PAUSE_MIN_SECONDS: String(RETRY_PAUSE_SECONDS),
+        RETRY_PAUSE_MAX_SECONDS: String(RETRY_PAUSE_SECONDS),
       },
     });
   });
@@ -67,14 +72,16 @@ describe('Ответы исполнителя вне обычного пути',
       const card = await stand.card(taskNumber);
       expect(card.status).toBe(status);
       return card;
-    }, WAIT);
+    }, UNTIL);
   }
 
   it('прочий 4xx — временный сбой: следующая попытка идёт сама, в логе запись уровня error', async () => {
-    const task = await newTask((request) =>
-      request.n === 1
-        ? { status: 401, body: { error: 'unauthorized', message: 'Нет токена или он неверный' } }
-        : receipt(request.operationKey),
+    const task = await newTask(
+      onAttempt((request) =>
+        request.n === 1
+          ? { status: 401, body: { error: 'unauthorized', message: 'Нет токена или он неверный' } }
+          : receipt(request.operationKey),
+      ),
     );
 
     await waitForStatus(task.number, 'accepted');
@@ -123,10 +130,12 @@ describe('Ответы исполнителя вне обычного пути',
     async (_case, body) => {
       // Тело собирается один раз: в нём время регистрации.
       let raw: string | undefined;
-      const task = await newTask((request) => {
-        raw ??= typeof body === 'function' ? body(request.operationKey) : body;
-        return request.n === 1 ? { status: 200, body: raw } : receipt(request.operationKey);
-      });
+      const task = await newTask(
+        onAttempt((request) => {
+          raw ??= typeof body === 'function' ? body(request.operationKey) : body;
+          return request.n === 1 ? { status: 200, body: raw } : receipt(request.operationKey);
+        }),
+      );
 
       await waitForStatus(task.number, 'accepted');
 
@@ -151,36 +160,48 @@ describe('Ответы исполнителя вне обычного пути',
   );
 
   it('нет ответа дольше таймаута — временный сбой', async () => {
-    const task = await newTask((request) =>
-      request.n === 1 ? 'hang' : receipt(request.operationKey),
+    const task = await newTask(
+      onAttempt((request) => (request.n === 1 ? 'hang' : receipt(request.operationKey))),
     );
 
     await waitForStatus(task.number, 'accepted');
 
     expect(await attempts(task.number)).toEqual([
-      { attempt_number: 1, outcome: 'temporary_failure', failure_detail: 'Нет ответа за 0.5 с' },
+      { attempt_number: 1, outcome: 'temporary_failure', failure_detail: 'Нет ответа за 5 с' },
       { attempt_number: 2, outcome: 'receipt', failure_detail: null },
     ]);
   });
 
   it('ошибка формата останавливает автоповторы до ручного повтора', async () => {
-    const task = await newTask(() => ({
-      status: 400,
-      body: {
-        error: 'format_error',
-        message: 'Запрос не разобран: payout.purpose: слишком длинное',
-      },
-    }));
+    const task = await newTask(
+      onAttempt(() => ({
+        status: 400,
+        body: {
+          error: 'format_error',
+          message: 'Запрос не разобран: payout.purpose: слишком длинное',
+        },
+      })),
+    );
 
     const card = await vi.waitFor(async () => {
       const current = await stand.card(task.number);
       expect(current.text).toEqual(['Задержка, оператор разбирается.']);
       return current;
-    }, WAIT);
+    }, UNTIL);
     expect(card.status).toBe('sending');
 
-    // Две паузы автоповтора прошли — второй попытки нет.
-    await new Promise((resolve) => setTimeout(resolve, 2_500));
+    // Барьер вместо паузы наугад. Автоповтор, если бы он был, наступил бы через паузу после
+    // ошибки формата. Контрольное задание создаётся позже этого срока, а фоновый процесс берёт
+    // задания по возрастанию срока: когда контрольное принято, повтор уже был бы взят и записан.
+    const failed = await stand.db
+      .selectFrom('attempts')
+      .select('outcome_at')
+      .where('task_number', '=', task.number)
+      .executeTakeFirstOrThrow();
+    await sleepUntil(failed.outcome_at!.getTime() + RETRY_PAUSE_SECONDS * 1_000 + 100);
+    const control = await newTask(onAttempt((request) => receipt(request.operationKey)));
+    await waitForStatus(control.number, 'accepted');
+
     expect(await attempts(task.number)).toEqual([
       {
         attempt_number: 1,

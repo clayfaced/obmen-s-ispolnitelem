@@ -27,6 +27,7 @@ import {
 } from './support/stub-executor.js';
 import { insertTask, type TaskSeed } from './support/task-seeds.js';
 import { startTestApi, type TestApi } from './support/test-api.js';
+import { UNTIL } from './support/wait.js';
 
 /** Момент на `seconds` секунд раньше `from`. */
 const before = (from: number, seconds: number) => new Date(from - seconds * 1000);
@@ -487,7 +488,6 @@ describe('Очередь оператора', () => {
    * исполнителя, пороги — секунды, подмены часов нет.
    */
   describe('по порогам во времени', () => {
-    const WAIT = { timeout: 15_000, interval: 100 } as const;
     let stub: StubExecutor;
     let stand: ExchangeStand;
     let worker: INestApplicationContext | undefined;
@@ -548,7 +548,7 @@ describe('Очередь оператора', () => {
         const item = await itemIn('slow_delivery', task.number);
         expect(item).toBeDefined();
         return item;
-      }, WAIT);
+      }, UNTIL);
       expect(slow?.task?.techState).toBe('awaiting_attempt');
       expect(slow?.since).toBe(plus(slow?.task?.techStateSince ?? '', 2));
       expect(await getCounters(stand.api, operator)).toMatchObject({
@@ -560,13 +560,13 @@ describe('Очередь оператора', () => {
       executor = 'accepted';
       await vi.waitFor(
         async () => expect(await itemIn('slow_delivery', task.number)).toBeUndefined(),
-        WAIT,
+        UNTIL,
       );
       const noResult = await vi.waitFor(async () => {
         const item = await itemIn('no_result', task.number);
         expect(item).toBeDefined();
         return item;
-      }, WAIT);
+      }, UNTIL);
       expect(noResult?.task?.techState).toBe('awaiting_result');
       expect(noResult?.since).toBe(plus(noResult?.task?.techStateSince ?? '', 4));
       expect(new Date(noResult?.task?.techStateSince ?? '').getTime()).toBeGreaterThan(
@@ -577,7 +577,7 @@ describe('Очередь оператора', () => {
       executor = 'executed';
       await vi.waitFor(
         async () => expect(await itemIn('no_result', task.number)).toBeUndefined(),
-        WAIT,
+        UNTIL,
       );
       expect((await stand.card(task.number)).status).toBe('done');
       expect((await getCounters(stand.api, operator)).queue).toBe(0);
