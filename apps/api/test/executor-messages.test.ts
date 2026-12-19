@@ -228,4 +228,137 @@ describe('Входящие сообщения исполнителя', () => {
       { kind: 'receipt', seq: 1, verdict: 'stale' },
     ]);
   });
+
+  it('второй итог, не совпадающий с первым, — противоречие: задание сохраняет первый итог и попадает в очередь', async () => {
+    const { number, key } = await newTask();
+    await send(receiptMessage(key));
+    await send(resultMessage(key));
+    const before = await card(number);
+
+    const response = await send(
+      JSON.stringify({
+        operationKey: key,
+        messageNumber: 3,
+        kind: 'rejection',
+        rejection: { code: 'recipient_blocked', message: 'Получатель заблокирован' },
+      }),
+    );
+
+    expect(response.status).toBe(204);
+    const after = await card(number);
+    expect(after.status).toBe('done');
+    expect(after.result).toEqual(before.result);
+    expect(after.timeline).toEqual(before.timeline);
+    const queue = await db
+      .selectFrom('queue_records')
+      .select(['kind', 'resolved_at'])
+      .where('task_number', '=', number)
+      .execute();
+    expect(queue).toEqual([{ kind: 'contradiction', resolved_at: null }]);
+    expect((await messageJournal(number)).at(-1)).toBe('Сообщение № 3: отказ — противоречие');
+  });
+
+  it('одно сообщение, доставленное несколько раз одновременно, применяется один раз', async () => {
+    const { number, key } = await newTask();
+    await send(receiptMessage(key));
+
+    const responses = await Promise.all(Array.from({ length: 5 }, () => send(resultMessage(key))));
+
+    expect(responses.map((response) => response.status)).toEqual([204, 204, 204, 204, 204]);
+    const results = (await messageInfo(number)).filter((info) => info.kind === 'result');
+    expect(results.map((info) => info.verdict).sort()).toEqual([
+      'applied',
+      'duplicate',
+      'duplicate',
+      'duplicate',
+      'duplicate',
+    ]);
+    const done = await card(number);
+    expect(done.status).toBe('done');
+    expect(done.timeline).toHaveLength(3);
+  });
+
+  /** Тела, которые приложение не может разобрать; `{key}` — ключ операции задания. */
+  const garbage = [
+    {
+      name: 'обрезанный JSON',
+      body: '{"operationKey":"{key}","messageNumber":2,"kind":"result","result":{"paymentDocu',
+      keyFound: true,
+    },
+    {
+      name: 'JSON не по форме контракта',
+      body: '{"operationKey":"{key}","messageNumber":2,"kind":"result"}',
+      keyFound: true,
+    },
+    {
+      name: 'номер сообщения не число',
+      body: '{"operationKey":"{key}","messageNumber":"два","kind":"receipt","receipt":{"registeredAt":"2026-12-19T10:00:00Z"}}',
+      keyFound: true,
+    },
+    {
+      name: 'текст, а не JSON, с ключом внутри',
+      body: 'Квитанция по операции {key}',
+      contentType: 'text/plain',
+      keyFound: true,
+    },
+    { name: 'текст без ключа', body: 'Ошибка 0x1F', contentType: 'text/plain', keyFound: false },
+    { name: 'пустое тело', body: '', keyFound: false },
+    {
+      name: 'символ NUL, который PostgreSQL не хранит',
+      body: '{"operationKey":"{key}","messageNumber":1,"kind":"receipt","receipt":{"registeredAt":"2026-12-19T10:00:00Z"},"note":"\\u0000"}',
+      keyFound: true,
+    },
+  ];
+
+  it.each(garbage)(
+    'мусор ($name) — 204, сохранён в исходном виде как «не разобрано», задание не меняется',
+    async ({ body: template, contentType, keyFound }) => {
+      const { number, key } = await newTask();
+      const body = template.replace('{key}', key);
+      const before = await card(number);
+
+      const response = await send(body, { contentType });
+
+      expect(response.status).toBe(204);
+      expect((await storedMessages()).at(-1)).toEqual({
+        body,
+        operation_key: keyFound ? key : null,
+        task_number: keyFound ? number : null,
+        parse_result: 'unparsed',
+      });
+      expect(await card(number)).toEqual(before);
+      expect(await messageInfo(number)).toEqual([]);
+      if (keyFound) {
+        expect(await messageJournal(number)).toEqual(['Сообщение исполнителя: не разобрано']);
+      }
+    },
+  );
+
+  it('незнакомый ключ операции — 204, сообщение сохранено с ключом и итогом «незнакомый ключ»', async () => {
+    const key = randomUUID();
+    const body = resultMessage(key);
+
+    const response = await send(body);
+
+    expect(response.status).toBe(204);
+    expect((await storedMessages()).at(-1)).toEqual({
+      body,
+      operation_key: key,
+      task_number: null,
+      parse_result: 'unknown_key',
+    });
+    const journal = await db
+      .selectFrom('audit_log')
+      .innerJoin('executor_messages', 'executor_messages.id', 'audit_log.message_id')
+      .select(['audit_log.object', 'audit_log.summary', 'audit_log.task_number'])
+      .where('executor_messages.operation_key', '=', key)
+      .execute();
+    expect(journal).toEqual([
+      {
+        object: 'executor_message',
+        summary: 'Сообщение исполнителя: незнакомый ключ операции',
+        task_number: null,
+      },
+    ]);
+  });
 });
