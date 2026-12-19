@@ -1,0 +1,10 @@
+import type { Migration } from 'kysely/migration';
+import * as m0001 from './0001-trebuetsya-postgres-18.js';
+
+/**
+ * Все миграции по порядку. Имя задаёт порядок применения, поэтому начинается с номера.
+ * Новая миграция — новый файл и новая строка здесь; применённые миграции не меняются.
+ */
+export const migrations: Record<string, Migration> = {
+  '0001-trebuetsya-postgres-18': m0001,
+};

@@ -1,0 +1,138 @@
+# Запуск всего приложения: `docker compose up`.
+# Приложение — http://localhost:8080, пульт эмулятора — http://localhost:8081.
+#
+# Порты хоста задаются переменными APP_PORT, EMULATOR_PORT, DB_PORT и EMULATOR_DB_PORT.
+# Имена контейнеров не заданы: стенды с разными `-p <проект>` не мешают друг другу.
+name: obmen
+
+x-app-environment: &app-environment
+  APP_PROFILE: ${APP_PROFILE:-demo}
+  DATABASE_URL: postgres://obmen:${DB_PASSWORD:-obmen}@db:5432/obmen
+  EXECUTOR_URL: http://emulator:8081
+  EXECUTOR_TOKEN: ${EXECUTOR_TOKEN:-demo-executor-token}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  # Значения профиля переопределяются переменными окружения хоста, если они заданы.
+  RETRY_PAUSE_MIN_SECONDS:
+  RETRY_PAUSE_MAX_SECONDS:
+  SLOW_DELIVERY_AFTER_SECONDS:
+  FIRST_STATUS_QUERY_AFTER_SECONDS:
+  NO_RESULT_AFTER_SECONDS:
+  STATUS_QUERY_INTERVAL_MAX_SECONDS:
+  ATTEMPT_TTL_SECONDS:
+  ATTEMPT_TTL_MARGIN_SECONDS:
+  EXECUTOR_TIMEOUT_MS:
+  WORKER_POLL_INTERVAL_MS:
+  WORKER_BATCH_SIZE:
+  WORKER_CONCURRENCY:
+  LEASE_SECONDS:
+
+x-app-build: &app-build
+  context: .
+  target: app
+
+x-postgres-healthcheck: &postgres-healthcheck
+  interval: 2s
+  timeout: 3s
+  retries: 15
+  start_period: 10s
+
+services:
+  db:
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: obmen
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-obmen}
+      POSTGRES_DB: obmen
+    volumes:
+      - db-data:/var/lib/postgresql
+    ports:
+      - 127.0.0.1:${DB_PORT:-15432}:5432
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U obmen -d obmen]
+      <<: *postgres-healthcheck
+
+  emulator-db:
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: emulator
+      POSTGRES_PASSWORD: ${EMULATOR_DB_PASSWORD:-emulator}
+      POSTGRES_DB: emulator
+    volumes:
+      - emulator-db-data:/var/lib/postgresql
+    ports:
+      - 127.0.0.1:${EMULATOR_DB_PORT:-15433}:5432
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U emulator -d emulator]
+      <<: *postgres-healthcheck
+
+  emulator:
+    build:
+      context: .
+      target: emulator
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://emulator:${EMULATOR_DB_PASSWORD:-emulator}@emulator-db:5432/emulator
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    ports:
+      - ${EMULATOR_PORT:-8081}:8081
+    depends_on:
+      emulator-db:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8081/health/ready]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+
+  # Разовый сервис: миграции БД приложения. Завершается с кодом 0,
+  # и только после этого стартуют API и фоновые процессы.
+  migrate:
+    build: *app-build
+    command: [node, --enable-source-maps, dist/migrate.js]
+    restart: 'no'
+    environment: *app-environment
+    depends_on:
+      db:
+        condition: service_healthy
+      emulator:
+        condition: service_healthy
+
+  api:
+    build: *app-build
+    restart: unless-stopped
+    environment: *app-environment
+    ports:
+      - ${APP_PORT:-8080}:8080
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/health/ready]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+
+  # Два фоновых процесса доставки (ADR-0020). По SIGTERM процесс дожидается начатых обменов.
+  worker:
+    build: *app-build
+    command: [node, --enable-source-maps, dist/worker.js]
+    restart: unless-stopped
+    environment: *app-environment
+    deploy:
+      replicas: 2
+    stop_grace_period: 30s
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  db-data:
+  emulator-db-data:

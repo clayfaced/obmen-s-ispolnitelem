@@ -1,0 +1,7 @@
+node_modules/
+dist/
+coverage/
+package-lock.json
+**/schema.generated.ts
+# Документы (ADR, глоссарий, README) пишутся и форматируются вручную.
+*.md
