@@ -1,0 +1,42 @@
+import { useQuery } from '@tanstack/react-query';
+import { Navigate, Route, Routes } from 'react-router';
+import { LoginPage } from '@/pages/login';
+import { MyTasksPage } from '@/pages/my-tasks';
+import { OperatorQueuePage } from '@/pages/operator-queue';
+import { sessionQuery } from '@/shared/auth';
+import { homePathFor, routes } from '@/shared/config/routes';
+import { RequireRole } from './RequireRole';
+
+/**
+ * Маршруты интерфейса (React Router, декларативный режим). Страницы роли — дочерние маршруты
+ * её группы: группа проверяет сессию и роль и рисует навигацию роли.
+ */
+export function AppRoutes() {
+  return (
+    <Routes>
+      <Route path={routes.login} element={<LoginPage />} />
+
+      <Route path={routes.initiator.root} element={<RequireRole role="initiator" />}>
+        <Route index element={<Navigate to={routes.initiator.tasks} replace />} />
+        <Route path={routes.initiator.tasks} element={<MyTasksPage />} />
+        <Route path="*" element={<Navigate to={routes.initiator.tasks} replace />} />
+      </Route>
+
+      <Route path={routes.operator.root} element={<RequireRole role="operator" />}>
+        <Route index element={<Navigate to={routes.operator.queue} replace />} />
+        <Route path={routes.operator.queue} element={<OperatorQueuePage />} />
+        <Route path="*" element={<Navigate to={routes.operator.queue} replace />} />
+      </Route>
+
+      <Route path="*" element={<HomeRedirect />} />
+    </Routes>
+  );
+}
+
+/** Корень и неизвестные адреса: на стартовую страницу своей роли или на вход. */
+function HomeRedirect() {
+  const session = useQuery(sessionQuery);
+  if (session.isPending) return null;
+  const user = session.data ?? null;
+  return <Navigate to={user === null ? routes.login : homePathFor(user.role)} replace />;
+}
