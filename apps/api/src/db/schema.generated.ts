@@ -9,7 +9,7 @@ export type AttemptOutcome = "attempt_expired" | "format_error" | "receipt" | "r
 
 export type AttemptTrigger = "resume" | "retry_now" | "system";
 
-export type AuditAction = "attempt" | "closed" | "receipt" | "rejection" | "replaced" | "result" | "resumed" | "status_query" | "task_created";
+export type AuditAction = "attempt" | "closed" | "message" | "receipt" | "rejection" | "replaced" | "result" | "resumed" | "status_query" | "task_created";
 
 export type AuditObject = "executor_message" | "queue_record" | "reconciliation_run" | "task";
 
@@ -75,6 +75,7 @@ export interface AuditLog {
   at: Generated<Timestamp>;
   details: Json | null;
   id: Generated<Int8>;
+  message_id: Int8 | null;
   object: AuditObject;
   reason: string | null;
   summary: string;

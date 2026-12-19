@@ -71,8 +71,17 @@ describe('Доставка задания исполнителю фоновым�
       queries.length,
     );
     expect(exchange.every((entry) => entry.actor_id === null)).toBe(true);
-    expect(exchange[0]?.summary).toBe('Попытка № 1: квитанция — применено');
-    expect(exchange.at(-1)?.summary).toBe('Запрос состояния: сведения получены — применено');
+    // Квитанцию может раньше ответа на попытку принести сообщение исполнителя — тогда это повтор.
+    expect(exchange[0]?.summary).toMatch(/^Попытка № 1: квитанция — (применено|повтор)$/);
+
+    // Результат применён один раз: сообщением исполнителя или запросом состояния, что пришло раньше.
+    const results = await stand.db
+      .selectFrom('executor_info')
+      .select('verdict')
+      .where('task_number', '=', created.number)
+      .where('kind', '=', 'result')
+      .execute();
+    expect(results.filter((info) => info.verdict === 'applied')).toHaveLength(1);
   });
 
   it('пакет из 24 заданий при двух процессах: каждая операция исполнена один раз, попытки одного задания не пересекаются', async () => {

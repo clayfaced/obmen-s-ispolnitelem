@@ -92,9 +92,14 @@ describe('Сообщения исполнителя приложению', () =>
     expect(second! - first!).toBeGreaterThanOrEqual(900);
     expect(third! - second!).toBeGreaterThanOrEqual(1_900);
 
-    const details = await emulator.console(`/operations/${key}`);
-    expect((details.body as { messages: unknown[] }).messages).toContainEqual(
-      expect.objectContaining({ messageNumber: 1, sendCount: 3, deliveredAt: isoTime }),
-    );
+    // Доставку эмулятор отмечает после ответа приложения: отметку ждём.
+    await expect
+      .poll(async () => {
+        const details = await emulator.console(`/operations/${key}`);
+        return (details.body as { messages: unknown[] }).messages;
+      })
+      .toContainEqual(
+        expect.objectContaining({ messageNumber: 1, sendCount: 3, deliveredAt: isoTime }),
+      );
   });
 });

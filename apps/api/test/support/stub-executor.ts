@@ -26,6 +26,11 @@ export interface StubExecutor {
   requests: StubRequest[];
   /** Как отвечать по этому ключу операции. */
   respond(operationKey: string, handler: StubHandler): void;
+  /**
+   * Как отвечать по ключам без своего ответа; `null` — квитанцией. Для задания, которое
+   * фоновый процесс берёт сразу: попытка может прийти раньше, чем проверка узнает ключ операции.
+   */
+  respondToNew(handler: StubHandler | null): void;
   /** Запросы по ключу операции, по видам. */
   received(operationKey: string, kind?: StubRequest['kind']): StubRequest[];
   close(): Promise<void>;
@@ -64,6 +69,7 @@ export const receipt = (operationKey: string, delayMs?: number): StubReply => ({
 export async function startStubExecutor(): Promise<StubExecutor> {
   const requests: StubRequest[] = [];
   const handlers = new Map<string, StubHandler>();
+  let fallback: StubHandler | null = null;
   const hanging = new Set<ServerResponse>();
 
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
@@ -88,7 +94,8 @@ export async function startStubExecutor(): Promise<StubExecutor> {
       };
       requests.push(request);
 
-      const reply = (handlers.get(operationKey) ?? (() => receipt(operationKey)))(request);
+      const handler = handlers.get(operationKey) ?? fallback ?? (() => receipt(operationKey));
+      const reply = handler(request);
       if (reply === 'hang') {
         hanging.add(res);
         return;
@@ -113,6 +120,9 @@ export async function startStubExecutor(): Promise<StubExecutor> {
     url: `http://127.0.0.1:${port}`,
     requests,
     respond: (operationKey, handler) => handlers.set(operationKey, handler),
+    respondToNew: (handler) => {
+      fallback = handler;
+    },
     received: (operationKey, kind) =>
       requests.filter((r) => r.operationKey === operationKey && (!kind || r.kind === kind)),
     close: async () => {

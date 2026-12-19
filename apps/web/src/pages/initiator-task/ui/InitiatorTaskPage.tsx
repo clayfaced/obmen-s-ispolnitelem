@@ -17,8 +17,7 @@ import { Button, buttonVariants } from '@/shared/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/ui/card';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { ApiError } from '@/shared/api';
-import { taskCardQuery } from '../api/task-card';
-import { TaskStatusBadge } from '@/entities/task';
+import { TaskStatusBadge, taskCardQuery } from '@/entities/task';
 
 /** Карточка задания инициатора: статус, «Ваше действие», пояснение, содержание и хронология. */
 export function InitiatorTaskPage() {
@@ -50,7 +49,10 @@ function TaskCard({ task }: { task: InitiatorTaskCard }) {
     <div className="flex max-w-3xl flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold">Задание {formatTaskNumber(task.number)}</h1>
-        <TaskStatusBadge status={task.status} label={task.statusLabel} />
+        {/* Статус меняется при опросе: экранный диктор объявит новый. */}
+        <span role="status" aria-label="Статус задания" className="flex">
+          <TaskStatusBadge status={task.status} label={task.statusLabel} />
+        </span>
       </div>
 
       <Card>
@@ -101,7 +103,7 @@ function TaskCard({ task }: { task: InitiatorTaskCard }) {
           <CardTitle>Хронология</CardTitle>
         </CardHeader>
         <CardContent>
-          <ol className="flex flex-col gap-3 text-sm">
+          <ol aria-label="Хронология" className="flex flex-col gap-3 text-sm">
             {task.timeline.map((entry) => (
               <li key={`${entry.at}-${entry.kind}`} className="flex flex-col sm:flex-row sm:gap-4">
                 <time dateTime={entry.at} className="shrink-0 text-muted-foreground sm:w-44">
