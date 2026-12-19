@@ -3,6 +3,7 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { AccessGuard } from './auth/access.guard.js';
 import { AuthModule } from './auth/auth.module.js';
 import { DatabaseModule } from './db/database.module.js';
+import { ExecutorMessagesModule } from './executor-messages/executor-messages.module.js';
 import { HealthModule } from './health/health.module.js';
 import { ApiExceptionFilter } from './http/api-exception.filter.js';
 import { JsonOnlyGuard } from './http/json-only.guard.js';
@@ -26,6 +27,7 @@ export class ApiModule {
         AuthModule.forRoot(settings.profile),
         RecipientsModule,
         TasksModule,
+        ExecutorMessagesModule,
       ],
       providers: [
         // Ошибки — в едином формате `{ code, message, details? }`.
