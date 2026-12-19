@@ -15,15 +15,17 @@
     "build": "npm run build -w @obmen/contracts && npm run build -w @obmen/web -w @obmen/api -w @obmen/emulator",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "playwright test -c e2e",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p e2e",
     "db:codegen": "npm run db:codegen -w @obmen/api",
     "dev:web": "npm run dev -w @obmen/web"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
     "eslint": "10.17.0",
     "eslint-config-prettier": "10.2.0",
