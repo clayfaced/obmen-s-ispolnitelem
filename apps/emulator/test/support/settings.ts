@@ -1,6 +1,18 @@
 import { loadSettings, type Env, type Settings } from '../../src/settings/settings.js';
 
-/** Настройки эмулятора для проверок: тихий лог. */
+export const TEST_TOKEN = 'test-executor-token';
+
+/**
+ * Настройки эмулятора для проверок: тихий лог, частый цикл, исполнение через минуту.
+ * Сообщения по умолчанию уходят на закрытый порт: проверка сообщений задаёт свой приёмник.
+ */
 export function testSettings(env: Env): Settings {
-  return loadSettings({ LOG_LEVEL: 'warn', ...env });
+  return loadSettings({
+    LOG_LEVEL: 'warn',
+    EXECUTOR_TOKEN: TEST_TOKEN,
+    APP_MESSAGES_URL: 'http://127.0.0.1:9/api/executor/messages',
+    EXECUTION_DELAY_SECONDS: '60',
+    POLL_INTERVAL_MS: '100',
+    ...env,
+  });
 }
