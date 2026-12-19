@@ -14,6 +14,7 @@ export async function createEmulatorApp(settings: Settings): Promise<NestExpress
     bufferLogs: true,
   });
   app.useLogger(app.get(Logger));
+  app.disable('x-powered-by');
   app.useStaticAssets(CONSOLE_DIR);
   return app;
 }

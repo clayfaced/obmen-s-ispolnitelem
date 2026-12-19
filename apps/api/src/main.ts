@@ -1,4 +1,4 @@
-import { Logger } from 'nestjs-pino';
+import { Logger } from '@nestjs/common';
 import { createApiApp } from './api-app.js';
 import { closeOnSignals, loadSettingsOrExit } from './startup.js';
 
@@ -7,4 +7,4 @@ const settings = loadSettingsOrExit(process.env, 'api');
 const app = await createApiApp(settings);
 closeOnSignals(app);
 await app.listen(settings.port);
-app.get(Logger).log({ port: settings.port, profile: settings.profile }, 'API запущен');
+new Logger('Процесс').log({ port: settings.port, profile: settings.profile }, 'API запущен');

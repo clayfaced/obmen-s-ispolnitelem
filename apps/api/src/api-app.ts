@@ -14,6 +14,7 @@ export async function createApiApp(settings: Settings): Promise<NestExpressAppli
     bufferLogs: true,
   });
   app.useLogger(app.get(Logger));
+  app.disable('x-powered-by');
   app.setGlobalPrefix('api', { exclude: ['health/live', 'health/ready'] });
   serveWeb(app, settings.webDistDir);
   return app;

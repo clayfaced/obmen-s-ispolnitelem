@@ -1,5 +1,4 @@
-import type { INestApplicationContext } from '@nestjs/common';
-import { Logger } from 'nestjs-pino';
+import { type INestApplicationContext, Logger } from '@nestjs/common';
 import { createLogger, type Service } from './logging/logging.js';
 import { type Env, loadSettings, type Settings, SettingsError } from './settings/settings.js';
 
@@ -22,7 +21,7 @@ export function loadSettingsOrExit(env: Env, service: Service): Settings {
  * подключения к БД закрываются. Затем процесс выходит с кодом 0.
  */
 export function closeOnSignals(app: INestApplicationContext): void {
-  const logger = app.get(Logger);
+  const logger = new Logger('Процесс');
   const close = (signal: NodeJS.Signals) => {
     logger.log({ signal }, 'Получен сигнал остановки');
     app.close().then(
