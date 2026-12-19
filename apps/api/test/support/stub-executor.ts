@@ -11,15 +11,20 @@ export interface StubRequest {
   at: Date;
 }
 
-/** Ответ заглушки: код и тело (строка уходит как есть, объект — JSON) или «нет ответа». */
-export type StubReply = { status: number; body?: unknown; delayMs?: number } | 'hang';
+/**
+ * Ответ заглушки: код и тело (строка уходит как есть, объект — JSON) или «нет ответа».
+ * `until` — ответ уходит, когда проверка откроет ворота: так обмен остаётся «в пути», пока
+ * проверка делает своё, сколько бы это ни заняло на медленной машине.
+ */
+export type StubReply = { status: number; body?: unknown; until?: Promise<unknown> } | 'hang';
 
 export type StubHandler = (request: StubRequest) => StubReply;
 
 /**
  * Заглушка исполнителя для проверок уровня 2: отвечает на попытку и запрос состояния так, как
  * задала проверка, — в том числе ответами, которых настоящий эмулятор не даёт. По умолчанию
- * отвечает квитанцией. Настоящий эмулятор — на стенде уровня 3.
+ * отвечает на попытку квитанцией, на запрос состояния — «принята». Настоящий эмулятор — на стенде
+ * уровня 3.
  */
 export interface StubExecutor {
   url: string;
@@ -27,7 +32,7 @@ export interface StubExecutor {
   /** Как отвечать по этому ключу операции. */
   respond(operationKey: string, handler: StubHandler): void;
   /**
-   * Как отвечать по ключам без своего ответа; `null` — квитанцией. Для задания, которое
+   * Как отвечать по ключам без своего ответа; `null` — как по умолчанию. Для задания, которое
    * фоновый процесс берёт сразу: попытка может прийти раньше, чем проверка узнает ключ операции.
    */
   respondToNew(handler: StubHandler | null): void;
@@ -59,12 +64,27 @@ export function operationState(
   };
 }
 
-/** Квитанция: операция принята; `delayMs` — исполнитель отвечает не сразу. */
-export const receipt = (operationKey: string, delayMs?: number): StubReply => ({
+/** Квитанция: операция принята; `until` — исполнитель отвечает, когда проверка откроет ворота. */
+export const receipt = (operationKey: string, until?: Promise<unknown>): StubReply => ({
   status: 200,
   body: { outcome: 'receipt', operation: operationState(operationKey, 'accepted') },
-  delayMs,
+  until,
 });
+
+/**
+ * Ответ на попытку задаёт проверка, на запрос состояния — «принята». После квитанции фоновый
+ * процесс сам спрашивает состояние, и на медленной машине это случается раньше, чем проверка
+ * прочтёт итог: запрос не должен получать ответ, предназначенный попытке.
+ */
+export function onAttempt(reply: (request: StubRequest) => StubReply): StubHandler {
+  return (request) =>
+    request.kind === 'attempt'
+      ? reply(request)
+      : { status: 200, body: operationState(request.operationKey, 'accepted') };
+}
+
+/** Ответ по умолчанию: попытка принята, запрос состояния — «принята». */
+const byDefault = onAttempt((request) => receipt(request.operationKey));
 
 export async function startStubExecutor(): Promise<StubExecutor> {
   const requests: StubRequest[] = [];
@@ -94,7 +114,7 @@ export async function startStubExecutor(): Promise<StubExecutor> {
       };
       requests.push(request);
 
-      const handler = handlers.get(operationKey) ?? fallback ?? (() => receipt(operationKey));
+      const handler = handlers.get(operationKey) ?? fallback ?? byDefault;
       const reply = handler(request);
       if (reply === 'hang') {
         hanging.add(res);
@@ -109,8 +129,8 @@ export async function startStubExecutor(): Promise<StubExecutor> {
               : JSON.stringify(reply.body);
         res.writeHead(reply.status, { 'Content-Type': 'application/json' }).end(body);
       };
-      if (reply.delayMs === undefined) send();
-      else setTimeout(send, reply.delayMs);
+      if (reply.until === undefined) send();
+      else void reply.until.then(send);
     });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
