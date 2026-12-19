@@ -322,6 +322,35 @@ describe('Карточка задания оператора', () => {
     });
   });
 
+  it('входящее сообщение — одна строка журнала: разобранное — строкой сведений, неразобранное — строкой сообщения', async () => {
+    const created = await stand.createTask();
+    const key = await stand.operationKey(created.number);
+    const send = (body: string) =>
+      http(stand.api.app)
+        .post('/api/executor/messages')
+        .set('Content-Type', 'application/json')
+        .set('Authorization', 'Bearer test-executor-token')
+        .send(body);
+
+    const receiptMessage = JSON.stringify({
+      operationKey: key,
+      messageNumber: 1,
+      kind: 'receipt',
+      receipt: { registeredAt: new Date().toISOString() },
+    });
+    expect((await send(receiptMessage)).status).toBe(204);
+    expect((await send(`{"operationKey":"${key}","kind":`)).status).toBe(204);
+
+    const task = await card(created.number);
+
+    expect(task.journal.map(brief)).toEqual([
+      'Анна Соколова: task_created',
+      'сведения receipt (message): applied',
+      'Система: receipt',
+      'сообщение: unparsed',
+    ]);
+  });
+
   it('несуществующее задание и не номер — 404 not_found', async () => {
     for (const number of ['999999', 'abc', '0', '99999999999']) {
       const response = await get(number);
