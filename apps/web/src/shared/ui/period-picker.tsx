@@ -1,4 +1,4 @@
-import { subMonths } from 'date-fns';
+import { min, subMonths } from 'date-fns';
 import { CalendarIcon } from 'lucide-react';
 import { useState } from 'react';
 import type { DateRange } from 'react-day-picker';
@@ -15,6 +15,8 @@ interface PeriodPickerProps {
   label: string;
   /** Надпись на кнопке, пока период не выбран. */
   placeholder: string;
+  /** Можно ли сбросить период: `false`, если без периода страница не имеет смысла (отчёт). */
+  clearable?: boolean;
 }
 
 /**
@@ -22,7 +24,13 @@ interface PeriodPickerProps {
  * Первый щелчок — начало, второй — конец: период применяется, и календарь закрывается.
  * Закрытый на середине выбор не меняет период.
  */
-export function PeriodPicker({ value, onValueChange, label, placeholder }: PeriodPickerProps) {
+export function PeriodPicker({
+  value,
+  onValueChange,
+  label,
+  placeholder,
+  clearable = true,
+}: PeriodPickerProps) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DateRange | undefined>(undefined);
   const empty = value.from === null && value.to === null;
@@ -51,7 +59,7 @@ export function PeriodPicker({ value, onValueChange, label, placeholder }: Perio
           locale={ru}
           numberOfMonths={2}
           resetOnSelect
-          defaultMonth={value.from ?? subMonths(today, 1)}
+          defaultMonth={defaultMonthOf(value, today)}
           disabled={{ after: today }}
           selected={draft}
           onSelect={(range) => {
@@ -61,7 +69,7 @@ export function PeriodPicker({ value, onValueChange, label, placeholder }: Perio
             }
           }}
         />
-        {!empty && (
+        {clearable && !empty && (
           <Button
             variant="ghost"
             size="sm"
@@ -74,6 +82,15 @@ export function PeriodPicker({ value, onValueChange, label, placeholder }: Perio
       </PopoverContent>
     </Popover>
   );
+}
+
+/**
+ * Первый из двух показанных месяцев: месяц начала периода, но не позже прошлого — иначе второй
+ * месяц целиком в будущем, а его дни закрыты.
+ */
+function defaultMonthOf(period: DayPeriod, today: Date): Date {
+  const lastMonth = subMonths(today, 1);
+  return period.from === null ? lastMonth : min([period.from, lastMonth]);
 }
 
 function toRange(period: DayPeriod): DateRange | undefined {
