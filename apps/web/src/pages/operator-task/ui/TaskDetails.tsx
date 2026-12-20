@@ -1,0 +1,121 @@
+import type { OperatorTaskCard } from '@obmen/contracts';
+import { Link } from 'react-router';
+import { operatorTaskPath } from '@/shared/config/routes';
+import { formatAmount, formatDateTime, formatTaskNumber } from '@/shared/lib/format';
+import { Badge } from '@/shared/ui/badge';
+import { Detail, DetailList } from '@/shared/ui/details';
+import { Moment } from '@/shared/ui/moment';
+
+/**
+ * «Что происходит»: что система сделает сама, с какого момента исполнитель недоступен,
+ * последние применённые сведения и закрытие. `fetchedAt` — когда получены данные:
+ * от него «попытка сейчас» и «попытка в 12:05».
+ */
+export function StateDetails({ task, fetchedAt }: { task: OperatorTaskCard; fetchedAt: number }) {
+  return (
+    <DetailList>
+      <Detail term="Дальше">
+        <NextAction task={task} fetchedAt={fetchedAt} />
+      </Detail>
+      {task.failingSince !== null && (
+        <Detail term="Исполнитель недоступен">
+          <Moment since={task.failingSince} />
+        </Detail>
+      )}
+      {task.notFoundFinalAt !== null && (
+        <Detail term="Ответ исполнителя">
+          окончательно «такой операции нет» <Moment at={task.notFoundFinalAt} />
+        </Detail>
+      )}
+      {task.receiptAt !== null && (
+        <Detail term="Квитанция">
+          получена <Moment at={task.receiptAt} />
+        </Detail>
+      )}
+      {task.result !== null && (
+        <>
+          <Detail term="Результат">платёжный документ {task.result.paymentDocument}</Detail>
+          <Detail term="Время исполнения">
+            <time dateTime={task.result.executedAt}>{formatDateTime(task.result.executedAt)}</time>
+          </Detail>
+        </>
+      )}
+      {task.rejection !== null && (
+        <Detail term="Отказ">
+          {task.rejection.text} ({task.rejection.code})
+        </Detail>
+      )}
+      {task.infoSourceLabel !== null && (
+        <Detail term="Источник сведений">{task.infoSourceLabel}</Detail>
+      )}
+      {task.closure !== null && (
+        <Detail term="Закрытие">
+          <Moment at={task.closure.closedAt} />
+          {task.closure.closedBy !== null && `, ${task.closure.closedBy.name}`}. Причина: «
+          {task.closure.reason}»
+        </Detail>
+      )}
+    </DetailList>
+  );
+}
+
+const NEXT_ACTION_LABELS = { attempt: 'попытка', status_query: 'запрос состояния' } as const;
+
+/** Что система сделает сама: «попытка в 12:05», «идёт запрос состояния», «ничего». */
+function NextAction({ task, fetchedAt }: { task: OperatorTaskCard; fetchedAt: number }) {
+  const { nextAction } = task;
+  if (nextAction === null) return <>ничего не запланировано</>;
+  const what = NEXT_ACTION_LABELS[nextAction.kind];
+  if (task.exchangeInProgress) return <>идёт {what}</>;
+  if (Date.parse(nextAction.at) <= fetchedAt) return <>{what} сейчас</>;
+  return (
+    <>
+      {what} <Moment at={nextAction.at} />
+    </>
+  );
+}
+
+/** «Содержание» задания только для чтения. */
+export function ContentDetails({ task }: { task: OperatorTaskCard }) {
+  return (
+    <DetailList>
+      <Detail term="Инициатор">{task.initiator.name}</Detail>
+      <Detail term="Получатель">
+        {task.recipient.name} <span className="text-muted-foreground">{task.recipient.code}</span>
+      </Detail>
+      <Detail term="Сумма">{formatAmount(task.amountKopecks)}</Detail>
+      <Detail term="Назначение">
+        <span className="break-words whitespace-pre-wrap">{task.purpose}</span>
+      </Detail>
+      <Detail term="Ключ операции">
+        <span className="font-mono text-xs break-all select-all">{task.operationKey}</span>
+      </Detail>
+      <Detail term="Создано">
+        {formatDateTime(task.createdAt)}
+        {task.separateTask && (
+          <Badge variant="outline" className="ml-2">
+            отдельное задание
+          </Badge>
+        )}
+      </Detail>
+      {task.replacesNumber !== null && (
+        <Detail term="Заменяет">
+          <TaskLink number={task.replacesNumber} />
+        </Detail>
+      )}
+      {task.replacedByNumber !== null && (
+        <Detail term="Заменено">
+          <TaskLink number={task.replacedByNumber} />
+        </Detail>
+      )}
+    </DetailList>
+  );
+}
+
+function TaskLink({ number }: { number: number }) {
+  return (
+    <Link to={operatorTaskPath(number)} className="underline underline-offset-4">
+      {formatTaskNumber(number)}
+    </Link>
+  );
+}
