@@ -184,6 +184,31 @@ describe('Действия оператора: «Повторить сейчас
     expect(card.journal.filter((entry) => entry.type === 'attempt').length).toBeGreaterThan(2);
   });
 
+  it('запросы состояния без новых сведений версию не меняют: проверка версии их не замечает', async () => {
+    const created = await stand.createTask();
+    const key = await stand.operationKey(created.number);
+    // Заглушка по умолчанию: квитанция, затем на каждый запрос состояния — снова «принята».
+    worker = await createWorkerApp(testSettings({ ...stand.workerEnv, LOG_LEVEL: 'error' }));
+    await worker.init();
+    const accepted = await vi.waitFor(async () => {
+      const card = await stand.operatorCard(created.number);
+      expect(card.status).toBe('accepted');
+      return card;
+    }, UNTIL);
+    const queriesBefore = stub.received(key, 'status_query').length;
+
+    await vi.waitFor(
+      () => expect(stub.received(key, 'status_query').length).toBeGreaterThan(queriesBefore + 1),
+      UNTIL,
+    );
+    // Версия прежняя: действие отвергается только недоступностью, а не «Задание изменилось».
+    const response = await retryNow(created.number, { version: accepted.version });
+
+    expect(response.status).toBe(422);
+    expect(apiErrorSchema.parse(response.body).code).toBe('action_unavailable');
+    expect((await stand.operatorCard(created.number)).version).toBe(accepted.version);
+  });
+
   it('запрос проверяется: тело с версией карточки, задание существует, роль оператора, JSON', async () => {
     const number = await seedTask('stopped_format_error');
 
