@@ -20,7 +20,19 @@ import {
   ChevronRightIcon,
   ChevronsUpDownIcon,
 } from 'lucide-react';
-import { Fragment, type MouseEvent, type ReactNode, useEffect, useId, useMemo } from 'react';
+import {
+  Fragment,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { NavigateOptions } from 'react-router';
 import type { ListPages, ListPaging } from '@/shared/lib/list-search';
 import { Button, buttonVariants } from '@/shared/ui/button';
@@ -32,7 +44,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/shared/ui/select';
-import { type RowExpansion, RowExpansionContext } from '@/shared/ui/row-expansion';
+import {
+  ROW_DISCLOSURE,
+  type RowExpansion,
+  RowExpansionContext,
+  RowRovingContext,
+} from '@/shared/ui/row-expansion';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table';
 
@@ -183,6 +200,9 @@ export function ServerTable<TData extends RowData>({
 }: ServerTableProps<TData>) {
   const columns = table.getAllLeafColumns();
   const rows = table.getRowModel().rows;
+  const headerRow = useRef<HTMLTableRowElement>(null);
+  const span = useVisibleColumnCount(headerRow, columns.length);
+  const roving = useRowRoving(rows.map((row) => row.id));
   const clickRow =
     onRowClick ??
     (expansion === undefined ? undefined : (_: TData, rowId: string) => expansion.toggle(rowId));
@@ -190,8 +210,12 @@ export function ServerTable<TData extends RowData>({
   const view = (
     <Table aria-label={label} aria-busy={loading || pending} className="table-fixed">
       <TableHeader>
-        {table.getHeaderGroups().map((group) => (
-          <TableRow key={group.id} className="hover:bg-transparent">
+        {table.getHeaderGroups().map((group, index, groups) => (
+          <TableRow
+            key={group.id}
+            ref={index === groups.length - 1 ? headerRow : undefined}
+            className="hover:bg-transparent"
+          >
             {group.headers.map((header) => (
               <TableHead
                 key={header.id}
@@ -218,7 +242,10 @@ export function ServerTable<TData extends RowData>({
           </TableRow>
         ))}
       </TableHeader>
-      <TableBody className={cn('transition-opacity duration-200', pending && 'opacity-60')}>
+      <TableBody
+        className={cn('transition-opacity duration-200', pending && 'opacity-60')}
+        onKeyDown={expansion === undefined ? undefined : moveBetweenDisclosures}
+      >
         {loading ? (
           Array.from({ length: SKELETON_ROWS }, (_, index) => (
             <TableRow key={index} className="hover:bg-transparent">
@@ -231,7 +258,7 @@ export function ServerTable<TData extends RowData>({
           ))
         ) : rows.length === 0 ? (
           <TableRow className="hover:bg-transparent">
-            <TableCell colSpan={columns.length} className="whitespace-normal">
+            <TableCell colSpan={span} className="whitespace-normal">
               {empty}
             </TableCell>
           </TableRow>
@@ -271,7 +298,7 @@ export function ServerTable<TData extends RowData>({
                   <TableRow className="bg-muted hover:bg-muted">
                     <TableCell
                       id={expansion.detailsIdOf(row.id)}
-                      colSpan={columns.length}
+                      colSpan={span}
                       className="whitespace-normal"
                     >
                       {details}
@@ -288,8 +315,80 @@ export function ServerTable<TData extends RowData>({
   return expansion === undefined ? (
     view
   ) : (
-    <RowExpansionContext value={expansion}>{view}</RowExpansionContext>
+    <RowExpansionContext value={expansion}>
+      <RowRovingContext value={roving}>{view}</RowRovingContext>
+    </RowExpansionContext>
   );
+}
+
+/**
+ * Сколько столбцов видно сейчас. Часть столбцов на узком экране скрыта классами
+ * (`hidden md:table-cell`), а раскрытая и пустая строки занимают всю ширину (`colSpan`).
+ * Если `colSpan` больше видимых столбцов, таблица создаёт недостающие заново, и в постоянной
+ * раскладке они отнимают ширину у видимых: основной столбец сжимается. Поэтому `colSpan` —
+ * по видимым заголовкам; пересчёт — когда меняется ширина таблицы (смена ширины экрана).
+ */
+function useVisibleColumnCount(
+  headerRow: RefObject<HTMLTableRowElement | null>,
+  total: number,
+): number {
+  const [count, setCount] = useState(total);
+  useLayoutEffect(() => {
+    const row = headerRow.current;
+    if (row === null) return;
+    const measure = () => {
+      const visible = [...row.cells].filter(
+        (cell) => getComputedStyle(cell).display !== 'none',
+      ).length;
+      setCount(visible === 0 ? total : visible);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(row.closest('table') ?? row);
+    return () => observer.disconnect();
+  }, [headerRow, total]);
+  return count;
+}
+
+/**
+ * Одна остановка Tab у таблицы с раскрытием строк, как у очереди и «Всех заданий»: в порядке Tab
+ * только кнопка раскрытия выбранной строки (по умолчанию первой). Выбранная — та, на которой
+ * был фокус; если её больше нет на странице — снова первая.
+ */
+function useRowRoving(rowIds: readonly string[]) {
+  const [selected, setSelected] = useState<string | null>(null);
+  const tabbableId =
+    selected !== null && rowIds.includes(selected) ? selected : (rowIds[0] ?? null);
+  return useMemo(() => ({ tabbableId, select: setSelected }), [tabbableId]);
+}
+
+/** ↑/↓ и j/k, Home/End — между кнопками раскрытия строк; Enter раскрывает сама кнопка. */
+function moveBetweenDisclosures(event: KeyboardEvent<HTMLTableSectionElement>) {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const { target } = event;
+  if (!(target instanceof HTMLElement) || !target.matches(ROW_DISCLOSURE)) return;
+  const toggles = [...event.currentTarget.querySelectorAll<HTMLElement>(ROW_DISCLOSURE)];
+  const index = toggles.indexOf(target);
+  const focusAt = (next: number) => {
+    event.preventDefault();
+    toggles[Math.max(0, Math.min(next, toggles.length - 1))]?.focus();
+  };
+  switch (event.key) {
+    case 'ArrowDown':
+    case 'j':
+      focusAt(index + 1);
+      return;
+    case 'ArrowUp':
+    case 'k':
+      focusAt(index - 1);
+      return;
+    case 'Home':
+      focusAt(0);
+      return;
+    case 'End':
+      focusAt(toggles.length - 1);
+      return;
+  }
 }
 
 function alignOf(meta: ServerColumnMeta | undefined): 'start' | 'end' {
