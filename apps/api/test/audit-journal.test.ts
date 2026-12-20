@@ -11,9 +11,6 @@ import {
   unparsedMessageListSchema,
 } from '@obmen/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { applyOperatorAction, type OperatorAction } from '../src/rules/index.js';
-import { TASK_RULES_COLUMNS, taskRulesFromRow } from '../src/tasks/task-row.js';
-import { writeDecision } from '../src/tasks/write-decision.js';
 import { createWorkerApp } from '../src/worker-app.js';
 import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
 import { http } from './support/http.js';
@@ -76,32 +73,14 @@ describe('Журнал действий', () => {
     }
   }
 
-  /**
-   * «Считать выполненным» и «Возобновить доставку» — ядром и решением, как это сделает маршрут
-   * тикета 18: маршрутов этих действий ещё нет.
-   */
-  async function operatorAction(taskNumber: number, action: OperatorAction) {
-    const now = new Date();
-    await stand.db.transaction().execute(async (trx) => {
-      const row = await trx
-        .selectFrom('tasks')
-        .select([...TASK_RULES_COLUMNS, 'number', 'operation_key', 'version'])
-        .where('number', '=', taskNumber)
-        .forUpdate()
-        .executeTakeFirstOrThrow();
-      const result = applyOperatorAction(taskRulesFromRow(row), action, {
-        now,
-        thresholds: testSettings(stand.workerEnv).thresholds,
-        hasOpenQueueRecords: false,
-      });
-      if (!result.ok) throw new Error(result.reason);
-      await writeDecision(
-        trx,
-        { number: row.number, operationKey: row.operation_key, version: row.version },
-        result.decision,
-        { now, actorId: operator.id },
-      );
-    });
+  /** Действие оператора над заданием через свой маршрут, с версией карточки как сейчас. */
+  async function operatorAction(number: number, route: string, body: object = {}) {
+    const { version } = await stand.operatorCard(number);
+    const response = await http(stand.api.app)
+      .post(`/api/operator/tasks/${number}/${route}`)
+      .set('Cookie', stand.operator)
+      .send({ version, ...body });
+    expect(response.status, route).toBe(200);
   }
 
   beforeAll(async () => {
@@ -171,16 +150,12 @@ describe('Журнал действий', () => {
     expect(resolved.status).toBe(200);
 
     const d = await stand.createTask();
-    const retried = await http(stand.api.app)
-      .post(`/api/operator/tasks/${d.number}/retry-now`)
-      .set('Cookie', stand.operator)
-      .send({ version: (await stand.operatorCard(d.number)).version });
-    expect(retried.status).toBe(200);
+    await operatorAction(d.number, 'retry-now');
 
     const e = await stand.createTask();
     const reason = 'Выплачено другим путём';
-    await operatorAction(e.number, { kind: 'consider_done', reason });
-    await operatorAction(e.number, { kind: 'resume' });
+    await operatorAction(e.number, 'consider-done', { reason });
+    await operatorAction(e.number, 'resume');
     // Ещё задания: журнал занимает больше одной страницы.
     for (let n = 0; n < 10; n++) await stand.createTask();
 
@@ -192,6 +167,7 @@ describe('Журнал действий', () => {
           object: 'task',
           taskNumber: e.number,
           text: [`Оператор закрыл задание без подтверждения исполнителя. Причина: «${reason}»`],
+          reason,
         },
       ],
       resumed: [{ actor: operator, object: 'task', taskNumber: e.number }],
