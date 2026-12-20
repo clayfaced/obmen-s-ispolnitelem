@@ -88,6 +88,7 @@ describe('Ответы исполнителя вне обычного пути',
       .parse(response.body)
       .items.filter((item) => item.taskNumber === taskNumber)
       .map((item) => ({
+        id: item.id,
         source: item.source,
         sourceLabel: item.sourceLabel,
         body: item.body,
@@ -167,24 +168,26 @@ describe('Ответы исполнителя вне обычного пути',
 
       await waitForStatus(task.number, 'accepted');
 
-      // Неразобранный ответ виден в строке своей попытки как пришёл.
+      // На экране «Неразобранные сообщения» — со ссылкой на задание.
+      const unparsed = await unparsedOf(task.number);
+      expect(unparsed).toEqual([
+        {
+          id: expect.any(String) as unknown,
+          source: 'attempt_response',
+          sourceLabel: 'Ответ на попытку',
+          body: raw,
+          operationKey: task.key,
+        },
+      ]);
+      // И в строке своей попытки — как пришёл, со ссылкой на это сообщение.
       expect(
         (await attemptEntries(task.number)).map((attempt) => [
           attempt.outcome,
           attempt.unparsedResponse,
         ]),
       ).toEqual([
-        ['unparsed', raw],
+        ['unparsed', { messageId: unparsed[0]?.id, body: raw }],
         ['receipt', null],
-      ]);
-      // И на экране «Неразобранные сообщения» — со ссылкой на задание.
-      expect(await unparsedOf(task.number)).toEqual([
-        {
-          source: 'attempt_response',
-          sourceLabel: 'Ответ на попытку',
-          body: raw,
-          operationKey: task.key,
-        },
       ]);
     },
   );
@@ -248,7 +251,18 @@ describe('Ответы исполнителя вне обычного пути',
     const done = await waitForStatus(task.number, 'done');
 
     expect(done.result?.paymentDocument).toBe('ПП-000123');
-    // Неразобранный ответ виден в строке своего запроса состояния как пришёл.
+    // На экране «Неразобранные сообщения» — со ссылкой на задание.
+    const unparsed = await unparsedOf(task.number);
+    expect(unparsed).toEqual([
+      {
+        id: expect.any(String) as unknown,
+        source: 'status_query_response',
+        sourceLabel: 'Ответ на запрос состояния',
+        body: '{"state":',
+        operationKey: task.key,
+      },
+    ]);
+    // И в строке своего запроса состояния — как пришёл, со ссылкой на это сообщение.
     const queries = (await journal(task.number)).flatMap((entry) =>
       entry.type === 'status_query'
         ? [
@@ -261,17 +275,12 @@ describe('Ответы исполнителя вне обычного пути',
         : [],
     );
     expect(queries).toEqual([
-      { initiatedBy: 'system', outcome: 'unparsed', unparsed: '{"state":' },
-      { initiatedBy: 'system', outcome: 'info_received', unparsed: null },
-    ]);
-    // И на экране «Неразобранные сообщения» — со ссылкой на задание.
-    expect(await unparsedOf(task.number)).toEqual([
       {
-        source: 'status_query_response',
-        sourceLabel: 'Ответ на запрос состояния',
-        body: '{"state":',
-        operationKey: task.key,
+        initiatedBy: 'system',
+        outcome: 'unparsed',
+        unparsed: { messageId: unparsed[0]?.id, body: '{"state":' },
       },
+      { initiatedBy: 'system', outcome: 'info_received', unparsed: null },
     ]);
   });
 });

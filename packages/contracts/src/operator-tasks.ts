@@ -266,6 +266,16 @@ export const resolutionSchema = z.object({
 });
 export type Resolution = z.infer<typeof resolutionSchema>;
 
+/**
+ * Ответ исполнителя на попытку или запрос состояния, который не удалось разобрать: тело как пришло
+ * и сообщение среди неразобранных (`GET /api/operator/unparsed-messages?message=<messageId>`).
+ */
+export const unparsedResponseSchema = z.object({
+  messageId: z.string(),
+  body: z.string(),
+});
+export type UnparsedResponse = z.infer<typeof unparsedResponseSchema>;
+
 /** Попытка: идентификатор (он же у исполнителя), номер, время захвата, срок действия, исход. */
 export const attemptJournalEntrySchema = z.object({
   type: z.literal('attempt'),
@@ -281,8 +291,8 @@ export const attemptJournalEntrySchema = z.object({
   outcomeAt: isoDateTimeSchema.nullable(),
   /** Подробность сбоя: код HTTP, сетевая ошибка, текст ошибки формата. */
   failureDetail: z.string().nullable(),
-  /** Ответ исполнителя как пришёл, если его не удалось разобрать. */
-  unparsedResponse: z.string().nullable(),
+  /** Ответ исполнителя, если его не удалось разобрать. */
+  unparsedResponse: unparsedResponseSchema.nullable(),
 });
 
 /** Запрос состояния: кто запросил, когда, исход. */
@@ -297,7 +307,8 @@ export const statusQueryJournalEntrySchema = z.object({
   outcome: z.enum(STATUS_QUERY_OUTCOMES),
   outcomeLabel: z.string(),
   failureDetail: z.string().nullable(),
-  unparsedResponse: z.string().nullable(),
+  /** Ответ исполнителя, если его не удалось разобрать. */
+  unparsedResponse: unparsedResponseSchema.nullable(),
 });
 
 /** Сведения исполнителя с вердиктом и исходным видом. */

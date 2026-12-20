@@ -205,7 +205,11 @@ describe('Действия оператора: «Запросить состоя
     });
     expect(card.status).toBe('accepted');
     expect(card.journal.filter((entry) => entry.type === 'status_query')).toMatchObject([
-      { initiatedBy: 'operator', outcome: 'unparsed', unparsedResponse: '{"state": "execu' },
+      {
+        initiatedBy: 'operator',
+        outcome: 'unparsed',
+        unparsedResponse: { messageId: expect.any(String) as unknown, body: '{"state": "execu' },
+      },
     ]);
   });
 

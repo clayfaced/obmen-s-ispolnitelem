@@ -1,4 +1,4 @@
-import type { JournalEntry } from '@obmen/contracts';
+import type { JournalEntry, UnparsedResponse } from '@obmen/contracts';
 import { cn } from 'cn';
 import {
   ChevronDownIcon,
@@ -471,9 +471,7 @@ function EntryDetails({ entry }: { entry: JournalEntry }) {
             <CopyableKey value={entry.id} label="Скопировать идентификатор попытки" />
           </Detail>
           {entry.unparsedResponse !== null && (
-            <Detail term="Ответ как пришёл">
-              <Raw>{entry.unparsedResponse}</Raw>
-            </Detail>
+            <UnparsedResponseDetails response={entry.unparsedResponse} />
           )}
         </DetailList>
       );
@@ -488,9 +486,7 @@ function EntryDetails({ entry }: { entry: JournalEntry }) {
             <Detail term="Подробность">{entry.failureDetail}</Detail>
           )}
           {entry.unparsedResponse !== null && (
-            <Detail term="Ответ как пришёл">
-              <Raw>{entry.unparsedResponse}</Raw>
-            </Detail>
+            <UnparsedResponseDetails response={entry.unparsedResponse} />
           )}
         </DetailList>
       );
@@ -540,12 +536,9 @@ function EntryDetails({ entry }: { entry: JournalEntry }) {
             <Raw>{entry.body}</Raw>
           </Detail>
           <Detail term="Неразобранные">
-            <Link
-              to={unparsedMessagePath(entry.id)}
-              className="text-primary underline underline-offset-4"
-            >
+            <UnparsedMessageLink id={entry.id}>
               {entry.resolution === null ? 'Открыть и отметить разобранным' : 'Открыть'}
-            </Link>
+            </UnparsedMessageLink>
           </Detail>
         </DetailList>
       );
@@ -567,6 +560,29 @@ function EntryDetails({ entry }: { entry: JournalEntry }) {
 }
 
 /** Текст как пришёл от исполнителя. */
+/** Переход к сообщению на странице «Неразобранные сообщения»: оно там открыто раскрытым. */
+function UnparsedMessageLink({ id, children }: { id: string; children: string }) {
+  return (
+    <Link to={unparsedMessagePath(id)} className="text-primary underline underline-offset-4">
+      {children}
+    </Link>
+  );
+}
+
+/** Неразобранный ответ на попытку или запрос состояния: тело как пришло и переход к нему. */
+function UnparsedResponseDetails({ response }: { response: UnparsedResponse }) {
+  return (
+    <>
+      <Detail term="Ответ как пришёл">
+        <Raw>{response.body}</Raw>
+      </Detail>
+      <Detail term="Неразобранные">
+        <UnparsedMessageLink id={response.messageId}>Открыть</UnparsedMessageLink>
+      </Detail>
+    </>
+  );
+}
+
 function Raw({ children }: { children: string }) {
   return (
     <pre className="max-h-64 overflow-auto rounded-md bg-muted p-2 font-mono text-xs break-all whitespace-pre-wrap">
