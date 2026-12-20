@@ -11,7 +11,8 @@ const UNPARSED_MESSAGES = `${routes.operator.unparsedMessages}?state=all`;
 /**
  * Объект записи со ссылкой туда, где его видно: задание — карточка (а если его изменила сверка —
  * ещё и запуск сверки), сообщение исполнителя — «Неразобранные сообщения» и карточка его
- * задания, если оно есть, запуск сверки — его страница.
+ * задания, если оно есть, запись очереди — карточка задания и запуск сверки, если запись —
+ * расхождение, запуск сверки — его страница.
  */
 export function AuditObjectRef({ entry }: { entry: AuditEntry }) {
   switch (entry.object) {
@@ -38,6 +39,7 @@ export function AuditObjectRef({ entry }: { entry: AuditEntry }) {
         <span className="flex flex-wrap items-baseline gap-x-1.5 whitespace-normal">
           <span>{AUDIT_OBJECT_LABELS.queue_record}</span>
           <TaskLink number={entry.taskNumber} />
+          {entry.reconciliationRunId !== null && <RunLink id={entry.reconciliationRunId} />}
         </span>
       );
     case 'reconciliation_run':

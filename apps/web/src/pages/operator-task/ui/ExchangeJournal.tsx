@@ -22,6 +22,7 @@ import {
   journalLines,
   journalLinesOfKind,
 } from '../model/journal-lines';
+import { RunRef } from './RunRef';
 
 /** Записи, к которым перешли из блока «Требует разбора»; `token` — новый переход. */
 export interface JournalFocus {
@@ -314,6 +315,9 @@ function EntrySummary({ entry }: { entry: JournalEntry }) {
           {entry.reason !== null && !formatTextParts(entry.text).includes(entry.reason) && (
             <Muted>«{entry.reason}»</Muted>
           )}
+          {entry.reconciliationRun !== null && (
+            <Muted>сверку запустил {entry.reconciliationRun.startedBy.name}</Muted>
+          )}
         </>
       );
   }
@@ -402,6 +406,11 @@ function EntryDetails({ entry }: { entry: JournalEntry }) {
             </Field>
           )}
           <Field term="Получено">{formatPreciseDateTime(entry.at)}</Field>
+          {entry.reconciliationRun !== null && (
+            <Field term="Запуск сверки">
+              <RunRef run={entry.reconciliationRun} />
+            </Field>
+          )}
           <Field term="Исходный вид">
             <Raw>{JSON.stringify(entry.raw, null, 2)}</Raw>
           </Field>
@@ -430,6 +439,11 @@ function EntryDetails({ entry }: { entry: JournalEntry }) {
           <Field term="Время">{formatPreciseDateTime(entry.at)}</Field>
           <Field term="Что сделано">{formatTextParts(entry.text)}</Field>
           {entry.reason !== null && <Field term="Причина">«{entry.reason}»</Field>}
+          {entry.reconciliationRun !== null && (
+            <Field term="Запуск сверки">
+              <RunRef run={entry.reconciliationRun} />
+            </Field>
+          )}
         </Fields>
       );
   }

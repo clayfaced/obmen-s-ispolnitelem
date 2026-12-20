@@ -10,7 +10,6 @@ import {
   readQueueReturn,
 } from '@/entities/queue-reason';
 import { operatorCountersQuery, operatorQueueQuery } from '@/shared/api';
-import { operatorTaskPath } from '@/shared/config/routes';
 import { useSearchState } from '@/shared/lib/use-search-state';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Button } from '@/shared/ui/button';
@@ -28,6 +27,7 @@ import { Skeleton } from '@/shared/ui/skeleton';
 import { matchesQuery, queueSearchCodec, queueSearchString } from '../model/queue-search';
 import { rememberQueueScroll, takeQueueScroll } from '../model/queue-scroll';
 import { useQuickActions } from '../model/quick-actions';
+import { rowPath } from '../model/row-path';
 import { useHeldRows } from '../model/use-held-rows';
 import { QueueTable } from './QueueTable';
 import { ReasonRail } from './ReasonRail';
@@ -75,9 +75,10 @@ export function OperatorQueuePage() {
   const visitOf = (row: QueueRow): QueueVisit => ({ search: searchString, reason: row.reason });
   const leave = () => rememberQueueScroll(searchString);
   const open = (row: QueueRow) => {
-    if (row.item.task === null) return;
+    const path = rowPath(row);
+    if (path === null) return;
     leave();
-    void navigate(operatorTaskPath(row.item.task.number), { state: visitOf(row) });
+    void navigate(path, { state: visitOf(row) });
   };
 
   const reasonLabel =

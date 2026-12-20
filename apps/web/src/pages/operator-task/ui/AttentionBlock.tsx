@@ -6,9 +6,11 @@ import { ActionButton } from '@/shared/ui/action-button';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { IconHint } from '@/shared/ui/icon-hint';
+import { reconciliationRecordPath } from '@/shared/config/routes';
 import { Moment } from '@/shared/ui/moment';
 import type { CardActionHandlers } from '../model/action-handlers';
 import { entriesOfRecord } from '../model/journal-lines';
+import { RunRef } from './RunRef';
 
 /** Какая запись ждёт комментария: форма открыта у одной записи. */
 export interface ResolvingRecord {
@@ -99,6 +101,15 @@ function AttentionRecord({
         <Moment at={record.createdAt} />
         <IconHint icon={InfoIcon} label="Подробнее" hint={record.description} />
       </p>
+      {record.reconciliationRun !== null && (
+        // Расхождение целиком — обе стороны, как их увидела сверка, — на странице запуска.
+        <p className="text-xs text-muted-foreground">
+          <RunRef
+            run={record.reconciliationRun}
+            to={reconciliationRecordPath(record.reconciliationRun.id, record.id)}
+          />
+        </p>
+      )}
       {journalKeys.length > 0 && (
         <Button
           variant="link"
