@@ -17,6 +17,8 @@ interface PeriodPickerProps {
   placeholder: string;
   /** Можно ли сбросить период: `false`, если без периода страница не имеет смысла (отчёт). */
   clearable?: boolean;
+  /** Классы кнопки: например, ширина в колонке фильтров. */
+  className?: string;
 }
 
 /**
@@ -30,6 +32,7 @@ export function PeriodPicker({
   label,
   placeholder,
   clearable = true,
+  className,
 }: PeriodPickerProps) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DateRange | undefined>(undefined);
@@ -49,7 +52,7 @@ export function PeriodPicker({
         setOpen(next);
       }}
     >
-      <PopoverTrigger render={<Button variant="outline" />}>
+      <PopoverTrigger render={<Button variant="outline" className={className} />}>
         <CalendarIcon data-icon="inline-start" />
         {empty ? placeholder : `${label}: ${formatPeriod(value, today)}`}
       </PopoverTrigger>

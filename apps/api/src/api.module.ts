@@ -1,5 +1,6 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { AuditJournalModule } from './audit/audit-journal.module.js';
 import { AccessGuard } from './auth/access.guard.js';
 import { AuthModule } from './auth/auth.module.js';
 import { DatabaseModule } from './db/database.module.js';
@@ -32,6 +33,7 @@ export class ApiModule {
         QueueModule,
         ExecutorMessagesModule,
         UnparsedMessagesModule,
+        AuditJournalModule,
       ],
       providers: [
         // Ошибки — в едином формате `{ code, message, details? }`.
