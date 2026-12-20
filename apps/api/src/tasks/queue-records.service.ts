@@ -5,7 +5,7 @@ import {
   taskQueueRecordResolveRequestSchema,
 } from '@obmen/contracts';
 import { appendAudit } from '../audit/audit-log.js';
-import { QUEUE_RECORD_RESOLVED_SUMMARIES } from '../audit/exchange-texts.js';
+import { queueRecordResolvedEntry } from '../audit/exchange-texts.js';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
 import { ApiError } from '../http/api-error.js';
@@ -93,15 +93,11 @@ export class QueueRecordsService {
       await lockOpenRecord(trx, id);
       await markRecordResolved(trx, id, { operatorId, at: now, comment });
       await appendAudit(trx, {
+        ...queueRecordResolvedEntry({ id, kind, summary }, comment),
         at: now,
         actorId: operatorId,
-        action: 'resolved',
-        object: 'queue_record',
         queueRecordId: id,
         reconciliationRunId,
-        summary: QUEUE_RECORD_RESOLVED_SUMMARIES[kind],
-        reason: comment,
-        details: { queueRecordId: id, kind, recordSummary: summary },
       });
     });
   }

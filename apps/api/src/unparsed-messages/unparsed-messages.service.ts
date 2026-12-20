@@ -14,7 +14,7 @@ import {
   unparsedResolvedSummary,
 } from '../audit/exchange-texts.js';
 import { DATABASE } from '../db/database.module.js';
-import type { Database } from '../db/database.js';
+import { type Database, readSnapshot } from '../db/database.js';
 import type { DB } from '../db/schema.generated.js';
 import { ApiError } from '../http/api-error.js';
 import { alreadyResolvedRefusal } from '../rules/index.js';
@@ -35,31 +35,27 @@ export class UnparsedMessagesService {
   /** Страница по фильтру, новые первыми, и число всех строк фильтра — одним снимком. */
   list(query: UnparsedMessageListQuery): Promise<UnparsedMessageList> {
     const page = pageOf(query);
-    return this.db
-      .transaction()
-      .setIsolationLevel('repeatable read')
-      .setAccessMode('read only')
-      .execute(async (trx) => {
-        const filtered = selectUnparsed(trx)
-          .$if(query.state === 'unresolved', (qb) => qb.where('m.resolved_at', 'is', null))
-          .$if(query.state === 'resolved', (qb) => qb.where('m.resolved_at', 'is not', null));
-        const rows = await filtered
-          .orderBy('m.received_at', 'desc')
-          .orderBy('m.id', 'desc')
-          .limit(page.limit)
-          .offset(page.offset)
-          .execute();
-        const { total } = await filtered
-          .clearSelect()
-          .select((eb) => eb.fn.countAll<string>().as('total'))
-          .executeTakeFirstOrThrow();
-        return {
-          items: rows.map(toUnparsedMessage),
-          total: Number(total),
-          page: query.page,
-          size: query.size,
-        };
-      });
+    return readSnapshot(this.db, async (trx) => {
+      const filtered = selectUnparsed(trx)
+        .$if(query.state === 'unresolved', (qb) => qb.where('m.resolved_at', 'is', null))
+        .$if(query.state === 'resolved', (qb) => qb.where('m.resolved_at', 'is not', null));
+      const rows = await filtered
+        .orderBy('m.received_at', 'desc')
+        .orderBy('m.id', 'desc')
+        .limit(page.limit)
+        .offset(page.offset)
+        .execute();
+      const { total } = await filtered
+        .clearSelect()
+        .select((eb) => eb.fn.countAll<string>().as('total'))
+        .executeTakeFirstOrThrow();
+      return {
+        items: rows.map(toUnparsedMessage),
+        total: Number(total),
+        page: query.page,
+        size: query.size,
+      };
+    });
   }
 
   /**

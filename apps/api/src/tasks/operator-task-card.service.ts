@@ -3,7 +3,7 @@ import type { OperatorTaskCard, TaskChangedDetails } from '@obmen/contracts';
 import type { Transaction } from 'kysely';
 import { taskChangedMessage } from '../audit/exchange-texts.js';
 import { DATABASE } from '../db/database.module.js';
-import type { Database } from '../db/database.js';
+import { type Database, readSnapshot } from '../db/database.js';
 import type { DB } from '../db/schema.generated.js';
 import { ApiError } from '../http/api-error.js';
 import { recipientOf } from '../recipients/recipient-row.js';
@@ -59,11 +59,7 @@ export class OperatorTaskCardService {
 
   /** Один снимок: версия карточки, записи очереди и журнал согласованы между собой. */
   private snapshot<T>(read: (trx: Transaction<DB>) => Promise<T>): Promise<T> {
-    return this.db
-      .transaction()
-      .setIsolationLevel('repeatable read')
-      .setAccessMode('read only')
-      .execute(read);
+    return readSnapshot(this.db, read);
   }
 
   /** Карточка в транзакции `trx`; несуществующее задание — `undefined`. */

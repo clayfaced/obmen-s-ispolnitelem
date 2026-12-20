@@ -1,7 +1,7 @@
 import type { Insertable } from 'kysely';
 import {
   discrepancyFoundSummary,
-  QUEUE_RECORD_RESOLVED_SUMMARIES,
+  queueRecordResolvedEntry,
   RECONCILIATION_STARTED_SUMMARY,
   reconciliationFinishedSummary,
 } from '../audit/exchange-texts.js';
@@ -142,15 +142,14 @@ export class ReconciliationHistory {
     });
     const queueRecordId = String(record.id);
     this.audit({
+      ...queueRecordResolvedEntry(
+        { id: queueRecordId, kind: 'discrepancy', summary: record.summary },
+        comment,
+      ),
       at,
       actor_id: operatorId,
-      action: 'resolved',
-      object: 'queue_record',
       queue_record_id: queueRecordId,
       reconciliation_run_id: record.reconciliation_run_id,
-      summary: QUEUE_RECORD_RESOLVED_SUMMARIES.discrepancy,
-      reason: comment,
-      details: { queueRecordId, kind: 'discrepancy', recordSummary: record.summary },
     });
   }
 

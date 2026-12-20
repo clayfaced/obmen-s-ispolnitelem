@@ -3,7 +3,7 @@ import type { OperatorTaskCard, QueryStateResult } from '@obmen/contracts';
 import type { Kysely } from 'kysely';
 import { appendAudit } from '../audit/audit-log.js';
 import {
-  QUEUE_RECORD_RESOLVED_SUMMARIES,
+  queueRecordResolvedEntry,
   queryStateResultText,
   retryNowSummary,
   STATUS_QUERY_OUTCOME_LABELS,
@@ -136,12 +136,9 @@ export class OperatorTaskActionsService {
       request,
       { kind: 'resolve' },
       () => ({
-        action: 'resolved',
-        summary: QUEUE_RECORD_RESOLVED_SUMMARIES[record.kind],
-        reason: comment,
+        ...queueRecordResolvedEntry(record, comment),
         queueRecordId: record.id,
         reconciliationRunId: record.reconciliationRunId,
-        details: { queueRecordId: record.id, kind: record.kind, recordSummary: record.summary },
       }),
       {
         check: (trx) => lockOpenRecord(trx, record.id),
@@ -173,9 +170,7 @@ export class OperatorTaskActionsService {
     effect?: RecordEffect,
   ): Promise<OperatorTaskCard> {
     const now = new Date();
-    const changed = await this.db.transaction().execute(async (trx) => {
-      const target = await this.lock(trx, number, now);
-      if (target.task.version !== version) return true;
+    await this.atVersion(number, version, now, async (trx, target) => {
       await effect?.check(trx);
 
       const result = applyOperatorAction(target.rules, action, {
@@ -198,10 +193,7 @@ export class OperatorTaskActionsService {
         });
       }
       await writeDecision(trx, target.task, result.decision, { now, actorId: operatorId });
-      return false;
     });
-    // Свежая карточка читается после транзакции: блокировка уже снята.
-    if (changed) throw await this.cards.taskChanged(number, version);
     return this.cards.card(number);
   }
 
@@ -273,10 +265,7 @@ export class OperatorTaskActionsService {
     { version }: ActionRequest,
     action: OperatorActionKind,
   ): Promise<LockedTask> {
-    const now = new Date();
-    const task = await this.db.transaction().execute(async (trx) => {
-      const target = await this.lock(trx, number, now);
-      if (target.task.version !== version) return null;
+    return this.atVersion(number, version, new Date(), async (trx, target) => {
       const availability = checkOperatorAction(target.rules, action, {
         hasOpenQueueRecords: await this.hasOpenQueueRecords(trx, number),
       });
@@ -285,9 +274,26 @@ export class OperatorTaskActionsService {
       }
       return target.task;
     });
+  }
+
+  /**
+   * Общие шаги {@link perform} и {@link check}: задание под `FOR UPDATE` (нет — `404`), версия
+   * клиента (не совпала — `409 task_changed`), затем `work` в той же транзакции.
+   */
+  private async atVersion<T>(
+    number: number,
+    version: number,
+    now: Date,
+    work: (trx: Kysely<DB>, target: ActionTarget) => Promise<T>,
+  ): Promise<T> {
+    const outcome = await this.db.transaction().execute(async (trx) => {
+      const target = await this.lock(trx, number, now);
+      if (target.task.version !== version) return { changed: true as const };
+      return { changed: false as const, value: await work(trx, target) };
+    });
     // Свежая карточка читается после транзакции: блокировка уже снята.
-    if (task === null) throw await this.cards.taskChanged(number, version);
-    return task;
+    if (outcome.changed) throw await this.cards.taskChanged(number, version);
+    return outcome.value;
   }
 
   private async lock(trx: Kysely<DB>, number: number, now: Date): Promise<ActionTarget> {
