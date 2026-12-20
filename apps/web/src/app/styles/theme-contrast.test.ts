@@ -128,6 +128,13 @@ describe('Тема по DESIGN.md', () => {
     }
   });
 
+  // Карточка инициатора «Закрыто без подтверждения» с предупреждением — сама янтарный блок:
+  // слово статуса в заголовке серыми чернилами закрытого лежит на янтарном 5 % поверх поля.
+  it('статус «Закрыто без подтверждения» в янтарном блоке на поле — не ниже 4,5:1', () => {
+    const block = over(color('warning'), 0.05, color('background'));
+    expect(contrast(color('closed-ink'), block)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('шапка: пункты (белый 80 %) и подписи (белый 62 %) — не ниже 4,5:1', () => {
     const shell = color('shell');
     expect(contrast(over(white, 0.8, shell), shell)).toBeGreaterThanOrEqual(4.5);
