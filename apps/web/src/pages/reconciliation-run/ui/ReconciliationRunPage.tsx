@@ -2,21 +2,19 @@ import {
   RECONCILIATION_INTERRUPTED_AFTER_MINUTES,
   type ReconciliationMismatch,
   type ReconciliationRun,
-  type ReconciliationState,
 } from '@obmen/contracts';
 import { useQuery } from '@tanstack/react-query';
-import type { VariantProps } from 'class-variance-authority';
 import { cn } from 'cn';
 import { CircleAlertIcon, CircleCheckIcon, PlayIcon, TriangleAlertIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { RunStateBadge } from '@/entities/reconciliation-run';
 import { ApiError, pollingUnless, reconciliationRunQuery } from '@/shared/api';
 import { routes } from '@/shared/config/routes';
 import { formatPeriod } from '@/shared/lib/period';
 import { useSearchState } from '@/shared/lib/use-search-state';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
-import { Badge, type badgeVariants } from '@/shared/ui/badge';
 import { buttonVariants } from '@/shared/ui/button';
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/shared/ui/empty';
 import { Freshness } from '@/shared/ui/freshness';
@@ -37,13 +35,6 @@ import { MismatchDetails } from './MismatchDetails';
 import { mismatchColumns } from './mismatch-columns';
 
 const rowId = (mismatch: ReconciliationMismatch) => mismatch.id;
-
-const STATE_VARIANTS: Record<ReconciliationState, VariantProps<typeof badgeVariants>['variant']> = {
-  running: 'secondary',
-  completed: 'outline',
-  failed: 'destructive',
-  interrupted: 'destructive',
-};
 
 /**
  * Страница запуска сверки (ADR-0009, ADR-0014) по варианту C этапа 6: кто и за какой период
@@ -257,7 +248,7 @@ function RunHeader({
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="text-xl font-semibold">Сверка за {periodOf(run)}</h1>
-        <Badge variant={STATE_VARIANTS[run.state]}>{run.stateLabel}</Badge>
+        <RunStateBadge run={run} />
         <Freshness updatedAt={updatedAt} failed={failed} error={error} />
         <Link
           to={routes.operator.reconciliation}

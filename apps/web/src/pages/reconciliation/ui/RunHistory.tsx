@@ -1,8 +1,9 @@
-import type { ReconciliationRunSummary, ReconciliationState } from '@obmen/contracts';
+import type { ReconciliationRunSummary } from '@obmen/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { CheckIcon, HistoryIcon } from 'lucide-react';
 import { useId } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { RunStateBadge } from '@/entities/reconciliation-run';
 import { reconciliationRunPath } from '@/shared/config/routes';
 import { formatShortDateTime } from '@/shared/lib/format';
 import { formatPeriod } from '@/shared/lib/period';
@@ -30,16 +31,6 @@ const column = createServerColumnHelper<ReconciliationRunSummary>();
 /** Кольцо фокуса ссылки в таблице: строка таблицы рамку не рисует. */
 const LINK =
   'font-medium tabular-nums underline-offset-4 outline-none hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-foreground';
-
-/** Отметка запуска, который не завершён: итогов у него нет. */
-const UNFINISHED_VARIANTS: Record<
-  Exclude<ReconciliationState, 'completed'>,
-  'secondary' | 'destructive'
-> = {
-  running: 'secondary',
-  failed: 'destructive',
-  interrupted: 'destructive',
-};
 
 /**
  * История запусков (ADR-0014): когда и кто запустил, за какой период, итог и сколько найденных
@@ -98,7 +89,7 @@ function periodOf(run: ReconciliationRunSummary): string {
 /** Итог одной строкой: совпало, применено, расхождений и критических; у незавершённого — состояние. */
 function RunTotals({ run }: { run: ReconciliationRunSummary }) {
   if (run.state !== 'completed') {
-    return <Badge variant={UNFINISHED_VARIANTS[run.state]}>{run.stateLabel}</Badge>;
+    return <RunStateBadge run={run} />;
   }
   const { totals } = run;
   if (totals === null) return null;
