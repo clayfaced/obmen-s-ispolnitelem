@@ -85,17 +85,6 @@ export function formatDuration(since: string, now: number): string {
   return hours % 24 === 0 ? `${days} д` : `${days} д ${hours % 24} ч`;
 }
 
-/**
- * Причина исполнителя внутри нашей фразы — со строчной буквы, как в текстах API (F52):
- * «отказ — получатель заблокирован». Аббревиатура в начале (две заглавные) — как есть.
- */
-export function inPhrase(text: string): string {
-  const [first, second] = text;
-  if (first === undefined) return text;
-  if (second !== undefined && second !== second.toLowerCase()) return text;
-  return first.toLowerCase() + text.slice(1);
-}
-
 /** Автор автоматических записей журнала (ADR-0014). */
 export const SYSTEM_ACTOR = 'Система';
 

@@ -28,7 +28,6 @@ import {
   formatEventTime,
   formatPreciseDateTime,
   formatTextParts,
-  inPhrase,
 } from '@/shared/lib/format';
 import { Link } from 'react-router';
 import { unparsedMessagePath } from '@/shared/config/routes';
@@ -430,10 +429,13 @@ function EntrySummary({ entry }: { entry: JournalEntry }) {
 
 type InfoEntry = Extract<JournalEntry, { type: 'info' }>;
 
-/** «, документ 104113» или « — получатель заблокирован». */
+/**
+ * Суть итога после вида сведений: у результата — документ («, документ 104113»), у отказа — тире
+ * и текст исполнителя в кавычках, как пришёл: это цитата другой стороны.
+ */
 function outcomeGist(entry: InfoEntry): string {
   if (entry.result !== null) return `, документ ${entry.result.paymentDocument}`;
-  if (entry.rejection !== null) return ` — ${inPhrase(entry.rejection.text)}`;
+  if (entry.rejection !== null) return ` — «${entry.rejection.text}»`;
   return '';
 }
 
