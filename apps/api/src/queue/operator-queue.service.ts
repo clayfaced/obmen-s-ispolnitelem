@@ -25,7 +25,7 @@ import {
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
 import { RUN_REF_COLUMNS, runRefOf } from '../tasks/reconciliation-run-ref.js';
-import { TASK_RULES_COLUMNS, taskRulesFromRow } from '../tasks/task-row.js';
+import { TASK_RULES_COLUMNS, taskRulesFromRow } from '../task-store/task-row.js';
 
 /** Причина по техническому состоянию: у задания одно состояние, поэтому и причина одна. */
 const REASON_OF_TECH_STATE = new Map(

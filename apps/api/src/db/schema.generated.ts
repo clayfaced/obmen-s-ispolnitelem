@@ -3,27 +3,49 @@
  * Please do not edit it manually.
  */
 
-import type { ColumnType } from "kysely";
+import type { ColumnType } from 'kysely';
 
-export type AttemptOutcome = "attempt_expired" | "format_error" | "receipt" | "rejected" | "sending" | "temporary_failure" | "unknown" | "unparsed";
+export type AttemptOutcome =
+  | 'attempt_expired'
+  | 'format_error'
+  | 'receipt'
+  | 'rejected'
+  | 'sending'
+  | 'temporary_failure'
+  | 'unknown'
+  | 'unparsed';
 
-export type AttemptTrigger = "resume" | "retry_now" | "system";
+export type AttemptTrigger = 'resume' | 'retry_now' | 'system';
 
-export type AuditAction = "attempt" | "closed" | "message" | "receipt" | "reconciliation" | "rejection" | "replaced" | "resolved" | "result" | "resumed" | "retry_now" | "status_query" | "task_created";
+export type AuditAction =
+  | 'attempt'
+  | 'closed'
+  | 'message'
+  | 'receipt'
+  | 'reconciliation'
+  | 'rejection'
+  | 'replaced'
+  | 'resolved'
+  | 'result'
+  | 'resumed'
+  | 'retry_now'
+  | 'status_query'
+  | 'task_created';
 
-export type AuditObject = "executor_message" | "queue_record" | "reconciliation_run" | "task";
+export type AuditObject = 'executor_message' | 'queue_record' | 'reconciliation_run' | 'task';
 
-export type ExecutorMessageSource = "attempt_response" | "message" | "status_query_response";
+export type ExecutorMessageSource = 'attempt_response' | 'message' | 'status_query_response';
 
-export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
-  ? ColumnType<S, I | undefined, U>
-  : ColumnType<T, T | undefined, T>;
+export type Generated<T> =
+  T extends ColumnType<infer S, infer I, infer U>
+    ? ColumnType<S, I | undefined, U>
+    : ColumnType<T, T | undefined, T>;
 
-export type InfoKind = "none" | "receipt" | "rejection" | "result";
+export type InfoKind = 'none' | 'receipt' | 'rejection' | 'result';
 
-export type InfoSource = "attempt" | "message" | "reconciliation" | "status_query";
+export type InfoSource = 'attempt' | 'message' | 'reconciliation' | 'status_query';
 
-export type InfoVerdict = "applied" | "contradiction" | "duplicate" | "stale";
+export type InfoVerdict = 'applied' | 'contradiction' | 'duplicate' | 'stale';
 
 export type Int8 = ColumnType<string, bigint | number | string, bigint | number | string>;
 
@@ -39,27 +61,43 @@ export type JsonPrimitive = boolean | number | string | null;
 
 export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 
-export type ManualAttempt = "resume" | "retry_now";
+export type ManualAttempt = 'resume' | 'retry_now';
 
-export type MessageParseResult = "parsed" | "unknown_key" | "unparsed";
+export type MessageParseResult = 'parsed' | 'unknown_key' | 'unparsed';
 
-export type QueueRecordKind = "after_close" | "contradiction" | "discrepancy";
+export type QueueRecordKind = 'after_close' | 'contradiction' | 'discrepancy';
 
-export type ReconciliationCategory = "already_resolved" | "applied" | "done_mismatch" | "executed_twice" | "match" | "receipt_missing" | "rejected_executed" | "unknown_operation";
+export type ReconciliationCategory =
+  | 'already_resolved'
+  | 'applied'
+  | 'done_mismatch'
+  | 'executed_twice'
+  | 'match'
+  | 'receipt_missing'
+  | 'rejected_executed'
+  | 'unknown_operation';
 
-export type ReconciliationState = "completed" | "failed" | "running";
+export type ReconciliationState = 'completed' | 'failed' | 'running';
 
-export type StatusQueryInitiator = "operator" | "system";
+export type StatusQueryInitiator = 'operator' | 'system';
 
-export type StatusQueryOutcome = "info_received" | "not_found" | "not_found_final" | "temporary_failure" | "unparsed";
+export type StatusQueryOutcome =
+  'info_received' | 'not_found' | 'not_found_final' | 'temporary_failure' | 'unparsed';
 
-export type TaskStatus = "accepted" | "closed" | "done" | "rejected" | "sending";
+export type TaskStatus = 'accepted' | 'closed' | 'done' | 'rejected' | 'sending';
 
-export type TechState = "awaiting_attempt" | "awaiting_result" | "closed_with_receipt" | "closed_without_receipt" | "rejection_received" | "result_received" | "stopped_format_error";
+export type TechState =
+  | 'awaiting_attempt'
+  | 'awaiting_result'
+  | 'closed_with_receipt'
+  | 'closed_without_receipt'
+  | 'rejection_received'
+  | 'result_received'
+  | 'stopped_format_error';
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
-export type UserRole = "initiator" | "operator";
+export type UserRole = 'initiator' | 'operator';
 
 export interface Attempts {
   attempt_number: number;

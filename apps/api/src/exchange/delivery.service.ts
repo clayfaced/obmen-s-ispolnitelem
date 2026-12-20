@@ -22,11 +22,16 @@ import {
 } from '../rules/index.js';
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
-import { TASK_RULES_COLUMNS, taskRulesFromRow, type TaskRulesRow } from '../tasks/task-row.js';
-import { type LockedTask, versionAfter, writeDecision } from '../tasks/write-decision.js';
-import { type AttemptRequest, ExecutorClient, type ExecutorReply } from './executor-client.js';
+import { TASK_RULES_COLUMNS, taskRulesFromRow, type TaskRulesRow } from '../task-store/task-row.js';
+import { type LockedTask, versionAfter, writeDecision } from '../task-store/write-decision.js';
+import {
+  type AttemptRequest,
+  ExecutorClient,
+  type ExecutorReply,
+  logExchangeOutcome,
+} from './executor-client.js';
 import { receivedInfo, saveInfo } from './executor-info.js';
-import { logExchangeOutcome, recordStatusQuery } from './status-query-outcome.js';
+import { recordStatusQuery } from './status-query-outcome.js';
 
 interface ExchangeBase {
   taskNumber: number;

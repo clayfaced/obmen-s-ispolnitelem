@@ -11,8 +11,8 @@ import {
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
 import type { AuditAction, DB, Json } from '../db/schema.generated.js';
-import { ExecutorClient } from '../exchange/executor-client.js';
-import { logExchangeOutcome, recordStatusQuery } from '../exchange/status-query-outcome.js';
+import { ExecutorClient, logExchangeOutcome } from '../exchange/executor-client.js';
+import { recordStatusQuery } from '../exchange/status-query-outcome.js';
 import { ApiError } from '../http/api-error.js';
 import {
   applyOperatorAction,
@@ -26,8 +26,8 @@ import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
 import { OperatorTaskCardService } from './operator-task-card.service.js';
 import { lockOpenRecord, markRecordResolved } from './queue-record-resolution.js';
-import { TASK_RULES_COLUMNS, taskRulesFromRow } from './task-row.js';
-import { type LockedTask, versionAfter, writeDecision } from './write-decision.js';
+import { TASK_RULES_COLUMNS, taskRulesFromRow } from '../task-store/task-row.js';
+import { type LockedTask, versionAfter, writeDecision } from '../task-store/write-decision.js';
 
 /** Задание под блокировкой, над которым действует оператор. */
 export interface ActionTarget {

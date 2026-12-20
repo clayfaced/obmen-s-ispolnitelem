@@ -29,9 +29,9 @@ import {
 } from '../rules/index.js';
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
-import { TASK_RULES_COLUMNS, taskRulesFromRow, taskRulesToRow } from './task-row.js';
+import { TASK_RULES_COLUMNS, taskRulesFromRow, taskRulesToRow } from '../task-store/task-row.js';
 import { outcomeOf } from './task-outcome.js';
-import { serializeText, timelineText } from './timeline-text.js';
+import { serializeText, timelineText } from '../audit/timeline-text.js';
 
 export type CreateTaskCommand = z.output<typeof createTaskRequestSchema>;
 

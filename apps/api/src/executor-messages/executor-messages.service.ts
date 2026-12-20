@@ -14,8 +14,8 @@ import { receivedInfo, saveInfo } from '../exchange/executor-info.js';
 import { applyInfo, type ExecutorInfo, type Verdict, VERDICT_LABELS } from '../rules/index.js';
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
-import { TASK_RULES_COLUMNS, taskRulesFromRow } from '../tasks/task-row.js';
-import { type LockedTask, versionAfter, writeDecision } from '../tasks/write-decision.js';
+import { TASK_RULES_COLUMNS, taskRulesFromRow } from '../task-store/task-row.js';
+import { type LockedTask, versionAfter, writeDecision } from '../task-store/write-decision.js';
 import {
   type IncomingMessage,
   type MessageBody,

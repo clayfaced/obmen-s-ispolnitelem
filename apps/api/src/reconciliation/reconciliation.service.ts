@@ -32,8 +32,8 @@ import {
 } from '../rules/index.js';
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
-import { TASK_RULES_COLUMNS, taskRulesFromRow } from '../tasks/task-row.js';
-import { type LockedTask, writeDecision } from '../tasks/write-decision.js';
+import { TASK_RULES_COLUMNS, taskRulesFromRow } from '../task-store/task-row.js';
+import { type LockedTask, writeDecision } from '../task-store/write-decision.js';
 import {
   operationSnapshot,
   type StoredExecutorOperation,

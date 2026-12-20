@@ -1,4 +1,3 @@
-import type { Logger } from '@nestjs/common';
 import type { Kysely, Updateable } from 'kysely';
 import { appendAudit } from '../audit/audit-log.js';
 import { statusQuerySummary } from '../audit/exchange-texts.js';
@@ -12,7 +11,7 @@ import {
   type TaskRules,
   type Verdict,
 } from '../rules/index.js';
-import { type LockedTask, versionAfter, writeDecision } from '../tasks/write-decision.js';
+import { type LockedTask, versionAfter, writeDecision } from '../task-store/write-decision.js';
 import type { ExecutorReply } from './executor-client.js';
 import { receivedInfo, saveInfo } from './executor-info.js';
 
@@ -121,20 +120,4 @@ export async function recordStatusQuery(
     received:
       info !== null && decision.verdict !== null ? { info, verdict: decision.verdict } : null,
   };
-}
-
-/** Сбой связи и непонятный ответ — warn; ответ, которого нет в контракте, — error. */
-export function logExchangeOutcome(
-  logger: Logger,
-  reply: ExecutorReply<{ kind: string }>,
-  fields: Record<string, unknown>,
-  message: string,
-): void {
-  if (reply.misconfigured) {
-    logger.error(fields, `${message}: ответ не по контракту, проверьте настройки обмена`);
-  } else if (reply.detail !== null) {
-    logger.warn(fields, message);
-  } else {
-    logger.log(fields, message);
-  }
 }

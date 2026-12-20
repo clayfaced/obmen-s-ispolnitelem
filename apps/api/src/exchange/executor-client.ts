@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, type Logger } from '@nestjs/common';
 import type { AttemptOutcome, ExecutorInfo, StatusQueryOutcome } from '../rules/index.js';
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
@@ -39,6 +39,25 @@ export interface ExecutorReply<Outcome> {
    * настройку чинят люди, поэтому запись в лог — уровнем error.
    */
   misconfigured: boolean;
+}
+
+/**
+ * Исход обмена в лог — попытки и запросы состояния, фонового процесса и оператора: сбой связи
+ * и непонятный ответ — warn; ответ, которого нет в контракте, — error.
+ */
+export function logExchangeOutcome(
+  logger: Logger,
+  reply: ExecutorReply<{ kind: string }>,
+  fields: Record<string, unknown>,
+  message: string,
+): void {
+  if (reply.misconfigured) {
+    logger.error(fields, `${message}: ответ не по контракту, проверьте настройки обмена`);
+  } else if (reply.detail !== null) {
+    logger.warn(fields, message);
+  } else {
+    logger.log(fields, message);
+  }
 }
 
 /** Операция из списка за период: сведения для ядра и исходный вид. */

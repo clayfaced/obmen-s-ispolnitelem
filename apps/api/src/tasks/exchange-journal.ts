@@ -10,7 +10,7 @@ import {
 } from '../audit/exchange-texts.js';
 import { INFO_SOURCE_LABELS, VERDICT_LABELS } from '../rules/index.js';
 import { RUN_REF_COLUMNS, runRefOf } from './reconciliation-run-ref.js';
-import { timelineText } from './timeline-text.js';
+import { timelineText } from '../audit/timeline-text.js';
 
 type ActionJournalEntry = Extract<JournalEntry, { type: 'action' }>;
 

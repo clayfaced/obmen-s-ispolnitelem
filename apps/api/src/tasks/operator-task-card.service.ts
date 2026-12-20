@@ -21,7 +21,7 @@ import { SETTINGS } from '../settings/settings.module.js';
 import { loadChangesSince, loadExchangeJournal } from './exchange-journal.js';
 import { RUN_REF_COLUMNS, runRefOf } from './reconciliation-run-ref.js';
 import { outcomeOf } from './task-outcome.js';
-import { TASK_RULES_COLUMNS, taskRulesFromRow } from './task-row.js';
+import { TASK_RULES_COLUMNS, taskRulesFromRow } from '../task-store/task-row.js';
 
 /**
  * Карточка задания для оператора (ADR-0002, ADR-0014, ADR-0016): содержание только для чтения,

@@ -31,8 +31,8 @@ import {
   type TaskRules,
   type Verdict,
 } from '../rules/index.js';
-import { taskRulesToRow } from '../tasks/task-row.js';
-import { timelineDetails } from '../tasks/timeline-text.js';
+import { taskRulesToRow } from '../task-store/task-row.js';
+import { timelineDetails } from '../audit/timeline-text.js';
 import type { DemoRows } from './demo-rows.js';
 
 /** Что известно о задании до его истории: содержание и кто его создал. */

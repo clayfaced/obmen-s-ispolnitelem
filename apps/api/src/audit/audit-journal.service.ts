@@ -11,7 +11,7 @@ import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
 import type { DB } from '../db/schema.generated.js';
 import { pageOf } from '../tasks/task-list-query.js';
-import { timelineText } from '../tasks/timeline-text.js';
+import { timelineText } from './timeline-text.js';
 
 type AuditTables = DB & { a: DB['audit_log'] };
 
