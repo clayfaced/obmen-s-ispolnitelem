@@ -19,7 +19,7 @@ export function AuditObjectRef({ entry }: { entry: AuditEntry }) {
       return <TaskLink number={entry.taskNumber} />;
     case 'executor_message':
       return (
-        <span className="flex flex-wrap items-baseline gap-x-1.5">
+        <span className="flex flex-wrap items-baseline gap-x-1.5 whitespace-normal">
           <Link to={UNPARSED_MESSAGES} className={LINK}>
             {AUDIT_OBJECT_LABELS.executor_message}
           </Link>
@@ -28,7 +28,7 @@ export function AuditObjectRef({ entry }: { entry: AuditEntry }) {
       );
     case 'queue_record':
       return (
-        <span className="flex flex-wrap items-baseline gap-x-1.5">
+        <span className="flex flex-wrap items-baseline gap-x-1.5 whitespace-normal">
           <span>{AUDIT_OBJECT_LABELS.queue_record}</span>
           <TaskLink number={entry.taskNumber} />
         </span>

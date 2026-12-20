@@ -24,7 +24,7 @@ import {
 } from '../model/journal-search';
 import { EntryDetails } from './EntryDetails';
 import { JournalFilters } from './JournalFilters';
-import { journalColumns } from './journal-columns';
+import { ExpansionContext, journalColumns } from './journal-columns';
 
 const NO_ROWS: AuditEntry[] = [];
 
@@ -59,19 +59,18 @@ export function ActionJournalPage() {
     (entry: AuditEntry) => setOpen(entry.id === openId ? null : { id: entry.id, apiQuery }),
     [openId, apiQuery, setOpen],
   );
-  const columns = useMemo(
-    () =>
-      journalColumns({
-        isExpanded: (entry) => entry.id === openId,
-        onToggle: toggle,
-        detailsIdOf: (entry) => `${detailsPrefix}-${entry.id}`,
-      }),
+  const expansion = useMemo(
+    () => ({
+      openId,
+      toggle,
+      detailsIdOf: (entry: AuditEntry) => `${detailsPrefix}-${entry.id}`,
+    }),
     [openId, toggle, detailsPrefix],
   );
 
   const total = journal.data?.total;
   const table = useServerTable({
-    columns,
+    columns: journalColumns,
     data: journal.data?.items ?? NO_ROWS,
     rowCount: total ?? 0,
     getRowId: rowId,
@@ -100,37 +99,39 @@ export function ActionJournalPage() {
           ) : (
             <>
               <div className="rounded-lg border">
-                <ServerTable
-                  table={table}
-                  label="Журнал действий"
-                  loading={journal.isPending}
-                  pending={journal.isPlaceholderData}
-                  onRowClick={toggle}
-                  renderDetails={(entry) =>
-                    entry.id === openId ? (
-                      <EntryDetails id={`${detailsPrefix}-${entry.id}`} entry={entry} />
-                    ) : null
-                  }
-                  empty={
-                    <Empty>
-                      <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                          <ScrollTextIcon />
-                        </EmptyMedia>
-                        <EmptyTitle>
-                          {filtered ? 'Ничего не найдено' : 'Записей пока нет'}
-                        </EmptyTitle>
-                      </EmptyHeader>
-                      {filtered && (
-                        <EmptyContent>
-                          <Button variant="outline" onClick={() => setFilters(NO_FILTERS)}>
-                            Сбросить фильтры
-                          </Button>
-                        </EmptyContent>
-                      )}
-                    </Empty>
-                  }
-                />
+                <ExpansionContext value={expansion}>
+                  <ServerTable
+                    table={table}
+                    label="Журнал действий"
+                    loading={journal.isPending}
+                    pending={journal.isPlaceholderData}
+                    onRowClick={toggle}
+                    renderDetails={(entry) =>
+                      entry.id === openId ? (
+                        <EntryDetails id={`${detailsPrefix}-${entry.id}`} entry={entry} />
+                      ) : null
+                    }
+                    empty={
+                      <Empty>
+                        <EmptyHeader>
+                          <EmptyMedia variant="icon">
+                            <ScrollTextIcon />
+                          </EmptyMedia>
+                          <EmptyTitle>
+                            {filtered ? 'Ничего не найдено' : 'Записей пока нет'}
+                          </EmptyTitle>
+                        </EmptyHeader>
+                        {filtered && (
+                          <EmptyContent>
+                            <Button variant="outline" onClick={() => setFilters(NO_FILTERS)}>
+                              Сбросить фильтры
+                            </Button>
+                          </EmptyContent>
+                        )}
+                      </Empty>
+                    }
+                  />
+                </ExpansionContext>
               </div>
               {total !== undefined && total > 0 && (
                 <ServerTablePagination table={table} total={total} />
