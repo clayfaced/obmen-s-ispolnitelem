@@ -20,9 +20,10 @@ import { Moment } from '@/shared/ui/moment';
 import type { QueuePlace } from '../model/queue-place';
 
 /**
- * Шапка карточки: «назад» в очередь с тем же видом и прокруткой (F14), номер, статус, путь
- * задания одной линией (DESIGN.md, компактный — без времени), техническое состояние, сумма и получатель; у причин, которые уходят сами, — строка причины
- * (F19); «Следующее: № …» той же причины (F15).
+ * Шапка карточки тремя строками: «назад» в очередь с тем же видом и прокруткой (F14), номер,
+ * статус и техническое состояние; путь задания одной линией (DESIGN.md, компактный — без времени);
+ * сумма и получатель, у причин, которые уходят сами, — строка причины (F19), «Следующее: № …»
+ * той же причины (F15).
  */
 export function TaskHeader({
   task,
@@ -53,7 +54,7 @@ export function TaskHeader({
         };
 
   return (
-    <header className="flex flex-col gap-2">
+    <header className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Hint hint="В очередь">
           <Link
@@ -65,16 +66,17 @@ export function TaskHeader({
             <ArrowLeftIcon />
           </Link>
         </Hint>
-        <h1 className="text-xl font-semibold tabular-nums">
+        <h1 className="type-page-title font-semibold tabular-nums">
           Задание {formatTaskNumber(task.number)}
         </h1>
         <TaskStatusBadge status={task.status} />
-        <TaskPath stations={operatorTaskStations(task)} compact />
         <span className="text-sm text-muted-foreground">
           {task.techStateLabel} <Moment since={task.techStateSince} />
         </span>
         <span className="ml-auto">{freshness}</span>
       </div>
+      {/* Путь — своей строкой: подписи станций в одну линию и на 1280 px. */}
+      <TaskPath stations={operatorTaskStations(task)} compact className="max-w-[30rem]" />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <span>
           <span className="font-medium tabular-nums">{formatAmount(task.amountKopecks)}</span>
@@ -88,7 +90,7 @@ export function TaskHeader({
             <Hint key={reason.reason} hint={meta.hint}>
               <span
                 tabIndex={0}
-                className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2 py-0.5 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-foreground"
+                className="inline-flex items-center gap-1.5 rounded-md border bg-card px-2 py-0.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
               >
                 <Icon className="size-4 shrink-0" aria-hidden />
                 <span className="font-medium">{reason.label}</span>
@@ -105,7 +107,7 @@ export function TaskHeader({
             ref={nextLinkRef}
             to={operatorTaskPath(place.next.number)}
             state={{ search: visit?.search ?? '', reason: place.next.reason } satisfies QueueVisit}
-            className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'sm:ml-auto')}
+            className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'sm:ml-auto')}
           >
             Следующее: {formatTaskNumber(place.next.number)}
             <ArrowRightIcon data-icon="inline-end" aria-hidden />

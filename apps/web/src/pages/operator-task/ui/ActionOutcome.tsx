@@ -39,7 +39,8 @@ export function ActionOutcome({
           aria-hidden
           className={cn(
             'flex items-center gap-1.5',
-            outcome.ok ? 'text-muted-foreground' : 'text-destructive',
+            // Текст красным — чернилами исхода: красный значка для текста бледен (DESIGN.md).
+            outcome.ok ? 'text-muted-foreground' : 'text-destructive-ink',
             APPEAR,
           )}
         >
@@ -55,20 +56,24 @@ export function ActionOutcome({
         <Alert variant="warning" className={APPEAR}>
           <TriangleAlertIcon />
           <AlertTitle>Задание изменилось, действие не выполнено</AlertTitle>
-          <AlertDescription>
-            <p>Карточка обновлена. Проверьте её и решите снова.</p>
+          <AlertDescription className="flex flex-col gap-1.5 text-pretty [&_p:not(:last-child)]:mb-0">
             {outcome.changes.length > 0 && (
-              <ul aria-label="Что изменилось" className="flex flex-col gap-1">
-                {outcome.changes.map((change) => (
-                  <li key={change.id}>
-                    <time dateTime={change.at} className="tabular-nums">
-                      {formatEventTime(change.at)}
-                    </time>{' '}
-                    {actorName(change.actor)}: {formatTextParts(change.text)}
-                  </li>
-                ))}
-              </ul>
+              <>
+                <p>Пока вы решали:</p>
+                <ul aria-label="Что изменилось" className="flex flex-col gap-1">
+                  {outcome.changes.map((change) => (
+                    <li key={change.id}>
+                      <time dateTime={change.at} className="tabular-nums">
+                        {formatEventTime(change.at)}
+                      </time>{' '}
+                      <span className="font-medium">{actorName(change.actor)}:</span>{' '}
+                      {formatTextParts(change.text)}
+                    </li>
+                  ))}
+                </ul>
+              </>
             )}
+            <p>Карточка уже обновлена — проверьте её и решите снова.</p>
           </AlertDescription>
           {dismiss}
         </Alert>
@@ -76,7 +81,9 @@ export function ActionOutcome({
       {outcome?.kind === 'refused' && (
         <Alert variant="destructive" className={APPEAR}>
           <CircleAlertIcon />
-          <AlertTitle>{outcome.message}</AlertTitle>
+          {/* 422 — текст ядра, почему действие сейчас недоступно; сбой — что случилось. */}
+          <AlertTitle>Действие не выполнено</AlertTitle>
+          <AlertDescription>{outcome.message}</AlertDescription>
           {dismiss}
         </Alert>
       )}

@@ -13,7 +13,7 @@ export function RunRef({ run, to }: { run: ReconciliationRunRef; to?: string }) 
     <span>
       <Link
         to={to ?? reconciliationRunPath(run.id)}
-        className="underline underline-offset-4 hover:text-foreground"
+        className="text-primary underline underline-offset-4"
       >
         сверка {formatShortDateTime(run.startedAt)}
       </Link>
