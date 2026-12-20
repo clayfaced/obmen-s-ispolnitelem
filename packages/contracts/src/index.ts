@@ -7,6 +7,7 @@ z.config(ru());
 
 export * from './api-error.js';
 export * from './auth.js';
+export * from './completion-report.js';
 export * from './health.js';
 export * from './initiator-tasks.js';
 export * from './lists.js';

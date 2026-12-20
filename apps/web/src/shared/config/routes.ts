@@ -13,6 +13,7 @@ export const routes = {
     newTask: '/initiator/new-task',
     /** Карточка задания: адрес — {@link initiatorTaskPath}. */
     task: '/initiator/tasks/:number',
+    report: '/initiator/report',
   },
   operator: {
     root: '/operator',

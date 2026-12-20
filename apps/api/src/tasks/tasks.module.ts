@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { CompletionReportController } from './completion-report.controller.js';
+import { CompletionReportService } from './completion-report.service.js';
 import { InitiatorCountersController } from './initiator-counters.controller.js';
 import { InitiatorTaskListService } from './initiator-task-list.service.js';
 import { InitiatorTasksController } from './initiator-tasks.controller.js';
@@ -12,7 +14,7 @@ import {
 
 /**
  * Задания: создание, карточка, список «Мои задания» и счётчик инициатора; «Все задания»
- * и карточка оператора.
+ * и карточка оператора; отчёт о выполнении.
  */
 @Module({
   controllers: [
@@ -20,12 +22,14 @@ import {
     InitiatorCountersController,
     OperatorTasksController,
     OperatorInitiatorsController,
+    CompletionReportController,
   ],
   providers: [
     InitiatorTasksService,
     InitiatorTaskListService,
     OperatorTaskListService,
     OperatorTaskCardService,
+    CompletionReportService,
   ],
 })
 export class TasksModule {}

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Navigate, Route, Routes } from 'react-router';
+import { CompletionReportPage } from '@/pages/completion-report';
 import { InitiatorTaskPage } from '@/pages/initiator-task';
 import { LoginPage } from '@/pages/login';
 import { MyTasksPage } from '@/pages/my-tasks';
@@ -25,6 +26,7 @@ export function AppRoutes() {
         <Route path={routes.initiator.tasks} element={<MyTasksPage />} />
         <Route path={routes.initiator.newTask} element={<NewTaskPage />} />
         <Route path={routes.initiator.task} element={<InitiatorTaskPage />} />
+        <Route path={routes.initiator.report} element={<CompletionReportPage />} />
         <Route path="*" element={<Navigate to={routes.initiator.tasks} replace />} />
       </Route>
 
