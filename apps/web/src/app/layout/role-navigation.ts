@@ -7,6 +7,7 @@ import {
   type LucideIcon,
   MailWarningIcon,
   PlusIcon,
+  ScrollTextIcon,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { routes } from '@/shared/config/routes';
@@ -43,5 +44,6 @@ export const roleNavigation: Record<Role, NavigationItem[]> = {
       icon: MailWarningIcon,
       counter: UnparsedCount,
     },
+    { to: routes.operator.audit, label: 'Журнал', icon: ScrollTextIcon },
   ],
 };

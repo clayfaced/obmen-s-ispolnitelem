@@ -22,6 +22,8 @@ interface MultiSelectFilterProps<Value extends string> {
   allLabel: string;
   /** Что на кнопке, когда выбрано несколько: «Статусы: 3». */
   countLabel: (count: number) => string;
+  /** Классы кнопки: например, ширина в колонке фильтров. */
+  className?: string;
 }
 
 /** Фильтр списка с выбором нескольких значений; ничего не выбрано — все значения. */
@@ -32,10 +34,11 @@ export function MultiSelectFilter<Value extends string>({
   label,
   allLabel,
   countLabel,
+  className,
 }: MultiSelectFilterProps<Value>) {
   return (
     <Select items={items} multiple value={value} onValueChange={(next) => onValueChange(next)}>
-      <SelectTrigger aria-label={label}>
+      <SelectTrigger aria-label={label} className={className}>
         <SelectValue>
           {(selected: Value[]) => {
             const [only] = selected;
