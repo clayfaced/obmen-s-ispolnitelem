@@ -22,6 +22,12 @@ const pauseAfterAttempt = (attemptNumber: number) =>
 const SLOW_DELIVERY_AFTER_SECONDS = 8;
 
 /**
+ * Запас на сам запрос в верхнем окне «прочитать до порога» (≥ 1,5–2 с): чтение начинается не
+ * позже чем за столько до порога. Первый сбой — в первую секунду, так что обычно запас ~6 с.
+ */
+const REQUEST_MARGIN_MS = 2_000;
+
+/**
  * Уровень 3 (ADR-0022): исполнитель недоступен — сбой «недоступность» на пульте эмулятора,
  * два фоновых процесса отдельными процессами ОС. Итог обмена — по счётчику исполнений эмулятора.
  */
@@ -67,10 +73,12 @@ describe('Исполнитель недоступен', () => {
       failingSince: first.outcomeAt,
     });
 
-    const early = await stand.card(created.number);
-    expect(Date.now(), 'карточка инициатора прочитана раньше порога').toBeLessThan(
-      Date.parse(failing.techStateSince) + SLOW_DELIVERY_AFTER_SECONDS * 1_000,
+    const slowAt = Date.parse(failing.techStateSince) + SLOW_DELIVERY_AFTER_SECONDS * 1_000;
+    expect(Date.now() + REQUEST_MARGIN_MS, 'до порога остался запас на запрос').toBeLessThan(
+      slowAt,
     );
+    const early = await stand.card(created.number);
+    expect(Date.now(), 'карточка инициатора прочитана раньше порога').toBeLessThan(slowAt);
     expect(early.text).toEqual([
       'Исполнитель недоступен ',
       { since: first.outcomeAt },
