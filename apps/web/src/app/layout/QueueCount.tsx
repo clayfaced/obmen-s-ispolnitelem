@@ -8,7 +8,7 @@ export function QueueCount() {
   const queue = counters.data?.queue ?? 0;
   if (queue === 0) return null;
   return (
-    <Badge variant="destructive" className="tabular-nums" title="Заданий в очереди">
+    <Badge variant="counter" title="Заданий в очереди">
       <span className="sr-only">Заданий в очереди: </span>
       {queue}
     </Badge>

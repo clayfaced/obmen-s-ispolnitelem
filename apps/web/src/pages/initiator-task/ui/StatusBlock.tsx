@@ -1,7 +1,12 @@
 import type { InitiatorFact, InitiatorTaskCard } from '@obmen/contracts';
 import { cn } from 'cn';
 import { InfoIcon, TriangleAlertIcon } from 'lucide-react';
-import { CreateCorrectedLink, TASK_STATUS_VISUAL } from '@/entities/task';
+import {
+  CreateCorrectedLink,
+  initiatorTaskStations,
+  TASK_STATUS_VISUAL,
+  TaskPath,
+} from '@/entities/task';
 import {
   formatAmount,
   formatDateTime,
@@ -14,18 +19,19 @@ import { IconHint } from '@/shared/ui/icon-hint';
 
 /**
  * Блок статуса — начало карточки (вариант A этапа 6): значок и статус крупно, «Ваше действие»,
- * пояснение, предупреждение и факты. Заголовок страницы «№ 4165 · Отклонено» — внутри блока.
+ * пояснение, путь задания одной линией (DESIGN.md), предупреждение и факты. Блок — белый лист;
+ * тонированный — только у «Выполнено» и у задания, которое ждёт действия инициатора. Заголовок страницы «№ 4165 · Отклонено» — внутри блока.
  * «Создать исправленное» — последним в блоке у задания, которое требует действия (ADR-0011).
  */
 export function StatusBlock({ task, headingId }: { task: InitiatorTaskCard; headingId: string }) {
-  const { icon: Icon, tone } = TASK_STATUS_VISUAL[task.status];
+  const { icon: Icon, tone, text } = TASK_STATUS_VISUAL[task.status];
   return (
     <section
       aria-labelledby={headingId}
       className={cn(
-        'flex flex-col gap-4 rounded-xl border p-4 sm:p-6',
-        task.actionRequired && 'border-destructive/40 bg-destructive/5',
-        task.status === 'done' && 'border-success/40 bg-success/5',
+        'flex flex-col gap-4 rounded-lg border bg-card p-4 sm:p-6',
+        task.actionRequired && 'border-destructive/45 bg-destructive/5',
+        task.status === 'done' && 'border-success/45 bg-success/5',
       )}
     >
       <div className="flex items-start gap-3 sm:gap-4">
@@ -35,7 +41,7 @@ export function StatusBlock({ task, headingId }: { task: InitiatorTaskCard; head
           <div className="flex items-start gap-1">
             <h1 id={headingId} className="text-xl font-semibold text-balance sm:text-2xl">
               <span className="tabular-nums">{formatTaskNumber(task.number)}</span> ·{' '}
-              <span className={tone}>{task.statusLabel}</span>
+              <span className={text}>{task.statusLabel}</span>
             </h1>
             {task.statusHint !== null && (
               <IconHint
@@ -61,6 +67,8 @@ export function StatusBlock({ task, headingId }: { task: InitiatorTaskCard; head
           {task.text.length > 0 && <p className="text-sm">{formatTextParts(task.text)}</p>}
         </div>
       </div>
+
+      <TaskPath stations={initiatorTaskStations(task)} className="sm:ml-13" />
 
       {task.warning !== null && (
         <Alert variant="warning">

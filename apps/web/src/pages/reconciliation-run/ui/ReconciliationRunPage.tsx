@@ -13,6 +13,7 @@ import { ApiError, pollingUnless, reconciliationRunQuery } from '@/shared/api';
 import { routes } from '@/shared/config/routes';
 import { formatPeriod } from '@/shared/lib/period';
 import { useSearchState } from '@/shared/lib/use-search-state';
+import { RailLayout } from '@/shared/ui/category-rail';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { buttonVariants } from '@/shared/ui/button';
@@ -171,7 +172,7 @@ function RunView({
       <RunHeader run={run} updatedAt={updatedAt} failed={failed} error={error} />
       <RunStateNotice run={run} />
 
-      <div className="grid gap-4 xl:grid-cols-[15rem_minmax(0,1fr)] xl:items-start xl:gap-6">
+      <RailLayout>
         <CategoryRail run={run} search={search} />
 
         <div className="flex min-w-0 flex-col gap-3">
@@ -217,7 +218,7 @@ function RunView({
           </div>
           {rows.length > 0 && <ServerTablePagination table={table} total={rows.length} />}
         </div>
-      </div>
+      </RailLayout>
     </div>
   );
 }
@@ -323,10 +324,10 @@ function RunSkeleton() {
   return (
     <div className="flex flex-col gap-4" aria-busy>
       <Skeleton className="h-7 w-72" />
-      <div className="grid gap-4 xl:grid-cols-[15rem_minmax(0,1fr)] xl:gap-6">
+      <RailLayout>
         <Skeleton className="h-48" />
         <Skeleton className="h-48" />
-      </div>
+      </RailLayout>
     </div>
   );
 }

@@ -52,7 +52,7 @@ export function PeriodPicker({
         setOpen(next);
       }}
     >
-      <PopoverTrigger render={<Button variant="outline" className={className} />}>
+      <PopoverTrigger render={<Button variant="field" className={className} />}>
         <CalendarIcon data-icon="inline-start" />
         {empty ? placeholder : `${label}: ${formatPeriod(value, today)}`}
       </PopoverTrigger>

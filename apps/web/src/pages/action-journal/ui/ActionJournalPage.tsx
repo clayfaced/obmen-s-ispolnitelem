@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ScrollTextIcon } from 'lucide-react';
 import { pollingUnless } from '@/shared/api';
 import { useListSearch } from '@/shared/lib/list-search';
+import { RailLayout } from '@/shared/ui/category-rail';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Button } from '@/shared/ui/button';
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from '@/shared/ui/empty';
@@ -64,7 +65,7 @@ export function ActionJournalPage() {
         />
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[15rem_minmax(0,1fr)] xl:items-start xl:gap-6">
+      <RailLayout>
         <JournalFilters filters={search} onChange={setFilters} />
 
         <div className="flex min-w-0 flex-col gap-3">
@@ -107,7 +108,7 @@ export function ActionJournalPage() {
             </>
           )}
         </div>
-      </div>
+      </RailLayout>
     </div>
   );
 }

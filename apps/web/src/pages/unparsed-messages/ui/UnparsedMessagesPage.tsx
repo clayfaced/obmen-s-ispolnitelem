@@ -5,6 +5,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { ApiError, operatorCountersQuery, pollingUnless } from '@/shared/api';
 import { formatEventTime } from '@/shared/lib/format';
 import { useSearchState } from '@/shared/lib/use-search-state';
+import { RailLayout } from '@/shared/ui/category-rail';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/shared/ui/empty';
 import { Freshness } from '@/shared/ui/freshness';
@@ -130,7 +131,7 @@ export function UnparsedMessagesPage() {
         </p>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[15rem_minmax(0,1fr)] xl:items-start xl:gap-6">
+      <RailLayout>
         <StateRail search={search} unresolved={counters.data?.unparsedMessages} />
 
         <div className="flex min-w-0 flex-col gap-3">
@@ -177,7 +178,7 @@ export function UnparsedMessagesPage() {
             </>
           )}
         </div>
-      </div>
+      </RailLayout>
     </div>
   );
 }

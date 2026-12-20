@@ -11,6 +11,7 @@ import {
 } from '@/entities/queue-reason';
 import { operatorCountersQuery, operatorQueueQuery } from '@/shared/api';
 import { useSearchState } from '@/shared/lib/use-search-state';
+import { RailLayout } from '@/shared/ui/category-rail';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Button } from '@/shared/ui/button';
 import {
@@ -107,7 +108,7 @@ export function OperatorQueuePage() {
         />
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[15rem_minmax(0,1fr)] xl:items-start xl:gap-6">
+      <RailLayout>
         <ReasonRail
           queue={queue.data}
           total={counters.data?.queue}
@@ -148,7 +149,7 @@ export function OperatorQueuePage() {
             <TruncatedGroups queue={queue.data} reason={search.reason} />
           )}
         </div>
-      </div>
+      </RailLayout>
     </div>
   );
 }

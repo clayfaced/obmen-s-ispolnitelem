@@ -1,128 +1,146 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
-@import '@fontsource-variable/geist';
+@import '@fontsource-variable/onest';
 
-@custom-variant dark (&:is(.dark *));
-
+/*
+ * Тема «Ход заявления» по DESIGN.md (рабочая папка, этап 8): голубовато-серое поле, белые листы
+ * с волосяной обводкой, тёмно-синие чернила и шапка, синий — только у того, что нажимается.
+ * Только светлая тема: сцена — офис при дневном свете. Имена в комментариях — токены DESIGN.md.
+ */
 @theme inline {
+  --font-sans: 'Onest Variable', system-ui, sans-serif;
   --font-heading: var(--font-sans);
-  --font-sans: 'Geist Variable', sans-serif;
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-success: var(--success);
-  --color-warning: var(--warning);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
-  --color-foreground: var(--foreground);
   --color-background: var(--background);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-tint: var(--destructive-tint);
+  --color-destructive-ink: var(--destructive-ink);
+  --color-success: var(--success);
+  --color-success-tint: var(--success-tint);
+  --color-success-ink: var(--success-ink);
+  --color-closed-tint: var(--closed-tint);
+  --color-closed-ink: var(--closed-ink);
+  --color-pending-tint: var(--pending-tint);
+  --color-pending-ink: var(--pending-ink);
+  --color-warning: var(--warning);
+  --color-warning-ink: var(--warning-ink);
+  --color-counter: var(--counter);
+  --color-counter-foreground: var(--counter-foreground);
+  --color-shell: var(--shell);
+  --color-shell-foreground: var(--shell-foreground);
+  --color-shell-current: var(--shell-current);
+  --color-overlay: var(--overlay);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  /* Скругления: 6 px у плашек, 8 px у кнопок, полей и листов; крупнее 8 px нет. */
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.75);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-xl: var(--radius);
+  --radius-2xl: var(--radius);
+  --radius-3xl: var(--radius);
+  --radius-4xl: var(--radius);
+  /* Тени — только у слоёв поверх страницы (Shadow Vocabulary): у листов теней нет. */
+  --shadow-popover: 0 4px 16px oklch(0.25 0.045 255 / 0.12);
+  --shadow-dialog: 0 12px 32px oklch(0.25 0.045 255 / 0.18);
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --background: oklch(0.968 0.009 255); /* ground */
+  --foreground: oklch(0.25 0.045 255); /* ink */
+  --card: oklch(1 0 0); /* sheet */
+  --card-foreground: oklch(0.25 0.045 255);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  /* «Выполнено» — единственный зелёный статус (ADR-0004). */
-  --success: oklch(0.527 0.137 150.069);
-  /* Предупреждение о риске двойной выплаты: «Закрыто без подтверждения» (ADR-0008). */
-  --warning: oklch(0.666 0.179 58.318);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --popover-foreground: oklch(0.25 0.045 255);
+  --primary: oklch(0.48 0.21 264); /* action-blue */
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.94 0.028 262); /* action-tint */
+  --secondary-foreground: oklch(0.42 0.19 264); /* action-tint-ink */
+  --muted: oklch(0.95 0.012 255); /* hover-wash */
+  --muted-foreground: oklch(0.5 0.03 255); /* ink-muted */
+  --accent: oklch(0.95 0.012 255);
+  --accent-foreground: oklch(0.25 0.045 255);
+  /* «Отклонено»: значок и станция — destructive, плашка — tint с ink; красный текст — ink. */
+  --destructive: oklch(0.56 0.21 22); /* rejected-red */
+  --destructive-tint: oklch(0.95 0.03 22);
+  --destructive-ink: oklch(0.5 0.2 22);
+  /* «Выполнено» — единственный зелёный (ADR-0004, The One Green Rule). */
+  --success: oklch(0.52 0.14 152); /* done-green */
+  --success-tint: oklch(0.94 0.05 152);
+  --success-ink: oklch(0.4 0.12 152);
+  /* «Закрыто без подтверждения». */
+  --closed-tint: oklch(0.93 0.01 255);
+  --closed-ink: oklch(0.42 0.03 255);
+  /* «Передаётся», «Принято исполнителем». */
+  --pending-tint: oklch(0.945 0.012 255);
+  --pending-ink: oklch(0.32 0.04 255);
+  /* Предупреждение: янтарный — только значкам и рамкам, текст — тёмным янтарным. */
+  --warning: oklch(0.62 0.16 58); /* warning-amber */
+  --warning-ink: oklch(0.5 0.13 58);
+  /* Счётчик того, что требует действия: очередь, «Требуют моего действия». */
+  --counter: oklch(0.55 0.21 22); /* counter-red */
+  --counter-foreground: oklch(1 0 0);
+  /* Шапка (оболочка). */
+  --shell: oklch(0.27 0.06 258); /* shell-navy */
+  --shell-foreground: oklch(1 0 0);
+  --shell-current: oklch(0.78 0.11 255);
+  /* Затемнение под диалогом. */
+  --overlay: oklch(0.25 0.045 255 / 0.4);
+  --border: oklch(0.905 0.014 255); /* line */
+  /* Рамка полей ввода, списков и флажков: 3:1 к листу и к полю (WCAG 1.4.11). */
+  --input: oklch(0.62 0.03 255); /* input-line */
+  --ring: oklch(0.48 0.21 264);
+  --radius: 0.5rem;
 }
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --success: oklch(0.723 0.15 150.069);
-  --warning: oklch(0.769 0.188 70.08);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+/*
+ * Кегли DESIGN.md (раздел Typography). Только размер и интерлиньяж: насыщенность — отдельным
+ * классом (`font-medium`, `font-semibold`). Имя `type-*`, а не `text-*`: иначе `cn` примет кегль
+ * за цвет и выбросит его рядом с `text-muted-foreground`.
+ */
+@utility type-card-title {
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-variant-numeric: tabular-nums;
+}
+@utility type-page-title {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+}
+@utility type-section-title {
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+@utility type-body {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+@utility type-table {
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  font-variant-numeric: tabular-nums;
+}
+@utility type-table-secondary {
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+@utility type-label {
+  font-size: 0.75rem;
+  line-height: 1rem;
 }
 
 @layer base {
@@ -136,5 +154,42 @@
     @apply font-sans;
     /* Место под полосу прокрутки занято всегда: страница не сдвигается, когда список короче экрана. */
     scrollbar-gutter: stable;
+  }
+  /*
+   * Курсор — одним правилом для всего приложения: Tailwind 4 больше не ставит кнопкам руку.
+   * Рука — у всего, что нажимается (ссылки — сами); `:where` не добавляет специфичности, поэтому
+   * неактивность ниже всегда побеждает. Неактивность у нас трёх видов: `:disabled`,
+   * `aria-disabled` (кнопка в фокусе с причиной в подсказке, `ActionButton`) и `data-disabled`
+   * (Base UI). Своих классов курсора компонентам не нужно; `pointer-events-none` у неактивных
+   * не ставить — иначе не будет ни курсора «нельзя», ни подсказки с причиной.
+   */
+  :where(
+    button,
+    summary,
+    select,
+    [role='button'],
+    [role='tab'],
+    [role='option'],
+    [role='menuitem'],
+    [role='menuitemcheckbox'],
+    [role='menuitemradio'],
+    [role='checkbox'],
+    [role='radio'],
+    [role='switch'],
+    [aria-haspopup]:not(input, textarea),
+    label:has(
+      input[type='checkbox'],
+      input[type='radio'],
+      [role='checkbox'],
+      [role='radio'],
+      [role='switch']
+    )
+  ) {
+    cursor: pointer;
+  }
+  :disabled,
+  [aria-disabled='true'],
+  [data-disabled] {
+    cursor: not-allowed;
   }
 }

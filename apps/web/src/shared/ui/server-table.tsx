@@ -245,7 +245,7 @@ export function ServerTable<TData extends RowData>({
                   data-expanded={details !== null || undefined}
                   className={cn(
                     clickRow !== undefined && 'cursor-pointer',
-                    details !== null && 'border-b-0 bg-muted/40 hover:bg-muted/40',
+                    details !== null && 'border-b-0',
                   )}
                   onClick={
                     clickRow === undefined
@@ -268,7 +268,7 @@ export function ServerTable<TData extends RowData>({
                   ))}
                 </TableRow>
                 {details !== null && expansion !== undefined && (
-                  <TableRow className="bg-muted/40 hover:bg-muted/40">
+                  <TableRow className="bg-muted hover:bg-muted">
                     <TableCell
                       id={expansion.detailsIdOf(row.id)}
                       colSpan={columns.length}
@@ -337,6 +337,8 @@ export function SortButton({
       onClick={onClick}
       className={cn(
         buttonVariants({ variant: 'ghost', size: 'sm' }),
+        // Подпись — как заголовок столбца: 13/500 приглушёнными чернилами; у сортированного — чернилами.
+        sorted === false ? 'text-muted-foreground hover:text-foreground' : 'text-foreground',
         end ? '-mr-2.5 flex-row-reverse' : '-ml-2.5',
         className,
       )}
