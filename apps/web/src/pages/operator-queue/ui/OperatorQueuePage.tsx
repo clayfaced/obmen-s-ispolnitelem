@@ -5,11 +5,12 @@ import { Link } from 'react-router';
 import { TaskStatusBadge } from '@/entities/task';
 import { operatorCountersQuery } from '@/shared/api';
 import { operatorTaskPath } from '@/shared/config/routes';
-import { formatAmount, formatDateTime, formatMoment, formatTaskNumber } from '@/shared/lib/format';
+import { formatAmount, formatTaskNumber } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/utils';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Badge } from '@/shared/ui/badge';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/shared/ui/empty';
+import { Moment } from '@/shared/ui/moment';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { StaleDataNotice } from '@/shared/ui/stale-data-notice';
 import { operatorQueueQuery } from '../api/operator-queue';
@@ -95,7 +96,7 @@ function QueueGroupSection({ group, now }: { group: QueueGroup; now: number }) {
 
 /** Строка элемента: номер, получатель и записи, статус, сумма, с какого момента в причине. */
 const ROW =
-  'grid grid-cols-[5rem_1fr_auto] items-center gap-x-4 px-4 py-3 text-sm sm:grid-cols-[5rem_1fr_13rem_8rem_7rem]';
+  'grid grid-cols-[5rem_1fr_auto] items-center gap-x-4 px-4 py-3 text-sm sm:grid-cols-[5rem_1fr_13rem_8rem_10rem]';
 
 /**
  * Элемент группы ведёт в карточку задания. Расхождение по операции, которой у нас нет,
@@ -124,10 +125,7 @@ function QueueItemRow({ item, now }: { item: QueueItem; now: number }) {
   );
   const since = (
     <span className="text-right whitespace-nowrap text-muted-foreground">
-      с{' '}
-      <time dateTime={item.since} title={formatDateTime(item.since)}>
-        {formatMoment(item.since, new Date(now))}
-      </time>
+      <Moment since={item.since} now={new Date(now)} />
     </span>
   );
 

@@ -6,12 +6,13 @@ import { Link, useParams } from 'react-router';
 import { TaskStatusBadge } from '@/entities/task';
 import { ApiError } from '@/shared/api';
 import { operatorTaskPath, routes } from '@/shared/config/routes';
-import { formatAmount, formatDateTime, formatMoment, formatTaskNumber } from '@/shared/lib/format';
+import { formatAmount, formatDateTime, formatTaskNumber } from '@/shared/lib/format';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Badge } from '@/shared/ui/badge';
 import { buttonVariants } from '@/shared/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/ui/card';
+import { Moment } from '@/shared/ui/moment';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { StaleDataNotice } from '@/shared/ui/stale-data-notice';
 import { operatorTaskCardQuery } from '../api/operator-task-card';
@@ -86,7 +87,7 @@ function TaskCard({
         <CardHeader>
           <CardTitle>{task.techStateLabel}</CardTitle>
           <CardDescription>
-            с <Moment at={task.techStateSince} />
+            <Moment since={task.techStateSince} />
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -96,17 +97,17 @@ function TaskCard({
             </Detail>
             {task.failingSince !== null && (
               <Detail term="Исполнитель недоступен">
-                с <Moment at={task.failingSince} />
+                <Moment since={task.failingSince} />
               </Detail>
             )}
             {task.notFoundFinalAt !== null && (
               <Detail term="Ответ исполнителя">
-                окончательно «такой операции нет», <Moment at={task.notFoundFinalAt} />
+                окончательно «такой операции нет» <Moment at={task.notFoundFinalAt} />
               </Detail>
             )}
             {task.receiptAt !== null && (
               <Detail term="Квитанция">
-                <Moment at={task.receiptAt} />
+                получена <Moment at={task.receiptAt} />
               </Detail>
             )}
             {task.result !== null && (
@@ -198,17 +199,8 @@ function NextAction({ task, fetchedAt }: { task: OperatorTaskCard; fetchedAt: nu
   if (Date.parse(nextAction.at) <= fetchedAt) return <>{what} сейчас</>;
   return (
     <>
-      {what} в <Moment at={nextAction.at} />
+      {what} <Moment at={nextAction.at} />
     </>
-  );
-}
-
-/** Момент в поясе браузера; полная дата — в подсказке. */
-function Moment({ at }: { at: string }) {
-  return (
-    <time dateTime={at} title={formatDateTime(at)}>
-      {formatMoment(at)}
-    </time>
   );
 }
 

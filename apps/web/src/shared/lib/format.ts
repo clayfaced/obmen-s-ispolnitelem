@@ -24,14 +24,6 @@ export function formatDateTime(iso: string): string {
   return format(new Date(iso), 'd MMMM yyyy, HH:mm', { locale: ru });
 }
 
-/** Момент внутри фразы: сегодня — «12:03», в другой день — «18 декабря 12:03». */
-export function formatMoment(iso: string, now = new Date()): string {
-  const date = new Date(iso);
-  return isSameDay(date, now)
-    ? format(date, 'HH:mm', { locale: ru })
-    : format(date, 'd MMMM HH:mm', { locale: ru });
-}
-
 /** Дата и время в списке, коротко и в поясе браузера: «19 дек. 2026, 12:03». */
 export function formatShortDateTime(iso: string): string {
   return format(new Date(iso), 'd MMM yyyy, HH:mm', { locale: ru });
