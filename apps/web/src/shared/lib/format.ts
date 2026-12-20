@@ -34,12 +34,16 @@ export function formatPreciseDateTime(iso: string): string {
   return format(new Date(iso), 'd MMM yyyy, HH:mm:ss', { locale: ru });
 }
 
-/** «Когда» внутри фразы: сегодня — «в 12:03», в другой день — «18 декабря в 12:03». */
-export function formatWhen(iso: string, now = new Date()): string {
+/**
+ * «Когда» внутри фразы: сегодня — «в 12:03», в другой день — «18 декабря в 12:03». С `precise` —
+ * с секундами («в 12:03:15»): там, где счёт идёт на секунды, например срок следующей попытки.
+ */
+export function formatWhen(iso: string, now = new Date(), precise = false): string {
   const date = new Date(iso);
+  const time = precise ? 'HH:mm:ss' : 'HH:mm';
   return isSameDay(date, now)
-    ? format(date, "'в' HH:mm", { locale: ru })
-    : format(date, "d MMMM 'в' HH:mm", { locale: ru });
+    ? format(date, `'в' ${time}`, { locale: ru })
+    : format(date, `d MMMM 'в' ${time}`, { locale: ru });
 }
 
 /** «С какого момента» внутри фразы: сегодня — «с 12:03», в другой день — «с 18 декабря, 12:03». */
@@ -79,6 +83,17 @@ export function formatDuration(since: string, now: number): string {
   if (hours < 24) return minutes % 60 === 0 ? `${hours} ч` : `${hours} ч ${minutes % 60} мин`;
   const days = Math.floor(hours / 24);
   return hours % 24 === 0 ? `${days} д` : `${days} д ${hours % 24} ч`;
+}
+
+/**
+ * Причина исполнителя внутри нашей фразы — со строчной буквы, как в текстах API (F52):
+ * «отказ — получатель заблокирован». Аббревиатура в начале (две заглавные) — как есть.
+ */
+export function inPhrase(text: string): string {
+  const [first, second] = text;
+  if (first === undefined) return text;
+  if (second !== undefined && second !== second.toLowerCase()) return text;
+  return first.toLowerCase() + text.slice(1);
 }
 
 /** Автор автоматических записей журнала (ADR-0014). */

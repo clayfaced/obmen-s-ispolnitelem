@@ -1,6 +1,7 @@
 import { AUDIT_OBJECT_LABELS, type AuditEntry } from '@obmen/contracts';
 import { Link } from 'react-router';
-import { operatorTaskPath, reconciliationRunPath, routes } from '@/shared/config/routes';
+import { OperatorTaskLink } from '@/entities/task';
+import { reconciliationRunPath, routes } from '@/shared/config/routes';
 import { formatTaskNumber } from '@/shared/lib/format';
 
 const LINK = 'font-medium underline-offset-4 hover:underline';
@@ -50,9 +51,9 @@ export function AuditObjectRef({ entry }: { entry: AuditEntry }) {
 function TaskLink({ number }: { number: number | null }) {
   if (number === null) return null;
   return (
-    <Link to={operatorTaskPath(number)} className={LINK}>
+    <OperatorTaskLink number={number} backLabel="В журнал действий" className={LINK}>
       {formatTaskNumber(number)}
-    </Link>
+    </OperatorTaskLink>
   );
 }
 

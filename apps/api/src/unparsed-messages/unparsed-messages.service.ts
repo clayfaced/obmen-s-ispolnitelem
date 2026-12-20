@@ -38,7 +38,8 @@ export class UnparsedMessagesService {
     return readSnapshot(this.db, async (trx) => {
       const filtered = selectUnparsed(trx)
         .$if(query.state === 'unresolved', (qb) => qb.where('m.resolved_at', 'is', null))
-        .$if(query.state === 'resolved', (qb) => qb.where('m.resolved_at', 'is not', null));
+        .$if(query.state === 'resolved', (qb) => qb.where('m.resolved_at', 'is not', null))
+        .$call((qb) => (query.message === undefined ? qb : qb.where('m.id', '=', query.message)));
       const rows = await filtered
         .orderBy('m.received_at', 'desc')
         .orderBy('m.id', 'desc')

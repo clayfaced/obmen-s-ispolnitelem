@@ -57,9 +57,7 @@ export const reportColumns = column.columns([
     enableSorting: false,
     meta: { className: WIDE_ONLY },
     cell: ({ getValue }) => (
-      <span className="block truncate" title={getValue()}>
-        {getValue()}
-      </span>
+      <span className="block break-words whitespace-normal">{getValue()}</span>
     ),
   }),
   column.accessor('amountKopecks', {
@@ -74,9 +72,7 @@ export const reportColumns = column.columns([
     // Отступ слева: номер документа не сливается с суммой, выровненной по правому краю.
     meta: { width: 'w-56', className: cn(WIDE_ONLY, 'pl-8') },
     cell: ({ getValue }) => (
-      <span className="block truncate tabular-nums" title={getValue()}>
-        {getValue()}
-      </span>
+      <span className="block break-words whitespace-normal tabular-nums">{getValue()}</span>
     ),
   }),
   column.accessor('executedAt', {

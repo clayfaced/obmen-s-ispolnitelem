@@ -211,7 +211,7 @@ describe('Расхождения сверки в очереди и истори�
       [
         null,
         [
-          'Критическое расхождение по сверке: Возможна двойная выплата · исполнено, документ ПП-7701',
+          'Критическое расхождение по сверке: возможна двойная выплата · исполнено, документ ПП-7701',
         ],
         runRef,
       ],
@@ -275,7 +275,7 @@ describe('Расхождения сверки в очереди и истори�
     const mismatch = mismatchOf(changed, done.operationKey);
     expect(mismatch).toMatchObject({
       category: 'done_mismatch',
-      summary: 'Выплата под сомнением · у исполнителя отказ: Получатель заблокирован',
+      summary: 'Выплата под сомнением · у исполнителя отказ: получатель заблокирован',
       record: { resolution: null },
     });
     expect(mismatch.record?.id).not.toBe(doneRecord!.id);

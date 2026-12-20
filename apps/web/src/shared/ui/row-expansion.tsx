@@ -83,15 +83,31 @@ const NO_EXPANSION: RowExpansion = {
  */
 export const RowExpansionContext = createContext<RowExpansion>(NO_EXPANSION);
 
+/** Селектор кнопки раскрытия строки ({@link RowDisclosure}). */
+export const ROW_DISCLOSURE = '[data-slot="row-disclosure"]';
+
+/**
+ * Какая кнопка раскрытия — единственная остановка Tab таблицы (`ServerTable`): у таблицы одна
+ * остановка, строки выбираются стрелками. Без контекста каждая кнопка в порядке Tab.
+ */
+export const RowRovingContext = createContext<{
+  tabbableId: string | null;
+  select: (id: string) => void;
+} | null>(null);
+
 /**
  * Кнопка раскрытия строки в первой ячейке: стрелка и подпись строки (время, номер). Enter
  * и щелчок раскрывают строку целиком под ней (вариант C этапа 6). Своего кольца фокуса у неё
  * нет: в фокусе с клавиатуры строка получает полосу у первой ячейки (`TableCell`, по
  * `data-slot`), как строка очереди, — таблицы оператора выглядят в фокусе одинаково. Стрелка
- * поворачивается за 150 мс, при `prefers-reduced-motion` — сразу.
+ * поворачивается за 150 мс, при `prefers-reduced-motion` — сразу. В `ServerTable` у таблицы одна
+ * остановка Tab — кнопка выбранной строки, ↑/↓ и j/k, Home/End выбирают строку, как в очереди.
+ * Кнопка стоит по верхнему краю строки текста (`align-top`): у `inline-flex` со значком первым
+ * базовая линия — низ значка, и время поднималось над текстом соседних ячеек.
  */
 export function RowDisclosure({ rowId, children }: { rowId: string; children: ReactNode }) {
   const { openId, toggle, detailsIdOf, toggleIdOf } = use(RowExpansionContext);
+  const roving = use(RowRovingContext);
   const expanded = rowId === openId;
   return (
     <button
@@ -99,9 +115,11 @@ export function RowDisclosure({ rowId, children }: { rowId: string; children: Re
       id={toggleIdOf(rowId) || undefined}
       aria-expanded={expanded}
       aria-controls={expanded ? detailsIdOf(rowId) : undefined}
+      tabIndex={roving === null || roving.tabbableId === rowId ? 0 : -1}
+      onFocus={() => roving?.select(rowId)}
       onClick={() => toggle(rowId)}
       data-slot="row-disclosure"
-      className="inline-flex items-center gap-1.5 text-left tabular-nums outline-none"
+      className="inline-flex items-center gap-1.5 text-left align-top tabular-nums outline-none"
     >
       <ChevronRightIcon
         className={cn(

@@ -2,7 +2,9 @@ import type { UnparsedMessage, UnparsedMessageList, UnparsedMessageState } from 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleAlertIcon, CircleCheckIcon, MailCheckIcon } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { ApiError, operatorCountersQuery, pollingUnless } from '@/shared/api';
+import { routes } from '@/shared/config/routes';
 import { formatEventTime } from '@/shared/lib/format';
 import { useSearchState } from '@/shared/lib/use-search-state';
 import { RailLayout } from '@/shared/ui/category-rail';
@@ -21,7 +23,11 @@ import {
   UNPARSED_MESSAGES_KEY,
   unparsedMessagesQuery,
 } from '../api/unparsed-messages';
-import { toApiQuery, unparsedMessagesSearchCodec } from '../model/unparsed-messages-search';
+import {
+  searchWithState,
+  toApiQuery,
+  unparsedMessagesSearchCodec,
+} from '../model/unparsed-messages-search';
 import { MessageDetails } from './MessageDetails';
 import { StateRail } from './StateRail';
 import { unparsedMessagesColumns } from './unparsed-messages-columns';
@@ -99,6 +105,8 @@ export function UnparsedMessagesPage() {
   });
   const resetResolve = resolve.reset;
   const expansion = useRowExpansion({
+    // Переход к одному сообщению из журнала обмена: оно сразу раскрыто.
+    initialId: search.message,
     onToggle: useCallback(() => {
       resetResolve();
       setResolvingId(null);
@@ -146,6 +154,17 @@ export function UnparsedMessagesPage() {
         <StateRail search={search} unresolved={counters.data?.unparsedMessages} />
 
         <div className="flex min-w-0 flex-col gap-3">
+          {search.message !== null && (
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              <span className="text-muted-foreground">Одно сообщение — из журнала обмена</span>
+              <Link
+                to={routes.operator.unparsedMessages + searchWithState(search, search.state)}
+                className="text-primary underline underline-offset-4"
+              >
+                Показать все
+              </Link>
+            </p>
+          )}
           {messages.isLoadingError ? (
             <ApiErrorAlert error={messages.error} onRetry={() => void messages.refetch()} />
           ) : (

@@ -56,6 +56,14 @@ export function operatorTaskPath(number: number): string {
   return `${routes.operator.tasks}/${number}`;
 }
 
+/**
+ * Неразобранное сообщение на своей странице, раскрытое, с «Отметить разобранным»:
+ * «/operator/unparsed-messages?state=all&message=7». Так к нему переходят из журнала обмена.
+ */
+export function unparsedMessagePath(id: string): string {
+  return `${routes.operator.unparsedMessages}?state=all&message=${encodeURIComponent(id)}`;
+}
+
 /** Страница запуска сверки: «/operator/reconciliation/12». */
 export function reconciliationRunPath(id: string): string {
   return `${routes.operator.reconciliation}/${encodeURIComponent(id)}`;

@@ -2,6 +2,7 @@ import { type ReconciliationMismatch, WARNING_MISMATCH_CATEGORIES } from '@obmen
 import { cn } from 'cn';
 import { CheckIcon, TriangleAlertIcon } from 'lucide-react';
 import { formatTaskNumber } from '@/shared/lib/format';
+import { pluralForm } from '@/shared/lib/plural';
 import { Badge } from '@/shared/ui/badge';
 import { RowDisclosure } from '@/shared/ui/row-expansion';
 import { createServerColumnHelper } from '@/shared/ui/server-table';
@@ -17,9 +18,7 @@ const COLLAPSED_BELOW_MD = 'max-md:w-0 max-md:px-0 max-md:invisible';
 
 /** «2 раза», «5 раз». */
 function times(count: number): string {
-  const last = count % 10;
-  const lastTwo = count % 100;
-  return `${count} ${last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14) ? 'раза' : 'раз'}`;
+  return `${count} ${pluralForm(count, ['раз', 'раза', 'раз'])}`;
 }
 
 /** Что у исполнителя: состояние операции и, если больше одного, сколько раз она исполнена. */
@@ -67,12 +66,7 @@ export function mismatchColumns(showCategory: boolean) {
         const warning = WARNING_MISMATCH_CATEGORIES.includes(mismatch.category);
         return (
           <span className="flex flex-col gap-0.5 whitespace-normal">
-            <span
-              className={cn(
-                'line-clamp-2',
-                resolved ? 'text-muted-foreground' : warning && 'font-medium',
-              )}
-            >
+            <span className={cn(resolved ? 'text-muted-foreground' : warning && 'font-medium')}>
               {resolved && (
                 <>
                   <CheckIcon className="mr-1 inline size-4 align-text-bottom" aria-hidden />
@@ -115,7 +109,7 @@ export function mismatchColumns(showCategory: boolean) {
         return label === null ? (
           <span className="text-muted-foreground">задания нет</span>
         ) : (
-          <span className="block truncate">{label}</span>
+          <span className="block whitespace-normal">{label}</span>
         );
       },
     }),
@@ -126,7 +120,10 @@ export function mismatchColumns(showCategory: boolean) {
       meta: { width: 'w-44', className: COLLAPSED_BELOW_MD },
       cell: ({ row, getValue }) => (
         <span
-          className={cn('block truncate', row.original.theirs === null && 'text-muted-foreground')}
+          className={cn(
+            'block whitespace-normal',
+            row.original.theirs === null && 'text-muted-foreground',
+          )}
         >
           {getValue()}
         </span>

@@ -14,8 +14,11 @@ const column = createServerColumnHelper<AuditEntry>();
 
 /**
  * Столбцы журнала действий. Сортировки нет: новые записи всегда первыми. Время — кнопка
- * раскрытия строки: Enter и щелчок открывают запись целиком (вариант C этапа 6). На узком
- * экране автор переходит в столбец действия, объект и причина — в раскрытую строку.
+ * раскрытия строки: Enter и щелчок открывают запись целиком (вариант C этапа 6). Причина или
+ * комментарий — второй строкой под действием, а не своим столбцом: у большинства записей (это
+ * действия Системы) её нет, и столбец был прочерками. Причину, которая уже есть в самом тексте
+ * («… Причина: «…»»), второй раз не пишем (F40). На узком экране автор переходит в столбец
+ * действия, объект — в раскрытую строку.
  */
 export const journalColumns = column.columns([
   column.accessor('at', {
@@ -43,7 +46,7 @@ export const journalColumns = column.columns([
     cell: ({ getValue }) => {
       const actor = getValue();
       return (
-        <span className={cn('block truncate', actor === null && 'text-muted-foreground')}>
+        <span className={cn('block whitespace-normal', actor === null && 'text-muted-foreground')}>
           {actorName(actor)}
         </span>
       );
@@ -55,10 +58,17 @@ export const journalColumns = column.columns([
     enableSorting: false,
     cell: ({ row }) => {
       const entry = row.original;
+      const text = formatTextParts(entry.text);
+      const reason = entry.reason !== null && !text.includes(entry.reason) ? entry.reason : null;
       return (
-        <span className="line-clamp-2 whitespace-normal">
-          <span className="text-muted-foreground sm:hidden">{actorName(entry.actor)}: </span>
-          {formatTextParts(entry.text)}
+        <span className="flex flex-col whitespace-normal">
+          <span>
+            <span className="text-muted-foreground sm:hidden">{actorName(entry.actor)}: </span>
+            {text}
+          </span>
+          {reason !== null && (
+            <span className="type-table-secondary text-muted-foreground">«{reason}»</span>
+          )}
         </span>
       );
     },
@@ -69,22 +79,5 @@ export const journalColumns = column.columns([
     enableSorting: false,
     meta: { width: 'w-36', className: 'max-md:hidden' },
     cell: ({ row }) => <AuditObjectRef entry={row.original} />,
-  }),
-  column.accessor('reason', {
-    id: 'reason',
-    header: 'Причина или комментарий',
-    enableSorting: false,
-    meta: { width: 'w-64', className: 'max-lg:hidden' },
-    cell: ({ getValue }) => {
-      const reason = getValue();
-      return reason === null ? (
-        <span className="text-muted-foreground">
-          <span aria-hidden>—</span>
-          <span className="sr-only">нет</span>
-        </span>
-      ) : (
-        <span className="line-clamp-2 whitespace-normal">{reason}</span>
-      );
-    },
   }),
 ]);

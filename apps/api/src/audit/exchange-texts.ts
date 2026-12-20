@@ -6,6 +6,7 @@ import type {
   QueueRecordKind,
 } from '../db/schema.generated.js';
 import {
+  afterColon,
   DISCREPANCY_CATEGORIES,
   type ExecutorInfo,
   type ReconciliationCategory,
@@ -218,5 +219,5 @@ export function reconciliationFinishedSummary(
  * затем суть записи с риска.
  */
 export function discrepancyFoundSummary(item: { critical: boolean; summary: string }): string {
-  return `${item.critical ? 'Критическое расхождение' : 'Расхождение'} по сверке: ${item.summary}`;
+  return `${item.critical ? 'Критическое расхождение' : 'Расхождение'} по сверке: ${afterColon(item.summary)}`;
 }

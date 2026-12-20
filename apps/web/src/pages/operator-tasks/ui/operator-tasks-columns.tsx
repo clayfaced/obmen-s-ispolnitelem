@@ -1,5 +1,5 @@
 import type { OperatorTaskListItem, OperatorTaskSortField, TaskStatus } from '@obmen/contracts';
-import { TaskStatusBadge } from '@/entities/task';
+import { TaskStatusBadge, TechStateMoment } from '@/entities/task';
 import { operatorTaskPath } from '@/shared/config/routes';
 import {
   formatAmount,
@@ -7,7 +7,6 @@ import {
   formatShortDateTime,
   formatTaskNumber,
 } from '@/shared/lib/format';
-import { Moment } from '@/shared/ui/moment';
 import { createServerColumnHelper } from '@/shared/ui/server-table';
 import { RowLink } from './RowLinks';
 
@@ -43,9 +42,7 @@ export const operatorTasksColumns = column.columns([
     enableSorting: false,
     meta: { width: 'w-40', className: 'hidden lg:table-cell' },
     cell: ({ getValue }) => (
-      <span className="block truncate" title={getValue()}>
-        {getValue()}
-      </span>
+      <span className="block break-words whitespace-normal">{getValue()}</span>
     ),
   }),
   column.accessor((task) => task.recipient.name, {
@@ -53,9 +50,7 @@ export const operatorTasksColumns = column.columns([
     header: 'Получатель',
     enableSorting: false,
     cell: ({ getValue }) => (
-      <span className="block truncate" title={getValue()}>
-        {getValue()}
-      </span>
+      <span className="block break-words whitespace-normal">{getValue()}</span>
     ),
   }),
   column.accessor('amountKopecks', {
@@ -76,22 +71,36 @@ export const operatorTasksColumns = column.columns([
           <TaskStatusBadge status={task.status} />
           {STATUSES_WITH_SEVERAL_STATES.has(task.status) && (
             <span className="type-table-secondary whitespace-normal text-muted-foreground">
-              {task.techStateLabel} · <Moment since={task.techStateSince} />
+              {task.techStateLabel} ·{' '}
+              <TechStateMoment state={task.techState} since={task.techStateSince} />
             </span>
           )}
         </span>
       );
     },
   }),
+  // Фильтр «Период создания» отбирает по этой дате — она видна в строке, как в «Моих заданиях»
+  // (F46). Сортировки по ней нет: номер растёт вместе с ней.
+  column.accessor('createdAt', {
+    id: 'createdAt',
+    header: 'Создано',
+    enableSorting: false,
+    meta: { width: 'w-40', className: 'hidden xl:table-cell' },
+    cell: ({ getValue }) => <ShortDateTime iso={getValue()} />,
+  }),
   column.accessor('updatedAt', {
     id: 'updatedAt' satisfies OperatorTaskSortField,
     header: 'Изменено',
     sortDescFirst: true,
     meta: { width: 'w-40', className: 'hidden md:table-cell' },
-    cell: ({ getValue }) => (
-      <time dateTime={getValue()} title={formatDateTime(getValue())}>
-        {formatShortDateTime(getValue())}
-      </time>
-    ),
+    cell: ({ getValue }) => <ShortDateTime iso={getValue()} />,
   }),
 ]);
+
+function ShortDateTime({ iso }: { iso: string }) {
+  return (
+    <time dateTime={iso} title={formatDateTime(iso)}>
+      {formatShortDateTime(iso)}
+    </time>
+  );
+}

@@ -70,16 +70,21 @@ const columns = column.columns([
 
 /**
  * Ширина и выравнивание столбцов. Уже 1280 px «В очереди» уходит в строку причины, а таблица
- * не уже 48rem — дальше она прокручивается, и столбец получателя не схлопывается (F30). Ширины —
- * по DESIGN.md («Столбцы очереди»): на 1280 px строка риска умещается в две линии.
+ * не уже 48rem — дальше она прокручивается, и столбец получателя не схлопывается (F30).
+ * Ничего не обрезается многоточием (DESIGN.md, «Ширины проверки»): риск и получатель переносятся.
+ * Ширины отступают от DESIGN.md («Столбцы очереди»: номер 5,5rem, сумма 7,5rem, риск 16,5rem):
+ * номеру хватает 4,5rem, сумме до миллионов — 7,25rem, риску на 1280 px — 18,75rem, получателю
+ * остаётся ~12,5rem: названия и подписи причин демо-данных в одну линию, сводки риска — в две.
+ * Только самая длинная причина отказа исполнителя («Выплата могла не пройти · отказ: выплата
+ * возвращена банком получателя: счёт закрыт») — в три. С 1536 px риску 24rem: и она в две.
  */
 const COLUMN_CLASS: Record<string, string> = {
-  number: 'w-22',
+  number: 'w-17',
   recipient: '',
-  amount: 'w-30 text-right',
-  status: 'w-42',
+  amount: 'w-29 text-right',
+  status: 'w-44',
   age: 'w-24 text-right max-xl:hidden',
-  action: 'w-66',
+  action: 'w-68 2xl:w-96',
 };
 
 /** Статусы, у которых больше одного технического состояния: только у них оно что-то добавляет. */
@@ -277,7 +282,11 @@ function NumberCell({
   const { task } = row.item;
   const label = task === null ? 'нет задания' : formatTaskNumber(task.number);
   if (path === null) {
-    return <span className="type-table-secondary font-normal text-muted-foreground">{label}</span>;
+    return (
+      <span className="type-table-secondary font-normal whitespace-normal text-muted-foreground">
+        {label}
+      </span>
+    );
   }
   return (
     <Link
@@ -287,7 +296,7 @@ function NumberCell({
       onClick={onLeave}
       className={cn(
         'underline-offset-4 hover:underline',
-        task === null && 'type-table-secondary font-normal text-muted-foreground',
+        task === null && 'type-table-secondary font-normal whitespace-normal text-muted-foreground',
       )}
     >
       {label}
@@ -313,9 +322,7 @@ function RecipientCell({
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       {task !== null ? (
-        <span className="truncate" title={task.recipient.name}>
-          {task.recipient.name}
-        </span>
+        <span className="break-words">{task.recipient.name}</span>
       ) : (
         <span className="type-table-secondary font-mono break-all" title="Ключ операции">
           {operationKey}
@@ -419,8 +426,8 @@ function RiskSummary({
                     className="mt-0.5 size-4 shrink-0 text-destructive"
                     aria-hidden
                   />
-                  {/* Риск — в начале сводки, поэтому обрезается только хвост факта (F2). */}
-                  <span className="line-clamp-2 min-w-0">
+                  {/* Сводка целиком, с риска в начале (F2): переносится, а не обрезается. */}
+                  <span className="min-w-0">
                     {record.critical && (
                       <Badge variant="destructive" className="mr-1.5 align-text-bottom">
                         Критично
@@ -496,7 +503,7 @@ function QuickActionCell({
           ) : (
             <CircleAlertIcon className="mt-px size-3.5 shrink-0" />
           )}
-          <span className="line-clamp-3">{state.text}</span>
+          <span>{state.text}</span>
         </span>
       )}
     </div>

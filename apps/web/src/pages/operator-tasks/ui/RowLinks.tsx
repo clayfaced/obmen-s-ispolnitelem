@@ -7,7 +7,11 @@ import {
   use,
   useState,
 } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
+import { backToState } from '@/shared/lib/back-to';
+
+/** Подпись «назад» карточки, открытой из «Всех заданий» (F53). */
+export const BACK_LABEL = 'Ко всем заданиям';
 
 const ROW_LINK = '[data-row-link]';
 
@@ -85,16 +89,21 @@ export function RowLinks({
   );
 }
 
-/** Ссылка строки в карточку: точка фокуса строки в {@link RowLinks}. */
+/**
+ * Ссылка строки в карточку: точка фокуса строки в {@link RowLinks}. «Назад» карточки вернёт
+ * на «Все задания» с теми же фильтрами и страницей.
+ */
 export function RowLink({
   rowId,
   className,
   ...props
-}: ComponentProps<typeof Link> & { rowId: string }) {
+}: Omit<ComponentProps<typeof Link>, 'state'> & { rowId: string }) {
   const { tabbableId, select } = use(RowLinksContext);
+  const location = useLocation();
   return (
     <Link
       data-row-link
+      state={backToState(location, BACK_LABEL)}
       tabIndex={rowId === tabbableId ? 0 : -1}
       onFocus={() => select(rowId)}
       // Фокус видно по строке: подсветка и полоса слева.

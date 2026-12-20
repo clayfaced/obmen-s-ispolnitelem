@@ -377,4 +377,27 @@ describe('Неразобранные сообщения', () => {
     const beyond = await list(`?state=all&page=${Math.ceil(all.total / 25) + 1}`);
     expect({ total: beyond.total, items: beyond.items }).toEqual({ total: all.total, items: [] });
   });
+
+  it('одно сообщение по идентификатору — переход из журнала обмена карточки: только оно, в своём фильтре; неверный идентификатор — 400', async () => {
+    const marker = newMarker();
+    await send(garbled(`${marker} первое`));
+    await send(garbled(`${marker} второе`));
+    const [second, first] = await marked(marker);
+
+    const one = await list(`?state=all&message=${first!.id}`);
+    expect({ total: one.total, ids: one.items.map((item) => item.id) }).toEqual({
+      total: 1,
+      ids: [first!.id],
+    });
+    // Фильтр разбора действует и здесь: неразобранного среди разобранных нет.
+    expect((await list(`?state=resolved&message=${second!.id}`)).total).toBe(0);
+    expect((await list(`?message=${second!.id}`)).items.map((item) => item.id)).toEqual([
+      second!.id,
+    ]);
+
+    const response = await http(stand.api.app)
+      .get('/api/operator/unparsed-messages?message=abc')
+      .set('Cookie', stand.operator);
+    expect(response.status).toBe(400);
+  });
 });

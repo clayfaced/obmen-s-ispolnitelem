@@ -11,14 +11,29 @@ import {
   SearchIcon,
   SendIcon,
 } from 'lucide-react';
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  type KeyboardEvent,
+  type ReactNode,
+  use,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   actorName,
   formatEventTime,
   formatPreciseDateTime,
   formatTextParts,
+  inPhrase,
 } from '@/shared/lib/format';
+import { Link } from 'react-router';
+import { unparsedMessagePath } from '@/shared/config/routes';
 import { Badge } from '@/shared/ui/badge';
+import { CopyableKey } from '@/shared/ui/copyable-key';
 import { Detail, DetailList } from '@/shared/ui/details';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import {
@@ -38,13 +53,58 @@ export interface JournalFocus {
 
 type Filter = JournalKind | 'all';
 
+/**
+ * Строки журнала с клавиатуры — как строки таблиц оператора: у списка одна остановка Tab
+ * (строка, на которой был фокус, иначе первая), ↑/↓ и j/k, Home/End выбирают строку,
+ * Enter раскрывает её. Без этого журнал на 120 записей — 120 остановок Tab.
+ */
+const JournalRowsContext = createContext<{
+  tabbableKey: string | null;
+  select: (key: string) => void;
+}>({
+  tabbableKey: null,
+  select: () => undefined,
+});
+
+const JOURNAL_ROW = '[data-journal-row]';
+
+function moveBetweenRows(event: KeyboardEvent<HTMLOListElement>) {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const { target } = event;
+  if (!(target instanceof HTMLElement) || !target.matches(JOURNAL_ROW)) return;
+  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>(JOURNAL_ROW)];
+  const index = rows.indexOf(target);
+  const focusAt = (next: number) => {
+    event.preventDefault();
+    rows[Math.max(0, Math.min(next, rows.length - 1))]?.focus();
+  };
+  switch (event.key) {
+    case 'ArrowDown':
+    case 'j':
+      focusAt(index + 1);
+      return;
+    case 'ArrowUp':
+    case 'k':
+      focusAt(index - 1);
+      return;
+    case 'Home':
+      focusAt(0);
+      return;
+    case 'End':
+      focusAt(rows.length - 1);
+      return;
+  }
+}
+
 const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
   { value: 'all', label: 'Всё' },
   { value: 'attempt', label: 'Попытки' },
   { value: 'status_query', label: 'Запросы состояния' },
   { value: 'info', label: 'Сведения' },
   { value: 'message', label: 'Сообщения' },
-  { value: 'action', label: 'Действия' },
+  // Не «Действия»: так называется колонка кнопок справа (F43). Записи этого вида — значимые
+  // изменения задания из журнала действий: людей и Системы.
+  { value: 'action', label: 'Изменения' },
 ];
 
 /**
@@ -63,6 +123,7 @@ export function ExchangeJournal({
 }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [shownFocus, setShownFocus] = useState<number | null>(null);
+  const [selectedRow, setSelectedRow] = useState<string | null>(null);
   const headingId = useId();
   const listRef = useRef<HTMLOListElement>(null);
 
@@ -98,6 +159,15 @@ export function ExchangeJournal({
     return result;
   }, [entries]);
   const highlighted = useMemo(() => new Set(focus?.keys ?? []), [focus]);
+  const tabbableKey = selectedRow ?? lines[0]?.key ?? null;
+  const rowsContext = useMemo(() => ({ tabbableKey, select: setSelectedRow }), [tabbableKey]);
+  // Выбранной строки больше нет на экране (сменили вид, запись ушла в серию при опросе) —
+  // остановка Tab снова у первой строки.
+  useLayoutEffect(() => {
+    if (selectedRow === null) return;
+    if (listRef.current?.querySelector(`${JOURNAL_ROW}[tabindex="0"]`) == null)
+      setSelectedRow(null);
+  }, [selectedRow, lines]);
 
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-3">
@@ -124,7 +194,9 @@ export function ExchangeJournal({
               )}
             >
               {item.label}
-              <span className="tabular-nums opacity-75">{counts[item.value]}</span>
+              {/* Число — обычным начертанием, без прозрачности: на выбранном (тонированном) виде
+                  прозрачность давала 4,3:1 (axe). */}
+              <span className="font-normal tabular-nums">{counts[item.value]}</span>
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
@@ -134,17 +206,24 @@ export function ExchangeJournal({
           Записей этого вида нет
         </p>
       ) : (
-        <ol ref={listRef} aria-labelledby={headingId} className="rounded-lg border bg-card">
-          {lines.map((line) => (
-            <li key={line.key} className="border-b last:border-b-0">
-              {line.kind === 'entry' ? (
-                <EntryRow entry={line.entry} highlighted={highlighted.has(line.key)} />
-              ) : (
-                <SeriesRow line={line} />
-              )}
-            </li>
-          ))}
-        </ol>
+        <JournalRowsContext value={rowsContext}>
+          <ol
+            ref={listRef}
+            aria-labelledby={headingId}
+            onKeyDown={moveBetweenRows}
+            className="rounded-lg border bg-card"
+          >
+            {lines.map((line) => (
+              <li key={line.key} className="border-b last:border-b-0">
+                {line.kind === 'entry' ? (
+                  <EntryRow entry={line.entry} highlighted={highlighted.has(line.key)} />
+                ) : (
+                  <SeriesRow line={line} />
+                )}
+              </li>
+            ))}
+          </ol>
+        </JournalRowsContext>
       )}
     </section>
   );
@@ -158,20 +237,32 @@ const ROW_GRID =
 const ROW_FOCUS =
   'outline-none focus-visible:bg-muted focus-visible:shadow-[inset_3px_0_0_var(--color-foreground)]';
 
-/** Серия: одна строка с подписью по содержанию; раскрывается в свои записи. */
+/**
+ * Серия: одна строка с подписью по содержанию; раскрывается в свои записи. У раскрытой серии
+ * строка прилипает к верху окна, пока видны её записи: свернуть длинную серию можно и снизу (F39).
+ */
 function SeriesRow({ line }: { line: Extract<JournalLine, { kind: 'series' }> }) {
   const [open, setOpen] = useState(false);
   const newest = line.entries[0];
   const oldest = line.entries[line.entries.length - 1];
   if (newest === undefined || oldest === undefined) return null;
   const Chevron = open ? ChevronDownIcon : ChevronRightIcon;
+  const rows = use(JournalRowsContext);
   return (
     <div>
       <button
         type="button"
+        data-journal-row
+        tabIndex={rows.tabbableKey === line.key ? 0 : -1}
+        onFocus={() => rows.select(line.key)}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className={cn(ROW_GRID, ROW_FOCUS, 'hover:bg-muted')}
+        className={cn(
+          ROW_GRID,
+          ROW_FOCUS,
+          'hover:bg-muted',
+          open && 'sticky top-0 z-10 border-b bg-card',
+        )}
       >
         <Chevron className="mt-px size-4 text-muted-foreground" aria-hidden />
         <EventTime iso={newest.at} />
@@ -190,7 +281,7 @@ function SeriesRow({ line }: { line: Extract<JournalLine, { kind: 'series' }> })
         </span>
       </button>
       {open && (
-        <ol className="border-t bg-background">
+        <ol className="bg-background">
           {line.entries.map((entry) => (
             <li key={journalEntryKey(entry)} className="border-b last:border-b-0">
               <EntryRow entry={entry} highlighted={false} nested />
@@ -235,9 +326,11 @@ function EntryRow({
 }) {
   const [open, setOpen] = useState(false);
   const detailsId = useId();
+  const rows = use(JournalRowsContext);
+  const key = journalEntryKey(entry);
   return (
     <div
-      data-entry={journalEntryKey(entry)}
+      data-entry={key}
       className={cn(
         highlighted && 'bg-muted shadow-[inset_3px_0_0_var(--color-foreground)]',
         nested && 'pl-4',
@@ -245,6 +338,9 @@ function EntryRow({
     >
       <button
         type="button"
+        data-journal-row
+        tabIndex={rows.tabbableKey === key ? 0 : -1}
+        onFocus={() => rows.select(key)}
         aria-expanded={open}
         aria-controls={open ? detailsId : undefined}
         onClick={() => setOpen(!open)}
@@ -337,7 +433,7 @@ type InfoEntry = Extract<JournalEntry, { type: 'info' }>;
 /** «, документ 104113» или « — получатель заблокирован». */
 function outcomeGist(entry: InfoEntry): string {
   if (entry.result !== null) return `, документ ${entry.result.paymentDocument}`;
-  if (entry.rejection !== null) return ` — ${entry.rejection.text}`;
+  if (entry.rejection !== null) return ` — ${inPhrase(entry.rejection.text)}`;
   return '';
 }
 
@@ -372,7 +468,7 @@ function EntryDetails({ entry }: { entry: JournalEntry }) {
             <Detail term="Подробность">{entry.failureDetail}</Detail>
           )}
           <Detail term="Идентификатор попытки">
-            <span className="font-mono text-xs break-all select-all">{entry.id}</span>
+            <CopyableKey value={entry.id} label="Скопировать идентификатор попытки" />
           </Detail>
           {entry.unparsedResponse !== null && (
             <Detail term="Ответ как пришёл">
@@ -442,6 +538,14 @@ function EntryDetails({ entry }: { entry: JournalEntry }) {
           )}
           <Detail term="Исходный вид">
             <Raw>{entry.body}</Raw>
+          </Detail>
+          <Detail term="Неразобранные">
+            <Link
+              to={unparsedMessagePath(entry.id)}
+              className="text-primary underline underline-offset-4"
+            >
+              {entry.resolution === null ? 'Открыть и отметить разобранным' : 'Открыть'}
+            </Link>
           </Detail>
         </DetailList>
       );

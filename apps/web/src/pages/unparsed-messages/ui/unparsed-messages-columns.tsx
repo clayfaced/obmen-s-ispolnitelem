@@ -1,8 +1,7 @@
 import type { UnparsedMessage, UnparsedMessageState } from '@obmen/contracts';
 import { cn } from 'cn';
 import { CheckIcon } from 'lucide-react';
-import { Link } from 'react-router';
-import { operatorTaskPath } from '@/shared/config/routes';
+import { OperatorTaskLink } from '@/entities/task';
 import { formatEventTime, formatPreciseDateTime, formatTaskNumber } from '@/shared/lib/format';
 import { Badge } from '@/shared/ui/badge';
 import { RowDisclosure } from '@/shared/ui/row-expansion';
@@ -72,12 +71,13 @@ export function unparsedMessagesColumns(state: UnparsedMessageState) {
             <span className="sr-only">нет задания</span>
           </span>
         ) : (
-          <Link
-            to={operatorTaskPath(number)}
+          <OperatorTaskLink
+            number={number}
+            backLabel="К неразобранным сообщениям"
             className="font-medium underline-offset-4 hover:underline"
           >
             {formatTaskNumber(number)}
-          </Link>
+          </OperatorTaskLink>
         );
       },
     }),
@@ -124,12 +124,11 @@ export function unparsedMessagesColumns(state: UnparsedMessageState) {
                   >
                     <CheckIcon className="size-3.5 shrink-0" aria-hidden />
                     <span className="sr-only">Разобрал </span>
-                    <span
-                      className={cn('truncate', !quiet(row.original, state) && 'text-foreground')}
-                    >
+                    <span className={cn(!quiet(row.original, state) && 'text-foreground')}>
                       {resolution.by.name}
                     </span>
                   </span>
+                  {/* Комментарий — до 1000 знаков: в строке начало, целиком — в раскрытой строке. */}
                   <span className="type-table-secondary truncate" title={resolution.comment}>
                     {resolution.comment}
                   </span>

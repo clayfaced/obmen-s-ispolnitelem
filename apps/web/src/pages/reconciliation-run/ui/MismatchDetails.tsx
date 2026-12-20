@@ -5,9 +5,8 @@ import type {
 } from '@obmen/contracts';
 import { CircleAlertIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Link } from 'react-router';
 import { ResolveInPlace } from '@/features/operator-action';
-import { operatorTaskPath } from '@/shared/config/routes';
+import { OperatorTaskLink } from '@/entities/task';
 import { formatDateTime, formatPreciseDateTime, formatTaskNumber } from '@/shared/lib/format';
 import { Alert, AlertTitle } from '@/shared/ui/alert';
 import { buttonVariants } from '@/shared/ui/button';
@@ -96,12 +95,13 @@ export function MismatchDetails({
           />
         )}
         {!(unresolved && resolving) && mismatch.taskNumber !== null && (
-          <Link
-            to={operatorTaskPath(mismatch.taskNumber)}
+          <OperatorTaskLink
+            number={mismatch.taskNumber}
+            backLabel="К запуску сверки"
             className={buttonVariants({ variant: 'outline', size: 'sm' })}
           >
             Карточка задания {formatTaskNumber(mismatch.taskNumber)}
-          </Link>
+          </OperatorTaskLink>
         )}
       </div>
       {refusal !== null && (

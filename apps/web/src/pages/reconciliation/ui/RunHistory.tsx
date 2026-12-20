@@ -67,7 +67,7 @@ const columns = column.columns([
     header: 'Запустил',
     enableSorting: false,
     meta: { width: 'w-44', className: 'max-md:hidden' },
-    cell: ({ getValue }) => <span className="block truncate">{getValue()}</span>,
+    cell: ({ getValue }) => <span className="block whitespace-normal">{getValue()}</span>,
   }),
   column.display({
     id: 'totals',

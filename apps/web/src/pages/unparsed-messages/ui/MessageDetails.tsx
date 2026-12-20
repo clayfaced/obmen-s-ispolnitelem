@@ -1,10 +1,10 @@
 import type { UnparsedMessage } from '@obmen/contracts';
-import { Link } from 'react-router';
 import { ResolveInPlace } from '@/features/operator-action';
-import { operatorTaskPath } from '@/shared/config/routes';
+import { OperatorTaskLink } from '@/entities/task';
 import { formatPreciseDateTime, formatTaskNumber } from '@/shared/lib/format';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Detail, DetailList } from '@/shared/ui/details';
+import { CopyableKey } from '@/shared/ui/copyable-key';
 
 interface MessageDetailsProps {
   message: UnparsedMessage;
@@ -55,7 +55,7 @@ export function MessageDetails({
             {message.operationKey === null ? (
               <span className="text-muted-foreground">не найден в тексте</span>
             ) : (
-              <span className="font-mono text-xs break-all select-all">{message.operationKey}</span>
+              <CopyableKey value={message.operationKey} label="Скопировать ключ операции" />
             )}
           </Detail>
           <Detail term="Задание">
@@ -64,12 +64,13 @@ export function MessageDetails({
                 {message.operationKey === null ? 'нет' : 'с этим ключом у нас нет'}
               </span>
             ) : (
-              <Link
-                to={operatorTaskPath(message.taskNumber)}
+              <OperatorTaskLink
+                number={message.taskNumber}
+                backLabel="К неразобранным сообщениям"
                 className="font-medium underline underline-offset-4"
               >
                 {formatTaskNumber(message.taskNumber)}
-              </Link>
+              </OperatorTaskLink>
             )}
           </Detail>
           {message.resolution !== null && (

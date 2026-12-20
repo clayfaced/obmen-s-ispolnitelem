@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { listPageSchema, pageParamSchema, pageSizeParamSchema } from './lists.js';
+import { listPageSchema, pageParamSchema, pageSizeParamSchema, rowIdParamSchema } from './lists.js';
 import { operatorCommentSchema, resolutionSchema, UNPARSED_RESULTS } from './operator-tasks.js';
 import { isoDateTimeSchema } from './tasks.js';
 
@@ -18,12 +18,14 @@ export const DEFAULT_UNPARSED_MESSAGE_STATE: UnparsedMessageState = 'unresolved'
 
 /**
  * Параметры `GET /api/operator/unparsed-messages`: фильтр, страница с 1 и размер — 25, 50 или 100.
- * Новые сообщения первыми.
+ * Новые сообщения первыми. `message` — одно сообщение по идентификатору (переход из журнала
+ * обмена карточки к записи); фильтр разбора действует и вместе с ним.
  */
 export const unparsedMessageListQuerySchema = z.object({
   state: z
     .enum(UNPARSED_MESSAGE_STATES, { error: 'Фильтр: unresolved, resolved или all' })
     .default(DEFAULT_UNPARSED_MESSAGE_STATE),
+  message: rowIdParamSchema.optional(),
   page: pageParamSchema,
   size: pageSizeParamSchema,
 });

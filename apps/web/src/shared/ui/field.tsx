@@ -153,9 +153,11 @@ function FieldSeparator({
       {...props}
     >
       <Separator className="absolute inset-0 top-1/2" />
+      {/* Подпись лежит на листе формы (DESIGN.md: формы — белые листы), а не на поле страницы:
+          фон поля давал серую плашку на белом. */}
       {children && (
         <span
-          className="relative mx-auto block w-fit bg-background px-2 text-muted-foreground"
+          className="relative mx-auto block w-fit bg-card px-2 text-muted-foreground"
           data-slot="field-separator-content"
         >
           {children}

@@ -20,7 +20,7 @@ import { Link, useNavigate } from 'react-router';
 import { initiatorTaskCardQuery } from '@/entities/task';
 import { ApiError, initiatorCountersQuery } from '@/shared/api';
 import { initiatorTaskPath } from '@/shared/config/routes';
-import { formatTaskNumber } from '@/shared/lib/format';
+import { formatTaskNumber, inPhrase } from '@/shared/lib/format';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Button } from '@/shared/ui/button';
@@ -275,7 +275,7 @@ function ReplacedTask({ task }: { task: InitiatorTaskCard }) {
         </Link>
       </AlertTitle>
       {task.rejection !== null && (
-        <AlertDescription>Причина отказа: {task.rejection.text}</AlertDescription>
+        <AlertDescription>Причина отказа: {inPhrase(task.rejection.text)}</AlertDescription>
       )}
     </Alert>
   );
