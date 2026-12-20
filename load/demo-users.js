@@ -67,6 +67,12 @@ const OPERATOR_PAGES = [
 ];
 /** Доля посещений «Сверки» с запуском сверки. */
 const RECONCILIATION_START_SHARE = 0.3;
+/**
+ * Каждый оператор запускает сверку на втором посещении, чтобы запуск был в каждом прогоне,
+ * а не выпадал случайно. Периоды разные: за сегодня, неделю и 30 дней (все демо-задания).
+ */
+const FORCED_RECONCILIATION_VISIT = 2;
+const FORCED_RECONCILIATION_DAYS = [1, 7, 30];
 /** Справочник получателей в интерфейсе свежий 5 мин (`staleTime`). */
 const RECIPIENTS_STALE_MS = 5 * 60 * 1000;
 
@@ -157,11 +163,13 @@ function users(exec, vus) {
   };
 }
 
+/** Роли без пользователей (`INITIATOR_VUS=0`) в прогон не входят: k6 не принимает пустой сценарий. */
+const scenarios = {};
+if (INITIATOR_VUS > 0) scenarios.initiators = users('initiator', INITIATOR_VUS);
+if (OPERATOR_VUS > 0) scenarios.operators = users('operator', OPERATOR_VUS);
+
 export const options = {
-  scenarios: {
-    initiators: users('initiator', INITIATOR_VUS),
-    operators: users('operator', OPERATOR_VUS),
-  },
+  scenarios,
   // Вход один раз на виртуального пользователя: cookie сессии живёт между итерациями.
   noCookiesReset: true,
   summaryTrendStats: ['med', 'p(95)', 'p(99)', 'max', 'count'],
@@ -229,7 +237,13 @@ function postAction(route, path, body, okStatus) {
 // ── Вход: приложение открывается один раз на пользователя ──────────────────
 
 /** Что пользователь уже загрузил: сессия и данные, которые интерфейс держит в кэше. */
-const session = { login: null, recipientsAt: 0, initiatorsLoaded: false, actorsLoaded: false };
+const session = {
+  login: null,
+  visits: 0,
+  recipientsAt: 0,
+  initiatorsLoaded: false,
+  actorsLoaded: false,
+};
 
 /** Страница приложения, сборка интерфейса, затем страница входа: сессия и демо-учётные записи. */
 function openApp() {
@@ -525,8 +539,11 @@ function unparsedMessages() {
   holdPage({ open: [other], poll: [other, OPERATOR_COUNTERS], ticks: randomInt(1, 2) });
 }
 
-/** «Сверка»: история запусков; иногда запуск сверки, иначе — страница прошлого запуска. */
-function reconciliation() {
+/**
+ * «Сверка»: история запусков; иногда запуск сверки, иначе — страница прошлого запуска.
+ * `forcedDays` — запустить сверку за столько дней.
+ */
+function reconciliation(forcedDays = null) {
   const runs = ['reconciliation_runs', '/api/operator/reconciliations?'];
   const [history] = holdPage({
     open: [runs],
@@ -534,9 +551,9 @@ function reconciliation() {
     ticks: randomInt(1, 3),
   });
   let runId = null;
-  if (chance(RECONCILIATION_START_SHARE)) {
+  if (forcedDays !== null || chance(RECONCILIATION_START_SHARE)) {
     // По умолчанию — за сегодня; иногда за неделю или 30 дней (все демо-задания).
-    const days = pick([1, 1, 1, 1, 1, 1, 1, 7, 7, 30]);
+    const days = forcedDays ?? pick([1, 1, 1, 1, 1, 1, 1, 7, 7, 30]);
     const period = { from: moscowDayStart(-(days - 1)), to: moscowDayStart(1) };
     const run = postAction('reconciliation_start', '/api/operator/reconciliations', period, 201);
     runId = run === null ? null : run.id;
@@ -571,6 +588,7 @@ function pickWeighted(weighted) {
 
 export function operator(data) {
   signIn(OPERATORS[(execution.vu.idInTest - 1) % OPERATORS.length]);
+  session.visits += 1;
 
   // Очередь: группы и счётчики, опрос раз в 5 с.
   const [queue] = holdPage({
@@ -590,6 +608,11 @@ export function operator(data) {
   const queued = items.filter((item) => item.task !== null);
   if (queued.length > 0 && chance(QUEUE_CARD_SHARE)) operatorCard(pick(queued).task.number);
 
+  if (session.visits === FORCED_RECONCILIATION_VISIT) {
+    const days = FORCED_RECONCILIATION_DAYS;
+    reconciliation(days[execution.vu.idInTest % days.length]);
+    return;
+  }
   const next = pickWeighted(OPERATOR_PAGES);
   if (next === 'tasks') allTasks(data);
   if (next === 'unparsed') unparsedMessages();
