@@ -3,27 +3,39 @@ import { describe, expect, it } from 'vitest';
 
 /**
  * Пары «текст — фон» и «рамка — фон» темы (WCAG 2.2 AA): текст не ниже 4,5:1,
- * рамки полей и значки исхода — не ниже 3:1. Значения берутся из `:root` файла темы.
+ * рамки полей и значки исхода — не ниже 3:1. Значения берутся из `:root` файла темы: цвета
+ * `oklch(L C H)` и смеси `color-mix(in oklab, var(--a) N%, var(--b))`.
  */
 const css = readFileSync(new URL('./index.css', import.meta.url), 'utf8');
 
 type Rgb = readonly [number, number, number];
+/** Цвет в OKLab: светлота и две оси цвета. */
+type Lab = readonly [number, number, number];
 
-/** Цвета `:root` вида `--имя: oklch(L C H)` в sRGB 0…1 (гамма). */
-function rootColors(source: string): Map<string, Rgb> {
+/** Цвета `:root` в OKLab: `--имя: oklch(L C H)` и смеси двух цветов `:root` в OKLab. */
+function rootColors(source: string): Map<string, Lab> {
   const root = /:root\s*\{([^}]*)\}/.exec(source)?.[1] ?? '';
-  const colors = new Map<string, Rgb>();
+  const colors = new Map<string, Lab>();
   for (const [, name, l, c, h] of root.matchAll(
     /--([\w-]+):\s*oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\)/g,
   )) {
-    colors.set(name ?? '', oklchToSrgb(Number(l), Number(c), Number(h)));
+    const hue = (Number(h) * Math.PI) / 180;
+    colors.set(name ?? '', [Number(l), Number(c) * Math.cos(hue), Number(c) * Math.sin(hue)]);
+  }
+  for (const [, name, first, share, second] of root.matchAll(
+    /--([\w-]+):\s*color-mix\(\s*in oklab,\s*var\(--([\w-]+)\)\s+([\d.]+)%,\s*var\(--([\w-]+)\)\s*\)/g,
+  )) {
+    const a = colors.get(first ?? '');
+    const b = colors.get(second ?? '');
+    if (a === undefined || b === undefined)
+      throw new Error(`Смесь --${name}: нет --${first} или --${second}`);
+    const p = Number(share) / 100;
+    colors.set(name ?? '', [0, 1, 2].map((i) => a[i]! * p + b[i]! * (1 - p)) as unknown as Lab);
   }
   return colors;
 }
 
-function oklchToSrgb(l: number, c: number, hue: number): Rgb {
-  const a = c * Math.cos((hue * Math.PI) / 180);
-  const b = c * Math.sin((hue * Math.PI) / 180);
+function oklabToSrgb([l, a, b]: Lab): Rgb {
   const l1 = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
   const m1 = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
   const s1 = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
@@ -55,11 +67,12 @@ function over(top: Rgb, alpha: number, base: Rgb): Rgb {
 }
 
 const colors = rootColors(css);
-const color = (name: string): Rgb => {
+const lab = (name: string): Lab => {
   const value = colors.get(name);
   if (value === undefined) throw new Error(`В :root нет цвета --${name}`);
   return value;
 };
+const color = (name: string): Rgb => oklabToSrgb(lab(name));
 const white: Rgb = [1, 1, 1];
 
 describe('Контраст темы', () => {
@@ -99,46 +112,36 @@ describe('Контраст темы', () => {
     expect(contrast(color(text), color(background))).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('текст в тонированных блоках внимания (5 %) — не ниже 4,5:1', () => {
-    for (const [ink, tint] of [
-      ['foreground', 'destructive'],
-      ['foreground', 'warning'],
-      ['foreground', 'success'],
-      ['destructive-ink', 'destructive'],
-      ['warning-ink', 'warning'],
-      ['success-ink', 'success'],
-    ] as const) {
-      const block = over(color(tint), 0.05, color('card'));
-      expect(contrast(color(ink), block), `${ink} на ${tint} 5 %`).toBeGreaterThanOrEqual(4.5);
+  // Блок внимания — цвет исхода, смешанный с белым листом, а не прозрачный поверх поля: на
+  // голубовато-сером поле прозрачный янтарь сереет. Внутри — чернила, приглушённые чернила,
+  // ссылки и заголовок цветом блока; в карточке инициатора «Закрыто без подтверждения»
+  // с предупреждением — ещё слово статуса серыми чернилами закрытого.
+  it.each([
+    ['destructive', ['foreground', 'muted-foreground', 'primary', 'destructive-ink']],
+    ['warning', ['foreground', 'muted-foreground', 'primary', 'warning-ink', 'closed-ink']],
+    ['success', ['foreground', 'muted-foreground', 'primary', 'success-ink']],
+  ])('текст в блоке внимания %s — не ниже 4,5:1', (tint, inks) => {
+    const block = color(`${tint}-surface`);
+    for (const ink of inks) {
+      expect(contrast(color(ink), block), `${ink} на ${tint}-surface`).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  it.each(['destructive', 'warning', 'success'])(
+    'блок внимания %s заметно окрашен, а не серый',
+    (tint) => {
+      const [, a, b] = lab(`${tint}-surface`);
+      expect(Math.hypot(a, b)).toBeGreaterThanOrEqual(0.012);
+    },
+  );
+
+  it('плашка риска и опасная кнопка — не ниже 4,5:1', () => {
     // Янтарная плашка риска: тёмный янтарный на янтарном 12 %.
     const amberChip = over(color('warning'), 0.12, color('card'));
     expect(contrast(color('warning-ink'), amberChip)).toBeGreaterThanOrEqual(4.5);
     // Опасная кнопка: красные чернила на красном 10 %.
     const dangerButton = over(color('destructive'), 0.1, color('card'));
     expect(contrast(color('destructive-ink'), dangerButton)).toBeGreaterThanOrEqual(4.5);
-  });
-
-  // Блок внимания на странице стоит прямо на поле: тон 5 % ложится на голубовато-серое, а не
-  // на белое — так «Требуют моего действия», блок статуса карточки и блок отклонённого задания
-  // над формой исправленного.
-  it('текст и ссылки в тонированных блоках на поле — не ниже 4,5:1', () => {
-    for (const tint of ['destructive', 'warning', 'success'] as const) {
-      const block = over(color(tint), 0.05, color('background'));
-      for (const ink of ['foreground', 'muted-foreground', 'primary', `${tint}-ink`]) {
-        expect(
-          contrast(color(ink), block),
-          `${ink} на ${tint} 5 % поверх поля`,
-        ).toBeGreaterThanOrEqual(4.5);
-      }
-    }
-  });
-
-  // Карточка инициатора «Закрыто без подтверждения» с предупреждением — сама янтарный блок:
-  // слово статуса в заголовке серыми чернилами закрытого лежит на янтарном 5 % поверх поля.
-  it('статус «Закрыто без подтверждения» в янтарном блоке на поле — не ниже 4,5:1', () => {
-    const block = over(color('warning'), 0.05, color('background'));
-    expect(contrast(color('closed-ink'), block)).toBeGreaterThanOrEqual(4.5);
   });
 
   it('шапка: пункты (белый 80 %) и подписи (белый 62 %) — не ниже 4,5:1', () => {

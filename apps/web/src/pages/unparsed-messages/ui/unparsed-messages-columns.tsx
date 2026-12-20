@@ -4,6 +4,7 @@ import { CheckIcon } from 'lucide-react';
 import { OperatorTaskLink } from '@/entities/task';
 import { formatEventTime, formatPreciseDateTime, formatTaskNumber } from '@/shared/lib/format';
 import { Badge } from '@/shared/ui/badge';
+import { FadingText } from '@/shared/ui/fading-text';
 import { RowDisclosure } from '@/shared/ui/row-expansion';
 import { createServerColumnHelper } from '@/shared/ui/server-table';
 import { textLinkVariants } from '@/shared/ui/text-link';
@@ -86,20 +87,23 @@ export function unparsedMessagesColumns(state: UnparsedMessageState) {
       header: 'Текст',
       enableSorting: false,
       // На телефоне текст виден только в раскрытой строке: столбцу не хватает ширины.
+      // В строке — начало в две строки, конец не поместившегося гаснет; целиком — в раскрытой.
       meta: { className: 'max-sm:hidden' },
       cell: ({ row, getValue }) => {
         const body = getValue();
         return body === '' ? (
           <span className="text-muted-foreground">пусто</span>
         ) : (
-          <code
+          <FadingText
+            as="code"
+            lines={2}
             className={cn(
-              'type-table-secondary line-clamp-2 font-mono break-all whitespace-normal',
+              'type-table-secondary font-mono break-all',
               quiet(row.original, state) && 'text-muted-foreground',
             )}
           >
             {body}
-          </code>
+          </FadingText>
         );
       },
     }),
@@ -129,9 +133,9 @@ export function unparsedMessagesColumns(state: UnparsedMessageState) {
                     </span>
                   </span>
                   {/* Комментарий — до 1000 знаков: в строке начало, целиком — в раскрытой строке. */}
-                  <span className="type-table-secondary truncate" title={resolution.comment}>
+                  <FadingText className="type-table-secondary" title={resolution.comment}>
                     {resolution.comment}
-                  </span>
+                  </FadingText>
                 </span>
               );
             },

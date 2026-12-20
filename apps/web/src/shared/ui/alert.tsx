@@ -3,17 +3,17 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from 'cn';
 
 /**
- * Тон блока внимания: фон 5 % и рамка того же цвета. Его же берёт блок статуса карточки
- * инициатора, у которого своя раскладка.
+ * Тон блока внимания: фон — цвет, смешанный с белым листом (`*-surface`), и рамка того же цвета.
+ * Его же берёт блок статуса карточки инициатора, у которого своя раскладка.
  */
 export const ALERT_TONE = {
-  destructive: 'border-destructive/45 bg-destructive/5',
-  warning: 'border-warning/50 bg-warning/5',
-  success: 'border-success/45 bg-success/5',
+  destructive: 'border-destructive/45 bg-destructive-surface',
+  warning: 'border-warning/50 bg-warning-surface',
+  success: 'border-success/45 bg-success-surface',
 } as const;
 
 /**
- * Блоки внимания: тонированный фон 5 % и рамка того же цвета, значок слева, заголовок 600.
+ * Блоки внимания: тонированный фон и рамка того же цвета, значок слева, заголовок 600.
  * Красный — «Требуют моего действия», ошибки, риск; янтарный — предупреждение (текст
  * предупреждения тёмным янтарным, значок и рамка — янтарным); зелёный — только «Выполнено»
  * в карточке инициатора. Описание — чернилами: приглушённый текст на цветной
