@@ -32,6 +32,7 @@ import {
 } from '@/shared/lib/format';
 import { ActionButton } from '@/shared/ui/action-button';
 import { Badge } from '@/shared/ui/badge';
+import { CopyableKey } from '@/shared/ui/copyable-key';
 import { Hint } from '@/shared/ui/hint';
 import { rowStep } from '@/shared/ui/row-roving';
 import { ariaSort, isOwnClick, SortButton } from '@/shared/ui/server-table';
@@ -312,7 +313,7 @@ function RecipientCell({
   row: ShownRow;
   showReason: boolean;
   now: number;
-  /** Строка выбрана: её «в очереди» — в порядке Tab. */
+  /** Строка выбрана: её «в очереди» и кнопка копирования ключа — в порядке Tab. */
   active: boolean;
 }) {
   const { task, operationKey } = row.item;
@@ -322,9 +323,11 @@ function RecipientCell({
       {task !== null ? (
         <span className="break-words">{task.recipient.name}</span>
       ) : (
-        <span className="type-table-secondary font-mono break-all" title="Ключ операции">
-          {operationKey}
-        </span>
+        <CopyableKey
+          value={operationKey}
+          label="Скопировать ключ операции"
+          tabIndex={active ? 0 : -1}
+        />
       )}
       <span className="type-table-secondary flex flex-wrap items-center gap-x-1.5 text-muted-foreground">
         {showReason && (

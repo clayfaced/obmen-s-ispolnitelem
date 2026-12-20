@@ -10,6 +10,7 @@ import { OperatorTaskLink } from '@/entities/task';
 import { formatDateTime, formatPreciseDateTime, formatTaskNumber } from '@/shared/lib/format';
 import { Alert, AlertTitle } from '@/shared/ui/alert';
 import { buttonVariants } from '@/shared/ui/button';
+import { CopyableKey } from '@/shared/ui/copyable-key';
 import { Detail, DetailList } from '@/shared/ui/details';
 
 interface MismatchDetailsProps {
@@ -65,7 +66,7 @@ export function MismatchDetails({
       <DetailList compact>
         <Detail term="Категория">{mismatch.categoryLabel}</Detail>
         <Detail term="Ключ операции">
-          <span className="font-mono text-xs break-all">{mismatch.operationKey}</span>
+          <CopyableKey value={mismatch.operationKey} label="Скопировать ключ операции" />
         </Detail>
         {record !== null &&
           (record.resolution === null ? (
