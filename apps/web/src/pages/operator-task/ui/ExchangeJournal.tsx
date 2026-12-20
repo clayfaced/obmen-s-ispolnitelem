@@ -19,6 +19,7 @@ import {
   formatTextParts,
 } from '@/shared/lib/format';
 import { Badge } from '@/shared/ui/badge';
+import { Detail, DetailList } from '@/shared/ui/details';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import {
   type JournalKind,
@@ -353,119 +354,106 @@ function EntryDetails({ entry }: { entry: JournalEntry }) {
   switch (entry.type) {
     case 'attempt':
       return (
-        <Fields>
-          <Field term="Запуск">{entry.triggerLabel}</Field>
-          <Field term="Записана">{formatPreciseDateTime(entry.at)}</Field>
-          <Field term="Срок действия">{formatPreciseDateTime(entry.expiresAt)}</Field>
-          <Field term="Исход">
+        <DetailList compact className="max-sm:grid-cols-1">
+          <Detail term="Запуск">{entry.triggerLabel}</Detail>
+          <Detail term="Записана">{formatPreciseDateTime(entry.at)}</Detail>
+          <Detail term="Срок действия">{formatPreciseDateTime(entry.expiresAt)}</Detail>
+          <Detail term="Исход">
             {entry.outcomeLabel}
             {entry.outcomeAt !== null && `, ${formatPreciseDateTime(entry.outcomeAt)}`}
-          </Field>
-          {entry.failureDetail !== null && <Field term="Подробность">{entry.failureDetail}</Field>}
-          <Field term="Идентификатор попытки">
-            <span className="font-mono text-xs break-all select-all">{entry.id}</span>
-          </Field>
-          {entry.unparsedResponse !== null && (
-            <Field term="Ответ как пришёл">
-              <Raw>{entry.unparsedResponse}</Raw>
-            </Field>
+          </Detail>
+          {entry.failureDetail !== null && (
+            <Detail term="Подробность">{entry.failureDetail}</Detail>
           )}
-        </Fields>
+          <Detail term="Идентификатор попытки">
+            <span className="font-mono text-xs break-all select-all">{entry.id}</span>
+          </Detail>
+          {entry.unparsedResponse !== null && (
+            <Detail term="Ответ как пришёл">
+              <Raw>{entry.unparsedResponse}</Raw>
+            </Detail>
+          )}
+        </DetailList>
       );
     case 'status_query':
       return (
-        <Fields>
-          <Field term="Запросил">{actorName(entry.actor)}</Field>
-          <Field term="Запрос">{formatPreciseDateTime(entry.at)}</Field>
-          <Field term="Ответ">{formatPreciseDateTime(entry.finishedAt)}</Field>
-          <Field term="Исход">{entry.outcomeLabel}</Field>
-          {entry.failureDetail !== null && <Field term="Подробность">{entry.failureDetail}</Field>}
-          {entry.unparsedResponse !== null && (
-            <Field term="Ответ как пришёл">
-              <Raw>{entry.unparsedResponse}</Raw>
-            </Field>
+        <DetailList compact className="max-sm:grid-cols-1">
+          <Detail term="Запросил">{actorName(entry.actor)}</Detail>
+          <Detail term="Запрос">{formatPreciseDateTime(entry.at)}</Detail>
+          <Detail term="Ответ">{formatPreciseDateTime(entry.finishedAt)}</Detail>
+          <Detail term="Исход">{entry.outcomeLabel}</Detail>
+          {entry.failureDetail !== null && (
+            <Detail term="Подробность">{entry.failureDetail}</Detail>
           )}
-        </Fields>
+          {entry.unparsedResponse !== null && (
+            <Detail term="Ответ как пришёл">
+              <Raw>{entry.unparsedResponse}</Raw>
+            </Detail>
+          )}
+        </DetailList>
       );
     case 'info':
       return (
-        <Fields>
-          <Field term="Сведения">{entry.kindLabel}</Field>
-          <Field term="Вердикт">{entry.verdictLabel}</Field>
-          <Field term="Источник">{entry.sourceLabel}</Field>
-          <Field term="Номер сообщения">{entry.seq}</Field>
+        <DetailList compact className="max-sm:grid-cols-1">
+          <Detail term="Сведения">{entry.kindLabel}</Detail>
+          <Detail term="Вердикт">{entry.verdictLabel}</Detail>
+          <Detail term="Источник">{entry.sourceLabel}</Detail>
+          <Detail term="Номер сообщения">{entry.seq}</Detail>
           {entry.result !== null && (
             <>
-              <Field term="Платёжный документ">{entry.result.paymentDocument}</Field>
-              <Field term="Время исполнения">
+              <Detail term="Платёжный документ">{entry.result.paymentDocument}</Detail>
+              <Detail term="Время исполнения">
                 {formatPreciseDateTime(entry.result.executedAt)}
-              </Field>
+              </Detail>
             </>
           )}
           {entry.rejection !== null && (
-            <Field term="Отказ">
+            <Detail term="Отказ">
               {entry.rejection.text} ({entry.rejection.code})
-            </Field>
+            </Detail>
           )}
-          <Field term="Получено">{formatPreciseDateTime(entry.at)}</Field>
+          <Detail term="Получено">{formatPreciseDateTime(entry.at)}</Detail>
           {entry.reconciliationRun !== null && (
-            <Field term="Запуск сверки">
+            <Detail term="Запуск сверки">
               <RunRef run={entry.reconciliationRun} />
-            </Field>
+            </Detail>
           )}
-          <Field term="Исходный вид">
+          <Detail term="Исходный вид">
             <Raw>{JSON.stringify(entry.raw, null, 2)}</Raw>
-          </Field>
-        </Fields>
+          </Detail>
+        </DetailList>
       );
     case 'message':
       return (
-        <Fields>
-          <Field term="Получено">{formatPreciseDateTime(entry.at)}</Field>
-          <Field term="Разбор">{entry.parseResultLabel}</Field>
+        <DetailList compact className="max-sm:grid-cols-1">
+          <Detail term="Получено">{formatPreciseDateTime(entry.at)}</Detail>
+          <Detail term="Разбор">{entry.parseResultLabel}</Detail>
           {entry.resolution !== null && (
-            <Field term="Разобрано">
+            <Detail term="Разобрано">
               {entry.resolution.by.name}, {formatPreciseDateTime(entry.resolution.at)}. «
               {entry.resolution.comment}»
-            </Field>
+            </Detail>
           )}
-          <Field term="Исходный вид">
+          <Detail term="Исходный вид">
             <Raw>{entry.body}</Raw>
-          </Field>
-        </Fields>
+          </Detail>
+        </DetailList>
       );
     case 'action':
       return (
-        <Fields>
-          <Field term="Автор">{actorName(entry.actor)}</Field>
-          <Field term="Время">{formatPreciseDateTime(entry.at)}</Field>
-          <Field term="Что сделано">{formatTextParts(entry.text)}</Field>
-          {entry.reason !== null && <Field term="Причина">«{entry.reason}»</Field>}
+        <DetailList compact className="max-sm:grid-cols-1">
+          <Detail term="Автор">{actorName(entry.actor)}</Detail>
+          <Detail term="Время">{formatPreciseDateTime(entry.at)}</Detail>
+          <Detail term="Что сделано">{formatTextParts(entry.text)}</Detail>
+          {entry.reason !== null && <Detail term="Причина">«{entry.reason}»</Detail>}
           {entry.reconciliationRun !== null && (
-            <Field term="Запуск сверки">
+            <Detail term="Запуск сверки">
               <RunRef run={entry.reconciliationRun} />
-            </Field>
+            </Detail>
           )}
-        </Fields>
+        </DetailList>
       );
   }
-}
-
-function Fields({ children }: { children: ReactNode }) {
-  return (
-    <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[max-content_minmax(0,1fr)]">
-      {children}
-    </dl>
-  );
-}
-
-function Field({ term, children }: { term: string; children: ReactNode }) {
-  return (
-    <>
-      <dt className="text-muted-foreground">{term}</dt>
-      <dd className="min-w-0 break-words">{children}</dd>
-    </>
-  );
 }
 
 /** Текст как пришёл от исполнителя. */

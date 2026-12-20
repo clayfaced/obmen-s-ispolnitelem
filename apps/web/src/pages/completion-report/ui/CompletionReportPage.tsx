@@ -1,9 +1,8 @@
-import type { CompletionReport, CompletionReportRow, PageSize } from '@obmen/contracts';
-import { functionalUpdate, type OnChangeFn, type PaginationState } from '@tanstack/react-table';
+import type { CompletionReport, CompletionReportRow } from '@obmen/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { cn } from 'cn';
 import { DownloadIcon } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import { initiatorTaskPath } from '@/shared/config/routes';
 import { formatAmount } from '@/shared/lib/format';
@@ -12,7 +11,12 @@ import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Button } from '@/shared/ui/button';
 import { Empty, EmptyHeader, EmptyTitle } from '@/shared/ui/empty';
 import { PeriodPicker } from '@/shared/ui/period-picker';
-import { ServerTable, ServerTablePagination, useServerTable } from '@/shared/ui/server-table';
+import {
+  ServerTable,
+  ServerTablePagination,
+  useServerTable,
+  useServerTablePages,
+} from '@/shared/ui/server-table';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { StaleDataNotice } from '@/shared/ui/stale-data-notice';
 import { completionReportQuery } from '../api/completion-report';
@@ -43,29 +47,13 @@ export function CompletionReportPage() {
 
   // Страница таблицы — срез строк отчёта; ссылка на него меняется только вместе с ответом.
   const pageRows = useMemo(() => items.slice((page - 1) * size, page * size), [items, page, size]);
-  const pagination = useMemo<PaginationState>(
-    () => ({ pageIndex: page - 1, pageSize: size }),
-    [page, size],
-  );
-  const onPaginationChange: OnChangeFn<PaginationState> = (updater) => {
-    const next = functionalUpdate(updater, pagination);
-    update({ page: next.pageIndex + 1, size: next.pageSize as PageSize });
-  };
-
-  // Страницы из адреса нет (строк меньше): последняя страница.
-  useEffect(() => {
-    if (total === undefined || total === 0) return;
-    const lastPage = Math.ceil(total / size);
-    if (page > lastPage) update({ page: lastPage }, { replace: true });
-  }, [total, page, size, update]);
 
   const table = useServerTable({
     columns: reportColumns,
     data: pageRows,
     rowCount: total ?? 0,
     getRowId: rowId,
-    state: { pagination },
-    onPaginationChange,
+    ...useServerTablePages(search, update, total),
   });
 
   // Пока грузится отчёт за новый период, на экране прежний: выгружать его под новым именем нельзя.

@@ -1,6 +1,6 @@
 import { AUDIT_ACTION_LABELS, type AuditEntry, type Role } from '@obmen/contracts';
-import type { ReactNode } from 'react';
 import { actorName, formatPreciseDateTime, formatTextParts } from '@/shared/lib/format';
+import { Detail, DetailList } from '@/shared/ui/details';
 import { AuditObjectRef } from './AuditObjectRef';
 
 const ROLE_LABELS: Record<Role, string> = { operator: 'оператор', initiator: 'инициатор' };
@@ -12,26 +12,26 @@ const ROLE_LABELS: Record<Role, string> = { operator: 'оператор', initia
 export function EntryDetails({ entry }: { entry: AuditEntry }) {
   return (
     <div className="grid gap-4 py-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <dl className="grid h-fit grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
-        <Field term="Время">{formatPreciseDateTime(entry.at)}</Field>
-        <Field term="Автор">
+      <DetailList compact className="h-fit">
+        <Detail term="Время">{formatPreciseDateTime(entry.at)}</Detail>
+        <Detail term="Автор">
           {actorName(entry.actor)}
           {entry.actor !== null && (
             <span className="text-muted-foreground">, {ROLE_LABELS[entry.actor.role]}</span>
           )}
-        </Field>
-        <Field term="Вид действия">{AUDIT_ACTION_LABELS[entry.kind]}</Field>
-        <Field term="Что сделано">{formatTextParts(entry.text)}</Field>
+        </Detail>
+        <Detail term="Вид действия">{AUDIT_ACTION_LABELS[entry.kind]}</Detail>
+        <Detail term="Что сделано">{formatTextParts(entry.text)}</Detail>
         {entry.reason !== null && (
-          <Field term="Причина или комментарий">
+          <Detail term="Причина или комментарий">
             <span className="whitespace-pre-wrap">{entry.reason}</span>
-          </Field>
+          </Detail>
         )}
-        <Field term="Объект">
+        <Detail term="Объект">
           <AuditObjectRef entry={entry} />
-        </Field>
-        {entry.taskVersion !== null && <Field term="Версия карточки">{entry.taskVersion}</Field>}
-      </dl>
+        </Detail>
+        {entry.taskVersion !== null && <Detail term="Версия карточки">{entry.taskVersion}</Detail>}
+      </DetailList>
       {entry.details !== null && (
         <section aria-label="Подробности" className="min-w-0">
           <pre className="max-h-72 overflow-auto rounded-md border bg-background p-3 font-mono text-xs break-all whitespace-pre-wrap">
@@ -40,14 +40,5 @@ export function EntryDetails({ entry }: { entry: AuditEntry }) {
         </section>
       )}
     </div>
-  );
-}
-
-function Field({ term, children }: { term: string; children: ReactNode }) {
-  return (
-    <>
-      <dt className="text-muted-foreground">{term}</dt>
-      <dd className="min-w-0 break-words">{children}</dd>
-    </>
   );
 }

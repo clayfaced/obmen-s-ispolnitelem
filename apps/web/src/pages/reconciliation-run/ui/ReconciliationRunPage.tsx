@@ -1,12 +1,10 @@
 import {
-  type PageSize,
   RECONCILIATION_INTERRUPTED_AFTER_MINUTES,
   type ReconciliationMismatch,
   type ReconciliationRun,
   type ReconciliationState,
 } from '@obmen/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { functionalUpdate, type OnChangeFn, type PaginationState } from '@tanstack/react-table';
 import type { VariantProps } from 'class-variance-authority';
 import { cn } from 'cn';
 import { CircleAlertIcon, CircleCheckIcon, PlayIcon, TriangleAlertIcon } from 'lucide-react';
@@ -24,7 +22,12 @@ import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/shared/ui/empty';
 import { Freshness } from '@/shared/ui/freshness';
 import { Moment } from '@/shared/ui/moment';
 import { useRowExpansion } from '@/shared/ui/row-expansion';
-import { ServerTable, ServerTablePagination, useServerTable } from '@/shared/ui/server-table';
+import {
+  ServerTable,
+  ServerTablePagination,
+  useServerTable,
+  useServerTablePages,
+} from '@/shared/ui/server-table';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { Spinner } from '@/shared/ui/spinner';
 import { type MismatchResolveOutcome, useResolveMismatch } from '../model/resolve-mismatch';
@@ -154,20 +157,6 @@ function RunView({
   );
   const { page, size } = search;
   const pageRows = useMemo(() => rows.slice((page - 1) * size, page * size), [rows, page, size]);
-  const pagination = useMemo<PaginationState>(
-    () => ({ pageIndex: page - 1, pageSize: size }),
-    [page, size],
-  );
-  const onPaginationChange: OnChangeFn<PaginationState> = (updater) => {
-    const next = functionalUpdate(updater, pagination);
-    update({ page: next.pageIndex + 1, size: next.pageSize as PageSize });
-  };
-  // Страницы из адреса нет (строк меньше): последняя страница.
-  useEffect(() => {
-    if (rows.length === 0) return;
-    const lastPage = Math.ceil(rows.length / size);
-    if (page > lastPage) update({ page: lastPage }, { replace: true });
-  }, [rows.length, page, size, update]);
 
   const settle = (mismatch: ReconciliationMismatch, outcome: MismatchResolveOutcome) => {
     if (outcome.ok) {
@@ -183,8 +172,7 @@ function RunView({
     data: pageRows,
     rowCount: rows.length,
     getRowId: rowId,
-    state: { pagination },
-    onPaginationChange,
+    ...useServerTablePages(search, update, rows.length),
   });
 
   return (

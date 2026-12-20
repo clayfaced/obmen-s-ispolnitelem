@@ -1,9 +1,31 @@
+import { cn } from 'cn';
 import type { ReactNode } from 'react';
 
-/** Список «название — значение» в две колонки; на узком экране — одной. */
-export function DetailList({ children }: { children: ReactNode }) {
+/**
+ * Список «название — значение» в две колонки; на узком экране — одной. `compact` — плотнее
+ * и в две колонки на любой ширине: подробности раскрытых строк таблиц и записей журнала.
+ */
+export function DetailList({
+  compact = false,
+  className,
+  children,
+}: {
+  compact?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[max-content_1fr]">{children}</dl>
+    <dl
+      className={cn(
+        'grid text-sm',
+        compact
+          ? 'grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1'
+          : 'gap-x-6 gap-y-3 sm:grid-cols-[max-content_minmax(0,1fr)]',
+        className,
+      )}
+    >
+      {children}
+    </dl>
   );
 }
 
@@ -12,7 +34,7 @@ export function Detail({ term, children }: { term: string; children: ReactNode }
   return (
     <>
       <dt className="text-muted-foreground">{term}</dt>
-      <dd>{children}</dd>
+      <dd className="min-w-0 break-words">{children}</dd>
     </>
   );
 }
