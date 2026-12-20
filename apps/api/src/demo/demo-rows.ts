@@ -29,20 +29,23 @@ export type EmulatorOperation = {
     outcome: 'registered' | 'known_state' | 'rejected';
   }>;
 } & (
-  | { state: 'accepted'; executeAt: string | null }
-  | {
+  | ({ state: 'accepted'; executeAt: string | null } & ReportedRejection)
+  | ({
       state: 'executed';
       result: { paymentDocumentNumber: string; executedAt: string };
       /** Сколько раз исполнитель исполнил операцию; без поля — один. */
       executionCount?: number;
-      /**
-       * Отказ, который исполнитель сообщил при регистрации, прежде чем исполнить операцию, не
-       * сообщив: приложение получило только его, результата — нет.
-       */
-      reportedRejection?: { code: string; message: string };
-    }
+    } & ReportedRejection)
   | { state: 'rejected'; rejection: { code: string; message: string } }
 );
+
+interface ReportedRejection {
+  /**
+   * Отказ, который исполнитель сообщил при регистрации, а операцию у себя не отклонил: она
+   * принята или исполнена без сообщения. Приложение получило только отказ.
+   */
+  reportedRejection?: { code: string; message: string };
+}
 
 /** Первые идентификаторы строк: продолжают то, что уже есть в БД. */
 export interface FirstIds {
