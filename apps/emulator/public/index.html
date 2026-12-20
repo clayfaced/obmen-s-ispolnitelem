@@ -93,6 +93,10 @@
       .key {
         font-family: ui-monospace, monospace;
         font-size: 0.9em;
+        white-space: nowrap;
+      }
+      [hidden] {
+        display: none !important;
       }
       .muted {
         color: var(--muted);
@@ -426,6 +430,9 @@
         $('delay-field').hidden = !fault.delayed;
       }
       field.kind.addEventListener('change', showFaultFields);
+      form.addEventListener('input', () => {
+        $('fault-error').textContent = '';
+      });
       showFaultFields();
 
       form.addEventListener('submit', async (event) => {
@@ -508,7 +515,7 @@
         const tr = el('tr', undefined, classes.join(' ').trim());
         const open = el('button', operation.operationKey, 'link key');
         open.type = 'button';
-        open.title = 'Попытки и сообщения операции';
+        open.setAttribute('aria-controls', 'details');
         open.addEventListener('click', () => select(operation.operationKey));
         const key = el('td');
         key.append(open);
