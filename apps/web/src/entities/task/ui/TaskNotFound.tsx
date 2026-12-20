@@ -6,7 +6,7 @@ import { buttonVariants } from '@/shared/ui/button';
 export function TaskNotFound({ backTo, backLabel }: { backTo: string; backLabel: string }) {
   return (
     <div className="flex flex-col items-start gap-3">
-      <h1 className="text-xl font-semibold">Задание не найдено</h1>
+      <h1 className="type-page-title font-semibold">Задание не найдено</h1>
       {/* cn сливает классы: без него `border-transparent` основы перебивает рамку варианта. */}
       <Link to={backTo} className={cn(buttonVariants({ variant: 'outline' }))}>
         {backLabel}

@@ -17,6 +17,7 @@ import {
   formatEventTime,
   formatPreciseDateTime,
   formatTextParts,
+  inPhrase,
 } from '@/shared/lib/format';
 import { Link } from 'react-router';
 import { unparsedMessagePath } from '@/shared/config/routes';
@@ -350,7 +351,7 @@ type InfoEntry = Extract<JournalEntry, { type: 'info' }>;
 /** «, документ 104113» или « — получатель заблокирован». */
 function outcomeGist(entry: InfoEntry): string {
   if (entry.result !== null) return `, документ ${entry.result.paymentDocument}`;
-  if (entry.rejection !== null) return ` — ${entry.rejection.text}`;
+  if (entry.rejection !== null) return ` — ${inPhrase(entry.rejection.text)}`;
   return '';
 }
 
