@@ -17,10 +17,12 @@ import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
 import type { AuditAction, DB } from '../db/schema.generated.js';
 import { ApiError } from '../http/api-error.js';
+import { recipientOf } from '../recipients/recipient-row.js';
 import { createTask, initiatorView } from '../rules/index.js';
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
 import { TASK_RULES_COLUMNS, taskRulesFromRow, taskRulesToRow } from './task-row.js';
+import { outcomeOf } from './task-outcome.js';
 import { serializeText, timelineText } from './timeline-text.js';
 
 export type CreateTaskCommand = z.output<typeof createTaskRequestSchema>;
@@ -193,7 +195,7 @@ export class InitiatorTasksService {
       number: row.number,
       createdAt: row.created_at.toISOString(),
       updatedAt: row.updated_at.toISOString(),
-      recipient: { id: row.recipient_id, code: row.recipient_code, name: row.recipient_name },
+      recipient: recipientOf(row),
       amountKopecks: Number(row.amount_kopecks),
       purpose: row.purpose,
       status: view.status,
@@ -202,18 +204,7 @@ export class InitiatorTasksService {
       actionLine: view.actionLine,
       text: serializeText(view.text),
       warning: view.warning,
-      result:
-        rules.infoKind === 'result' && rules.paymentDocument !== null && rules.executedAt !== null
-          ? { paymentDocument: rules.paymentDocument, executedAt: rules.executedAt.toISOString() }
-          : null,
-      rejection:
-        rules.infoKind === 'rejection'
-          ? { code: rules.rejectionCode ?? '', text: rules.rejectionText ?? '' }
-          : null,
-      closure:
-        rules.closed && rules.closedAt !== null
-          ? { closedAt: rules.closedAt.toISOString(), reason: rules.closeReason ?? '' }
-          : null,
+      ...outcomeOf(rules),
       replacesNumber: row.replaces_number,
       replacedByNumber: replacedBy?.number ?? null,
       timeline: timeline.map((entry) => ({

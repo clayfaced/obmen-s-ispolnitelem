@@ -3,21 +3,13 @@ import {
   type InitiatorList,
   type OperatorTaskList,
   type OperatorTaskListQuery,
-  type OperatorTaskSortField,
-  parseSort,
 } from '@obmen/contracts';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
+import { recipientOf } from '../recipients/recipient-row.js';
 import { escapeLike } from '../recipients/recipients.service.js';
 import { STATUS_LABELS, TECH_STATE_LABELS } from '../rules/index.js';
-
-/** Столбец сортировки для каждого поля. Статус — enum: порядок значений задаёт порядок строк. */
-const SORT_COLUMNS = {
-  number: 't.number',
-  updatedAt: 't.updated_at',
-  amount: 't.amount_kopecks',
-  status: 't.status',
-} as const satisfies Record<OperatorTaskSortField, string>;
+import { createdInPeriod, pageOf, taskListOrder } from './task-list-query.js';
 
 /**
  * «Все задания» оператора: задания всех инициаторов с серверными страницами, сортировкой
@@ -51,14 +43,12 @@ export class OperatorTaskListService {
       .$if(query.techState !== undefined && query.techState.length > 0, (qb) =>
         qb.where('t.tech_state', 'in', query.techState ?? []),
       )
-      .$if(query.from !== undefined, (qb) =>
-        qb.where('t.created_at', '>=', new Date(query.from ?? '')),
+      .$if(query.from !== undefined || query.to !== undefined, (qb) =>
+        qb.where((eb) => createdInPeriod(eb, query)),
       )
-      .$if(query.to !== undefined, (qb) => qb.where('t.created_at', '<', new Date(query.to ?? '')))
       .$if(query.closedByOperator, (qb) => qb.where('t.ever_closed', '=', true));
 
-    const { field, desc } = parseSort(query.sort);
-    const direction = desc ? 'desc' : 'asc';
+    const page = pageOf(query);
 
     const [rows, count] = await Promise.all([
       filtered
@@ -78,15 +68,11 @@ export class OperatorTaskListService {
           'r.code as recipient_code',
           'r.name as recipient_name',
         ])
-        .orderBy(SORT_COLUMNS[field], direction)
-        // Равные значения: сначала недавно изменённые, затем по номеру, чтобы порядок строк
-        // не менялся от запроса к запросу и страницы не теряли и не повторяли строки.
-        .$if(field === 'updatedAt', (qb) => qb.orderBy('t.number', direction))
-        .$if(field === 'amount' || field === 'status', (qb) =>
-          qb.orderBy('t.updated_at', 'desc').orderBy('t.number', 'desc'),
+        .$call((qb) =>
+          taskListOrder(query.sort).reduce((q, [column, dir]) => q.orderBy(column, dir), qb),
         )
-        .limit(query.size)
-        .offset((query.page - 1) * query.size)
+        .limit(page.limit)
+        .offset(page.offset)
         .execute(),
       filtered.select((eb) => eb.fn.countAll<string>().as('total')).executeTakeFirstOrThrow(),
     ]);
@@ -98,7 +84,7 @@ export class OperatorTaskListService {
         createdAt: row.created_at.toISOString(),
         updatedAt: row.updated_at.toISOString(),
         initiator: { id: row.initiator_id, name: row.initiator_name },
-        recipient: { id: row.recipient_id, code: row.recipient_code, name: row.recipient_name },
+        recipient: recipientOf(row),
         amountKopecks: Number(row.amount_kopecks),
         status: row.status,
         statusLabel: STATUS_LABELS[row.status],

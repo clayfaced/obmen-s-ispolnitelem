@@ -3,6 +3,7 @@ import type { OperatorTaskCard } from '@obmen/contracts';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
 import { ApiError } from '../http/api-error.js';
+import { recipientOf } from '../recipients/recipient-row.js';
 import {
   dueAction,
   INFO_SOURCE_LABELS,
@@ -15,6 +16,7 @@ import {
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
 import { loadExchangeJournal } from './exchange-journal.js';
+import { outcomeOf } from './task-outcome.js';
 import { TASK_RULES_COLUMNS, taskRulesFromRow } from './task-row.js';
 
 /**
@@ -89,6 +91,7 @@ export class OperatorTaskCardService {
     const { row, replacedBy, queueRecords, journal } = snapshot;
     const rules = taskRulesFromRow(row);
     const due = dueAction(rules);
+    const outcome = outcomeOf(rules);
     const actions = operatorActions(rules, { hasOpenQueueRecords: queueRecords.length > 0 });
 
     return {
@@ -98,7 +101,7 @@ export class OperatorTaskCardService {
       createdAt: row.created_at.toISOString(),
       updatedAt: row.updated_at.toISOString(),
       initiator: { id: row.initiator_id, name: row.initiator_name },
-      recipient: { id: row.recipient_id, code: row.recipient_code, name: row.recipient_name },
+      recipient: recipientOf(row),
       amountKopecks: Number(row.amount_kopecks),
       purpose: row.purpose,
       separateTask: row.separate_task,
@@ -123,23 +126,13 @@ export class OperatorTaskCardService {
       receiptAt: rules.receiptAt?.toISOString() ?? null,
       infoSource: rules.infoSource,
       infoSourceLabel: rules.infoSource === null ? null : INFO_SOURCE_LABELS[rules.infoSource],
-      result:
-        rules.infoKind === 'result' && rules.paymentDocument !== null && rules.executedAt !== null
-          ? { paymentDocument: rules.paymentDocument, executedAt: rules.executedAt.toISOString() }
-          : null,
-      rejection:
-        rules.infoKind === 'rejection'
-          ? { code: rules.rejectionCode ?? '', text: rules.rejectionText ?? '' }
-          : null,
-      closure:
-        rules.closed && rules.closedAt !== null
-          ? {
-              closedAt: rules.closedAt.toISOString(),
-              reason: rules.closeReason ?? '',
-              closedBy:
-                row.closer_id === null ? null : { id: row.closer_id, name: row.closer_name ?? '' },
-            }
-          : null,
+      result: outcome.result,
+      rejection: outcome.rejection,
+      closure: outcome.closure && {
+        ...outcome.closure,
+        closedBy:
+          row.closer_id === null ? null : { id: row.closer_id, name: row.closer_name ?? '' },
+      },
 
       actions: actions.map((availability) => ({
         ...availability,

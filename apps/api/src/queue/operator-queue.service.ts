@@ -10,6 +10,7 @@ import { type ExpressionBuilder, sql, type Transaction } from 'kysely';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
 import type { DB } from '../db/schema.generated.js';
+import { recipientOf } from '../recipients/recipient-row.js';
 import {
   addSeconds,
   QUEUE_REASON_LABELS,
@@ -196,7 +197,7 @@ export class OperatorQueueService {
         operationKey: row.operation_key,
         task: {
           number: row.number,
-          recipient: { id: row.recipient_id, code: row.recipient_code, name: row.recipient_name },
+          recipient: recipientOf(row),
           amountKopecks: Number(row.amount_kopecks),
           status: row.status,
           statusLabel: STATUS_LABELS[row.status],

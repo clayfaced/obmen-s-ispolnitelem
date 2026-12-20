@@ -214,8 +214,11 @@ export const STATUS_QUERY_OUTCOMES = [
 /** Откуда пришли сведения исполнителя. */
 export const INFO_SOURCES = ['attempt', 'message', 'status_query', 'reconciliation'] as const;
 
-/** Вид сведений исполнителя. */
-export const INFO_KINDS = ['receipt', 'result', 'rejection'] as const;
+/**
+ * Вид сведений исполнителя: квитанция, результат или отказ. В ядре правил есть ещё вид
+ * последних применённых сведений с «нет» — это другой список.
+ */
+export const EXECUTOR_INFO_KINDS = ['receipt', 'result', 'rejection'] as const;
 
 /** Вердикт применения сведений (ADR-0006). */
 export const VERDICTS = ['applied', 'stale', 'duplicate', 'conflict'] as const;
@@ -271,7 +274,7 @@ export const infoJournalEntrySchema = z.object({
   messageId: z.string().nullable(),
   /** Номер сообщения внутри операции. */
   seq: z.number().int(),
-  kind: z.enum(INFO_KINDS),
+  kind: z.enum(EXECUTOR_INFO_KINDS),
   kindLabel: z.string(),
   result: z.object({ paymentDocument: z.string(), executedAt: isoDateTimeSchema }).nullable(),
   rejection: z.object({ code: z.string(), text: z.string() }).nullable(),
