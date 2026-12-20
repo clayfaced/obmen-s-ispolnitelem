@@ -114,7 +114,7 @@ function initiatorEvent(info: ExecutorInfo, closed: boolean): InitiatorEvent {
 /** Риск, с которого начинается сводка записи очереди или расхождения, и факт после него. */
 export const summaryOf = (risk: string, fact: string) => `${risk} · ${fact}`;
 
-const DOUBLE_PAYMENT = 'Возможна двойная выплата';
+export const DOUBLE_PAYMENT = 'Возможна двойная выплата';
 
 /**
  * Сводка противоречия. Задание сохранило первый итог, поэтому риск — в том, что значит

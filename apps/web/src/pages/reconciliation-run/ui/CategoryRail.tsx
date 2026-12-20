@@ -44,14 +44,14 @@ export function CategoryRail({ run, search }: { run: ReconciliationRun; search: 
         )}
       >
         {icon}
-        <span className="truncate">{label}</span>
+        <span className="min-w-0 leading-tight">{label}</span>
         <span className="ml-auto pl-1 tabular-nums">{countFormat.format(count)}</span>
       </Link>
     );
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex min-w-0 flex-col gap-3">
       <nav
         aria-label="Итог сверки"
         className="flex flex-wrap items-center gap-1 text-sm xl:flex-col xl:items-stretch xl:gap-0.5"
@@ -80,7 +80,7 @@ export function CategoryRail({ run, search }: { run: ReconciliationRun; search: 
         })}
       </nav>
       {run.totals !== null && (
-        <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 px-2 text-sm text-muted-foreground">
+        <dl className="grid max-w-xs grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 px-2 text-sm text-muted-foreground xl:max-w-none">
           <dt>{RECONCILIATION_CATEGORY_LABELS.match}</dt>
           <dd className="text-right tabular-nums">{countFormat.format(run.totals.match)}</dd>
           <dt>Заданий сверено</dt>

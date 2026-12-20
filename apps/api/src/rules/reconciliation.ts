@@ -1,5 +1,5 @@
 import type { RuleContext } from './decision.js';
-import { applyInfo, type InfoDecision, judgeInfo, summaryOf } from './info.js';
+import { applyInfo, DOUBLE_PAYMENT, type InfoDecision, judgeInfo, summaryOf } from './info.js';
 import { type ExecutorInfo, STATUS_LABELS, type TaskRules } from './model.js';
 import { statusOf } from './status.js';
 
@@ -43,7 +43,10 @@ export interface ExecutorOperation {
   executionCount: number;
 }
 
-/** Несовпадение, найденное сверкой: применённые сведения или расхождение. */
+/**
+ * Несовпадение, найденное сверкой: применённые сведения или расхождение. Критичность — признак,
+ * а не слово в сводке: интерфейс отмечает её сам, как у записей очереди.
+ */
 export interface ReconciliationItem {
   category: Exclude<ReconciliationCategory, 'match'>;
   /** Критическое расхождение: возможна двойная выплата. */
@@ -59,8 +62,6 @@ export interface TaskReconciliation {
   /** Несовпадения по заданию; пусто — совпадает. */
   items: ReconciliationItem[];
 }
-
-const CRITICAL = 'Критично';
 
 function discrepancy(
   category: ReconciliationItem['category'],
@@ -87,7 +88,7 @@ function executedTwice(operation: ExecutorOperation): ReconciliationItem[] {
   return [
     discrepancy(
       'executed_twice',
-      summaryOf(`${CRITICAL}: двойная выплата`, `исполнено ${times(operation.executionCount)}`),
+      summaryOf('Двойная выплата', `исполнено ${times(operation.executionCount)}`),
       `Исполнитель исполнил операцию ${times(operation.executionCount)}: выплата прошла больше одного раза${lastDocument}`,
     ),
   ];
@@ -205,10 +206,7 @@ export function reconcileTask(
       task.infoKind === 'rejection' && info.kind === 'result'
         ? discrepancy(
             'rejected_executed',
-            summaryOf(
-              `${CRITICAL}: возможна двойная выплата`,
-              `исполнено, документ ${info.paymentDocument}`,
-            ),
+            summaryOf(DOUBLE_PAYMENT, `исполнено, документ ${info.paymentDocument}`),
             `У нас «Отклонено» (${task.rejectionText}), а исполнитель операцию исполнил (документ ${info.paymentDocument}). Инициатор мог создать исправленное задание: выплата пройдёт дважды`,
           )
         : doneMismatch(task, operation);

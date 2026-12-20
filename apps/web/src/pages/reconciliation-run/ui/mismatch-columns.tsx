@@ -8,6 +8,16 @@ import { createServerColumnHelper } from '@/shared/ui/server-table';
 
 const column = createServerColumnHelper<ReconciliationMismatch>();
 
+/**
+ * Столбец, который на узком экране уходит в раскрытую строку. Он не исчезает из таблицы, а
+ * сжимается до нуля: раскрытая строка занимает все столбцы (`colSpan`), и исчезнувшие столбцы
+ * таблица создала бы заново — с долей ширины, отнятой у сути.
+ */
+const collapsedBelow = {
+  md: 'max-md:w-0 max-md:px-0 max-md:invisible',
+  lg: 'max-lg:w-0 max-lg:px-0 max-lg:invisible',
+};
+
 /** Кольцо фокуса кнопки раскрытия: строка таблицы рамку не рисует. */
 const DISCLOSURE =
   'inline-flex items-center gap-1.5 rounded-sm text-left tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-foreground';
@@ -57,15 +67,20 @@ function DisclosureButton({ mismatch }: { mismatch: ReconciliationMismatch }) {
   );
 }
 
-/** Что у исполнителя: состояние операции и, если больше одного, число исполнений. */
+/** «2 раза», «5 раз». */
+function times(count: number): string {
+  const last = count % 10;
+  const lastTwo = count % 100;
+  return `${count} ${last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14) ? 'раза' : 'раз'}`;
+}
+
+/** Что у исполнителя: состояние операции и, если больше одного, сколько раз она исполнена. */
 export function theirsText(mismatch: ReconciliationMismatch): string {
   const { theirs } = mismatch;
   if (theirs === null) return 'операции нет';
-  const executions =
-    theirs.executionCount !== null && theirs.executionCount > 1
-      ? ` · исполнений: ${theirs.executionCount}`
-      : '';
-  return theirs.stateLabel + executions;
+  return theirs.executionCount !== null && theirs.executionCount > 1
+    ? `${theirs.stateLabel} ${times(theirs.executionCount)}`
+    : theirs.stateLabel;
 }
 
 /**
@@ -103,14 +118,14 @@ export const mismatchColumns = column.columns([
     id: 'category',
     header: 'Категория',
     enableSorting: false,
-    meta: { width: 'w-60', className: 'max-lg:hidden' },
+    meta: { width: 'w-60', className: collapsedBelow.lg },
     cell: ({ getValue }) => <span className="line-clamp-2 whitespace-normal">{getValue()}</span>,
   }),
   column.accessor((mismatch) => mismatch.ours?.statusLabel ?? null, {
     id: 'ours',
     header: 'У нас',
     enableSorting: false,
-    meta: { width: 'w-44', className: 'max-md:hidden' },
+    meta: { width: 'w-44', className: collapsedBelow.md },
     cell: ({ getValue }) => {
       const label = getValue();
       return label === null ? (
@@ -124,7 +139,7 @@ export const mismatchColumns = column.columns([
     id: 'theirs',
     header: 'У исполнителя',
     enableSorting: false,
-    meta: { width: 'w-44', className: 'max-md:hidden' },
+    meta: { width: 'w-44', className: collapsedBelow.md },
     cell: ({ row, getValue }) => (
       <span
         className={cn('block truncate', row.original.theirs === null && 'text-muted-foreground')}
