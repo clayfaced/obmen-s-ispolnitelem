@@ -39,7 +39,8 @@ export function ConsiderDoneDialog({
       <DialogContent showCloseButton={false} initialFocus={reasonRef} className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Считать выполненным {formatTaskNumber(taskNumber)}?</DialogTitle>
-          <DialogDescription render={<div />}>
+          {/* Последствия — главное в диалоге: чернилами, а не приглушённым текстом. */}
+          <DialogDescription render={<div />} className="text-foreground">
             <ul className="flex list-disc flex-col gap-1 pl-5">
               <li>Инициатор увидит «Закрыто без подтверждения».</li>
               <li>В отчёт о выполнении задание не попадёт.</li>
@@ -104,7 +105,7 @@ function ReasonForm({
         )}
       />
       <DialogFooter>
-        <DialogClose render={<Button type="button" variant="outline" />}>Отмена</DialogClose>
+        <DialogClose render={<Button type="button" variant="secondary" />}>Отмена</DialogClose>
         <Button type="submit" disabled={submit.pending}>
           {submit.pending && <Spinner data-icon="inline-start" />}
           Считать выполненным
