@@ -39,7 +39,10 @@ export function StatusBlock({ task, headingId }: { task: InitiatorTaskCard; head
         <div className="flex min-w-0 flex-col gap-1">
           {/* Значок подсказки — рядом с заголовком, а не в нём: иначе он вошёл бы в имя h1. */}
           <div className="flex items-start gap-1">
-            <h1 id={headingId} className="text-xl font-semibold text-balance sm:text-2xl">
+            <h1
+              id={headingId}
+              className="type-page-title font-semibold text-balance sm:type-card-title"
+            >
               <span className="tabular-nums">{formatTaskNumber(task.number)}</span> ·{' '}
               <span className={text}>{task.statusLabel}</span>
             </h1>

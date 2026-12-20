@@ -2,17 +2,14 @@ import type { InitiatorTaskCard } from '@obmen/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { CircleAlertIcon } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
-import {
-  initiatorTaskCardQuery,
-  parseTaskNumber,
-  TaskCardSkeleton,
-  TaskNotFound,
-} from '@/entities/task';
+import { initiatorTaskCardQuery, parseTaskNumber, TaskNotFound } from '@/entities/task';
 import { ApiError } from '@/shared/api';
 import { initiatorTaskPath, REPLACES_PARAM, routes } from '@/shared/config/routes';
 import { formatTaskNumber } from '@/shared/lib/format';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
+import { Skeleton } from '@/shared/ui/skeleton';
+import { CORRECTED_TASK_TITLE, NewTaskFrame } from './NewTaskFrame';
 import { TaskForm } from './TaskForm';
 
 /**
@@ -44,10 +41,38 @@ function CorrectedTaskForm({ number }: { number: number }) {
     return <ReplacedNotFound />;
   }
   if (replaced.isLoadingError) {
-    return <ApiErrorAlert error={replaced.error} onRetry={() => void replaced.refetch()} />;
+    return (
+      <NewTaskFrame title={CORRECTED_TASK_TITLE}>
+        <ApiErrorAlert error={replaced.error} onRetry={() => void replaced.refetch()} />
+      </NewTaskFrame>
+    );
   }
-  if (replaced.data === undefined) return <TaskCardSkeleton className="max-w-xl" />;
-  if (!replaced.data.actionRequired) return <NotReplaceable task={replaced.data} />;
+  if (replaced.data === undefined) {
+    return (
+      <NewTaskFrame title={CORRECTED_TASK_TITLE}>
+        {/* Заготовки блока отклонённого задания и листа формы: на белом, на поле их не видно. */}
+        <div className="flex flex-col gap-4" aria-busy="true">
+          <Skeleton className="h-16 w-full" />
+          <div className="flex flex-col gap-5 rounded-lg border bg-card p-4 sm:p-6">
+            {['recipient', 'amount', 'purpose'].map((key) => (
+              <div key={key} className="flex flex-col gap-2">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-8 w-full" />
+              </div>
+            ))}
+            <Skeleton className="h-8 w-40" />
+          </div>
+        </div>
+      </NewTaskFrame>
+    );
+  }
+  if (!replaced.data.actionRequired) {
+    return (
+      <NewTaskFrame title={CORRECTED_TASK_TITLE}>
+        <NotReplaceable task={replaced.data} />
+      </NewTaskFrame>
+    );
+  }
   return <TaskForm replaced={replaced.data} />;
 }
 
@@ -62,15 +87,15 @@ function ReplacedNotFound() {
 function NotReplaceable({ task }: { task: InitiatorTaskCard }) {
   const opened = task.replacedByNumber ?? task.number;
   return (
-    <Alert className="max-w-xl">
-      <CircleAlertIcon />
+    <Alert>
+      <CircleAlertIcon aria-hidden />
       <AlertTitle>
         {task.replacedByNumber === null
           ? `Исправленное задание создаётся только вместо отклонённого, а задание ${formatTaskNumber(task.number)} — «${task.statusLabel}».`
           : `Задание ${formatTaskNumber(task.number)} уже заменено исправленным заданием ${formatTaskNumber(task.replacedByNumber)}.`}
       </AlertTitle>
       <AlertDescription>
-        <Link to={initiatorTaskPath(opened)} className="underline underline-offset-4">
+        <Link to={initiatorTaskPath(opened)} className="text-primary">
           Открыть задание {formatTaskNumber(opened)}
         </Link>
       </AlertDescription>

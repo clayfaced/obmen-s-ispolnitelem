@@ -3,24 +3,24 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeftIcon } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import {
-  initiatorTaskCardQuery,
-  parseTaskNumber,
-  TaskCardSkeleton,
-  TaskNotFound,
-} from '@/entities/task';
+import { initiatorTaskCardQuery, parseTaskNumber, TaskNotFound } from '@/entities/task';
 import { ApiError } from '@/shared/api';
 import { initiatorTaskPath, routes } from '@/shared/config/routes';
 import { formatAmount, formatDateTime, formatTaskNumber } from '@/shared/lib/format';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Detail, DetailList } from '@/shared/ui/details';
-import { StaleDataNotice } from '@/shared/ui/stale-data-notice';
+import { Freshness } from '@/shared/ui/freshness';
+import { Skeleton } from '@/shared/ui/skeleton';
 import { StatusBlock } from './StatusBlock';
 import { TaskTimeline } from './TaskTimeline';
 
+/** Лист раздела под блоком статуса: белый, с волосяной обводкой, без тени (DESIGN.md). */
+const SHEET = 'flex flex-col gap-3 rounded-lg border bg-card p-4 sm:p-6';
+
 /**
- * Карточка задания инициатора (вариант A этапа 6): сверху блок статуса, ниже в две колонки —
- * содержание и хронология. Карточка опрашивается раз в 5 с.
+ * Карточка задания инициатора (вариант A этапа 6, DESIGN.md «Карточки»): до 56rem шириной,
+ * сверху блок статуса, ниже в две колонки — листы «Содержание» и «Хронология». Ссылка назад
+ * к «Моим заданиям» есть и пока карточка грузится, и при ошибке. Карточка опрашивается раз в 5 с.
  */
 export function InitiatorTaskPage() {
   const number = parseTaskNumber(useParams().number);
@@ -30,51 +30,104 @@ export function InitiatorTaskPage() {
     return <TaskNotFound backTo={routes.initiator.tasks} backLabel="К моим заданиям" />;
   }
   if (task.isLoadingError) {
-    return <ApiErrorAlert error={task.error} onRetry={() => void task.refetch()} />;
+    return (
+      <CardFrame top={<BackLink />}>
+        <ApiErrorAlert error={task.error} onRetry={() => void task.refetch()} />
+      </CardFrame>
+    );
   }
-  if (task.data === undefined) return <TaskCardSkeleton className="max-w-4xl" />;
+  if (task.data === undefined) {
+    return (
+      <CardFrame top={<BackLink />}>
+        <CardSkeleton />
+      </CardFrame>
+    );
+  }
   return (
     // Своё состояние у карточки каждого задания: смена статуса не объявляется при переходе
     // по ссылке «Заменяет / Заменено».
     <TaskCard
       key={task.data.number}
       task={task.data}
-      notice={
-        task.isRefetchError && <StaleDataNotice error={task.error} updatedAt={task.dataUpdatedAt} />
+      freshness={
+        <Freshness updatedAt={task.dataUpdatedAt} failed={task.isRefetchError} error={task.error} />
       }
     />
   );
 }
 
-/** `notice` — строка вверху, если карточку не удалось обновить. */
-function TaskCard({ task, notice }: { task: InitiatorTaskCard; notice: ReactNode }) {
+/** Рамка карточки: наибольшая ширина и шаг 24 px между крупными блоками; `top` — строка вверху. */
+function CardFrame({ top, children }: { top: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex max-w-4xl flex-col gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">{top}</div>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Заготовка карточки на первую загрузку — в той же раскладке: лист блока статуса и под ним
+ * два листа. Заготовки — на белом, на поле их не видно.
+ */
+function CardSkeleton() {
+  return (
+    <div className="flex flex-col gap-6" aria-busy="true">
+      <div className={SHEET}>
+        <Skeleton className="h-8 w-72 max-w-full" />
+        <Skeleton className="h-4 w-56 max-w-full" />
+        <Skeleton className="mt-3 h-12 w-full max-w-2xl" />
+      </div>
+      <div className="grid gap-6 md:grid-cols-2">
+        {['content', 'timeline'].map((key) => (
+          <div key={key} className={SHEET}>
+            <Skeleton className="h-6 w-32" />
+            <Skeleton className="h-28 w-full" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Назад к списку — ссылка, поэтому синяя (The Action-Only Blue Rule). */
+function BackLink() {
+  return (
+    <Link
+      to={routes.initiator.tasks}
+      className="inline-flex items-center gap-1 rounded-sm text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      <ArrowLeftIcon className="size-4" aria-hidden />
+      Мои задания
+    </Link>
+  );
+}
+
+/** `freshness` — когда карточка обновлялась; если не удалось — почему. */
+function TaskCard({ task, freshness }: { task: InitiatorTaskCard; freshness: ReactNode }) {
   const headingId = useId();
   const contentId = useId();
   const timelineId = useId();
   const announcement = useStatusAnnouncement(task);
 
   return (
-    <div className="flex max-w-4xl flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <Link
-          to={routes.initiator.tasks}
-          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeftIcon className="size-4" aria-hidden />
-          Мои задания
-        </Link>
-        {notice}
-      </div>
-
+    <CardFrame
+      top={
+        <>
+          <BackLink />
+          {freshness}
+        </>
+      }
+    >
       <StatusBlock task={task} headingId={headingId} />
       {/* Заголовок не объявляется сам: смену статуса при опросе объявляет живая область. */}
       <div role="status" aria-label="Смена статуса" className="sr-only">
         {announcement}
       </div>
 
-      <div className="grid gap-8 md:grid-cols-2">
-        <section aria-labelledby={contentId} className="flex flex-col gap-3">
-          <h2 id={contentId} className="font-semibold">
+      <div className="grid gap-6 md:grid-cols-2">
+        <section aria-labelledby={contentId} className={SHEET}>
+          <h2 id={contentId} className="type-section-title font-semibold">
             Содержание
           </h2>
           <DetailList>
@@ -98,14 +151,14 @@ function TaskCard({ task, notice }: { task: InitiatorTaskCard; notice: ReactNode
             )}
           </DetailList>
         </section>
-        <section aria-labelledby={timelineId} className="flex flex-col gap-3">
-          <h2 id={timelineId} className="font-semibold">
+        <section aria-labelledby={timelineId} className={SHEET}>
+          <h2 id={timelineId} className="type-section-title font-semibold">
             Хронология
           </h2>
           <TaskTimeline entries={task.timeline} labelId={timelineId} />
         </section>
       </div>
-    </div>
+    </CardFrame>
   );
 }
 
@@ -129,7 +182,10 @@ function useStatusAnnouncement(task: InitiatorTaskCard): string {
 
 function TaskLink({ number }: { number: number }) {
   return (
-    <Link to={initiatorTaskPath(number)} className="underline underline-offset-4">
+    <Link
+      to={initiatorTaskPath(number)}
+      className="font-medium text-primary tabular-nums underline-offset-4 hover:underline"
+    >
       {formatTaskNumber(number)}
     </Link>
   );

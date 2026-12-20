@@ -1,6 +1,6 @@
 import type { InitiatorTaskListItem } from '@obmen/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { SquareCheckIcon, SquareIcon } from 'lucide-react';
+import { PlusIcon, SquareCheckIcon, SquareIcon } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { TaskStatusFilter } from '@/entities/task';
 import { initiatorCountersQuery } from '@/shared/api';
@@ -11,9 +11,9 @@ import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button, buttonVariants } from '@/shared/ui/button';
 import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '@/shared/ui/empty';
+import { Freshness } from '@/shared/ui/freshness';
 import { PeriodPicker } from '@/shared/ui/period-picker';
 import { SearchInput } from '@/shared/ui/search-input';
-import { StaleDataNotice } from '@/shared/ui/stale-data-notice';
 import {
   ServerTable,
   ServerTablePagination,
@@ -60,19 +60,22 @@ export function MyTasksPage() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <h1 className="text-xl font-semibold">Мои задания</h1>
-        {tasks.isRefetchError && (
-          <StaleDataNotice error={tasks.error} updatedAt={tasks.dataUpdatedAt} />
-        )}
+        <h1 className="type-page-title font-semibold">Мои задания</h1>
+        <Freshness
+          updatedAt={tasks.dataUpdatedAt}
+          failed={tasks.isRefetchError}
+          error={tasks.error}
+        />
       </div>
 
       <div className="flex flex-wrap items-center gap-2" role="search" aria-label="Фильтры">
-        {/* Включённый фильтр отличается не только фоном: галочка и рамка (F36). */}
+        {/* Фильтр стоит в ряду полей и белый, как они. Включённый отличается не только фоном:
+            галочка и рамка (F36). Счётчик — красный, как в шапке; ноль не показывается. */}
         <Toggle
           variant="outline"
           pressed={search.needsAction}
           onPressedChange={(pressed) => setFilters({ needsAction: pressed })}
-          className="aria-pressed:border-foreground/50"
+          className="bg-card aria-pressed:border-foreground/50"
         >
           {search.needsAction ? (
             <SquareCheckIcon data-icon="inline-start" aria-hidden />
@@ -80,13 +83,8 @@ export function MyTasksPage() {
             <SquareIcon data-icon="inline-start" aria-hidden />
           )}
           Требуют моего действия
-          {needsActionCount !== undefined && (
-            <Badge
-              variant={needsActionCount > 0 ? 'destructive' : 'secondary'}
-              className="tabular-nums"
-            >
-              {needsActionCount}
-            </Badge>
+          {needsActionCount !== undefined && needsActionCount > 0 && (
+            <Badge variant="counter">{needsActionCount}</Badge>
           )}
         </Toggle>
         <TaskStatusFilter
@@ -118,41 +116,41 @@ export function MyTasksPage() {
         <ApiErrorAlert error={tasks.error} onRetry={() => void tasks.refetch()} />
       ) : (
         <>
-          <ServerTable
-            table={table}
-            label="Мои задания"
-            loading={tasks.isPending}
-            pending={tasks.isPlaceholderData}
-            onRowClick={(task) => void navigate(initiatorTaskPath(task.number))}
-            empty={
-              filtered ? (
-                <Empty>
-                  <EmptyHeader>
-                    <EmptyTitle>Ничего не найдено</EmptyTitle>
-                  </EmptyHeader>
-                  <EmptyContent>
-                    <Button variant="outline" onClick={() => setFilters(NO_FILTERS)}>
-                      Сбросить фильтры
-                    </Button>
-                  </EmptyContent>
-                </Empty>
-              ) : (
-                <Empty>
-                  <EmptyHeader>
-                    <EmptyTitle>Заданий пока нет</EmptyTitle>
-                  </EmptyHeader>
-                  <EmptyContent>
-                    <Link
-                      to={routes.initiator.newTask}
-                      className={cn(buttonVariants({ variant: 'outline' }))}
-                    >
-                      Новое задание
-                    </Link>
-                  </EmptyContent>
-                </Empty>
-              )
-            }
-          />
+          <div className="rounded-lg border">
+            <ServerTable
+              table={table}
+              label="Мои задания"
+              loading={tasks.isPending}
+              pending={tasks.isPlaceholderData}
+              onRowClick={(task) => void navigate(initiatorTaskPath(task.number))}
+              empty={
+                filtered ? (
+                  <Empty>
+                    <EmptyHeader>
+                      <EmptyTitle>Ничего не найдено</EmptyTitle>
+                    </EmptyHeader>
+                    <EmptyContent>
+                      <Button variant="secondary" onClick={() => setFilters(NO_FILTERS)}>
+                        Сбросить фильтры
+                      </Button>
+                    </EmptyContent>
+                  </Empty>
+                ) : (
+                  <Empty>
+                    <EmptyHeader>
+                      <EmptyTitle>Заданий пока нет</EmptyTitle>
+                    </EmptyHeader>
+                    <EmptyContent>
+                      <Link to={routes.initiator.newTask} className={cn(buttonVariants())}>
+                        <PlusIcon data-icon="inline-start" aria-hidden />
+                        Новое задание
+                      </Link>
+                    </EmptyContent>
+                  </Empty>
+                )
+              }
+            />
+          </div>
           {total !== undefined && total > 0 && (
             <ServerTablePagination table={table} total={total} />
           )}
