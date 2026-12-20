@@ -1,6 +1,6 @@
-import type { ReconciliationMismatch } from '@obmen/contracts';
+import { type ReconciliationMismatch, WARNING_MISMATCH_CATEGORIES } from '@obmen/contracts';
 import { cn } from 'cn';
-import { CheckIcon } from 'lucide-react';
+import { CheckIcon, TriangleAlertIcon } from 'lucide-react';
 import { formatTaskNumber } from '@/shared/lib/format';
 import { Badge } from '@/shared/ui/badge';
 import { RowDisclosure } from '@/shared/ui/row-expansion';
@@ -37,7 +37,8 @@ export function theirsText(mismatch: ReconciliationMismatch): string {
 /**
  * Столбцы несовпадений запуска. Первый — кнопка раскрытия с номером задания: Enter и щелчок по
  * строке открывают несовпадение целиком (вариант C этапа 6). Суть — с риска, критические
- * отмечены. На узком экране категория и обе стороны уходят в раскрытую строку.
+ * отмечены, предупреждение о двойной выплате — знаком и жирным, как суть риска в строке очереди.
+ * На узком экране категория и обе стороны уходят в раскрытую строку.
  */
 export const mismatchColumns = column.columns([
   column.accessor('taskNumber', {
@@ -63,8 +64,14 @@ export const mismatchColumns = column.columns([
       const mismatch = row.original;
       // Разобранное — тише: в очереди его уже нет, решение принято.
       const resolved = mismatch.record?.resolution != null;
+      const warning = WARNING_MISMATCH_CATEGORIES.includes(mismatch.category);
       return (
-        <span className={cn('line-clamp-2 whitespace-normal', resolved && 'text-muted-foreground')}>
+        <span
+          className={cn(
+            'line-clamp-2 whitespace-normal',
+            resolved ? 'text-muted-foreground' : warning && 'font-medium',
+          )}
+        >
           {resolved && (
             <>
               <CheckIcon className="mr-1 inline size-4 align-text-bottom" aria-hidden />
@@ -78,6 +85,10 @@ export const mismatchColumns = column.columns([
             >
               Критично
             </Badge>
+          )}
+          {/* Сводка начинается с риска: знак только привлекает внимание. */}
+          {warning && (
+            <TriangleAlertIcon className="mr-1 inline size-4 align-text-bottom" aria-hidden />
           )}
           {mismatch.summary}
         </span>
