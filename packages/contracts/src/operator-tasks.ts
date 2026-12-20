@@ -226,6 +226,27 @@ export const VERDICTS = ['applied', 'stale', 'duplicate', 'contradiction'] as co
 /** Итог разбора сообщения, которое приложение не смогло применить. */
 export const UNPARSED_RESULTS = ['unparsed', 'unknown_key'] as const;
 
+/** Комментарий к «Отметить разобранным»: не длиннее этого числа символов после обрезки пробелов. */
+export const COMMENT_MAX_LENGTH = 1000;
+
+/**
+ * Комментарий оператора к «Отметить разобранным» (неразобранное сообщение, запись очереди):
+ * обязателен, после обрезки пробелов не пустой, не длиннее {@link COMMENT_MAX_LENGTH} символов.
+ */
+export const operatorCommentSchema = z
+  .string({ error: 'Напишите комментарий' })
+  .trim()
+  .min(1, 'Напишите комментарий')
+  .max(COMMENT_MAX_LENGTH, `Комментарий не длиннее ${COMMENT_MAX_LENGTH} символов`);
+
+/** Разбор оператором: кто, когда, с каким комментарием. */
+export const resolutionSchema = z.object({
+  by: personSchema,
+  at: isoDateTimeSchema,
+  comment: z.string(),
+});
+export type Resolution = z.infer<typeof resolutionSchema>;
+
 /** Попытка: идентификатор (он же у исполнителя), номер, время захвата, срок действия, исход. */
 export const attemptJournalEntrySchema = z.object({
   type: z.literal('attempt'),
@@ -295,8 +316,7 @@ export const messageJournalEntrySchema = z.object({
   parseResult: z.enum(UNPARSED_RESULTS),
   parseResultLabel: z.string(),
   body: z.string(),
-  /** Разбор оператором: кто, когда, с каким комментарием. */
-  resolution: z.object({ by: personSchema, at: isoDateTimeSchema, comment: z.string() }).nullable(),
+  resolution: resolutionSchema.nullable(),
 });
 
 /** Запись журнала действий: человек или Система. */

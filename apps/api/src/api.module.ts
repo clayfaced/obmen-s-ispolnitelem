@@ -13,6 +13,7 @@ import { RecipientsModule } from './recipients/recipients.module.js';
 import type { Settings } from './settings/settings.js';
 import { SettingsModule } from './settings/settings.module.js';
 import { TasksModule } from './tasks/tasks.module.js';
+import { UnparsedMessagesModule } from './unparsed-messages/unparsed-messages.module.js';
 
 /** Корневой модуль API. Модули областей подключаются здесь. */
 @Module({})
@@ -30,6 +31,7 @@ export class ApiModule {
         TasksModule,
         QueueModule,
         ExecutorMessagesModule,
+        UnparsedMessagesModule,
       ],
       providers: [
         // Ошибки — в едином формате `{ code, message, details? }`.

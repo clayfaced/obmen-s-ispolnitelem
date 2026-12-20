@@ -1,5 +1,7 @@
+import { unparsedMessageListSchema } from '@obmen/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
+import { http } from './support/http.js';
 import {
   operationState,
   receipt,
@@ -75,6 +77,22 @@ describe('Ответы исполнителя вне обычного пути',
       outcome: entry.outcome,
       failure_detail: entry.failureDetail,
     }));
+  }
+
+  /** Неразобранное по заданию — с экрана «Неразобранные сообщения». */
+  async function unparsedOf(taskNumber: number) {
+    const response = await http(stand.api.app)
+      .get('/api/operator/unparsed-messages?state=all&size=100')
+      .set('Cookie', stand.operator);
+    return unparsedMessageListSchema
+      .parse(response.body)
+      .items.filter((item) => item.taskNumber === taskNumber)
+      .map((item) => ({
+        source: item.source,
+        sourceLabel: item.sourceLabel,
+        body: item.body,
+        operationKey: item.operationKey,
+      }));
   }
 
   async function waitForStatus(taskNumber: number, status: string) {
@@ -159,6 +177,15 @@ describe('Ответы исполнителя вне обычного пути',
         ['unparsed', raw],
         ['receipt', null],
       ]);
+      // И на экране «Неразобранные сообщения» — со ссылкой на задание.
+      expect(await unparsedOf(task.number)).toEqual([
+        {
+          source: 'attempt_response',
+          sourceLabel: 'Ответ на попытку',
+          body: raw,
+          operationKey: task.key,
+        },
+      ]);
     },
   );
 
@@ -236,6 +263,15 @@ describe('Ответы исполнителя вне обычного пути',
     expect(queries).toEqual([
       { initiatedBy: 'system', outcome: 'unparsed', unparsed: '{"state":' },
       { initiatedBy: 'system', outcome: 'info_received', unparsed: null },
+    ]);
+    // И на экране «Неразобранные сообщения» — со ссылкой на задание.
+    expect(await unparsedOf(task.number)).toEqual([
+      {
+        source: 'status_query_response',
+        sourceLabel: 'Ответ на запрос состояния',
+        body: '{"state":',
+        operationKey: task.key,
+      },
     ]);
   });
 });

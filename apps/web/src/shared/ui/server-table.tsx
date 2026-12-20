@@ -21,7 +21,7 @@ import {
   ChevronRightIcon,
   ChevronsUpDownIcon,
 } from 'lucide-react';
-import { type MouseEvent, type ReactNode, useEffect, useId, useMemo } from 'react';
+import { Fragment, type MouseEvent, type ReactNode, useEffect, useId, useMemo } from 'react';
 import type { NavigateOptions } from 'react-router';
 import type { ListPaging } from '@/shared/lib/list-search';
 import { Button, buttonVariants } from '@/shared/ui/button';
@@ -82,22 +82,20 @@ export const createServerColumnHelper = serverTable.createAppColumnHelper;
  */
 export const useServerTable = serverTable.useAppTable;
 
+/** Страница и размер страницы списка в адресе. */
+type ListPages = Pick<ListPaging<string>, 'page' | 'size'>;
+
 /**
- * Сортировка и страницы таблицы ↔ поля `sort`, `page`, `size` состояния страницы в адресе:
- * результат передаётся в {@link useServerTable}. Смена сортировки возвращает на первую страницу.
- * Если строк стало меньше и страницы из адреса больше нет, список переходит на последнюю.
- * `total` — общее число строк из ответа API, пока ответа нет — `undefined`.
+ * Страницы таблицы ↔ поля `page`, `size` состояния страницы в адресе — для списка без выбора
+ * сортировки: результат передаётся в {@link useServerTable}. Если строк стало меньше и страницы
+ * из адреса больше нет, список переходит на последнюю. `total` — общее число строк из ответа
+ * API, пока ответа нет — `undefined`.
  */
-export function useServerTablePaging<Field extends string>(
-  paging: ListPaging<Field>,
-  update: (change: Partial<ListPaging<Field>>, options?: NavigateOptions) => void,
+export function useServerTablePages(
+  { page, size }: ListPages,
+  update: (change: Partial<ListPages>, options?: NavigateOptions) => void,
   total: number | undefined,
 ) {
-  const { sort, page, size } = paging;
-  const sorting = useMemo<SortingState>(() => {
-    const { field, desc } = parseSort(sort);
-    return [{ id: field, desc }];
-  }, [sort]);
   const pagination = useMemo<PaginationState>(
     () => ({ pageIndex: page - 1, pageSize: size }),
     [page, size],
@@ -109,17 +107,44 @@ export function useServerTablePaging<Field extends string>(
     if (page > lastPage) update({ page: lastPage }, { replace: true });
   }, [total, page, size, update]);
 
-  const onSortingChange: OnChangeFn<SortingState> = (updater) => {
-    const [next] = functionalUpdate(updater, sorting);
-    if (next === undefined) return;
-    update({ sort: formatSort(next.id as Field, next.desc), page: 1 });
-  };
   const onPaginationChange: OnChangeFn<PaginationState> = (updater) => {
     const next = functionalUpdate(updater, pagination);
     update({ page: next.pageIndex + 1, size: next.pageSize as PageSize });
   };
 
-  return { state: { sorting, pagination }, onSortingChange, onPaginationChange };
+  return { state: { sorting: NO_SORTING, pagination }, onPaginationChange };
+}
+
+const NO_SORTING: SortingState = [];
+
+/**
+ * Сортировка и страницы таблицы ↔ поля `sort`, `page`, `size` состояния страницы в адресе:
+ * результат передаётся в {@link useServerTable}. Смена сортировки возвращает на первую страницу.
+ * Страницы — как у {@link useServerTablePages}.
+ */
+export function useServerTablePaging<Field extends string>(
+  paging: ListPaging<Field>,
+  update: (change: Partial<ListPaging<Field>>, options?: NavigateOptions) => void,
+  total: number | undefined,
+) {
+  const { sort } = paging;
+  const sorting = useMemo<SortingState>(() => {
+    const { field, desc } = parseSort(sort);
+    return [{ id: field, desc }];
+  }, [sort]);
+  const pages = useServerTablePages(paging, update, total);
+
+  const onSortingChange: OnChangeFn<SortingState> = (updater) => {
+    const [next] = functionalUpdate(updater, sorting);
+    if (next === undefined) return;
+    update({ sort: formatSort(next.id as Field, next.desc), page: 1 });
+  };
+
+  return {
+    state: { sorting, pagination: pages.state.pagination },
+    onSortingChange,
+    onPaginationChange: pages.onPaginationChange,
+  };
 }
 
 interface ServerTableProps<TData extends RowData> {
@@ -134,6 +159,11 @@ interface ServerTableProps<TData extends RowData> {
   empty: ReactNode;
   /** Щелчок по строке, кроме ссылок и кнопок внутри неё: например, переход в карточку. */
   onRowClick?: (row: TData) => void;
+  /**
+   * Подробности строки на всю ширину таблицы, строкой под ней: раскрытая строка списка.
+   * `null` — строка не раскрыта. Кнопку раскрытия рисует столбец страницы.
+   */
+  renderDetails?: (row: TData) => ReactNode | null;
 }
 
 const SKELETON_ROWS = 5;
@@ -146,6 +176,7 @@ export function ServerTable<TData extends RowData>({
   pending,
   empty,
   onRowClick,
+  renderDetails,
 }: ServerTableProps<TData>) {
   const columns = table.getAllLeafColumns();
   const rows = table.getRowModel().rows;
@@ -195,31 +226,46 @@ export function ServerTable<TData extends RowData>({
             </TableCell>
           </TableRow>
         ) : (
-          rows.map((row) => (
-            <TableRow
-              key={row.id}
-              className={cn(onRowClick !== undefined && 'cursor-pointer')}
-              onClick={
-                onRowClick === undefined
-                  ? undefined
-                  : (event) => {
-                      if (isOwnClick(event)) onRowClick(row.original);
-                    }
-              }
-            >
-              {row.getAllCells().map((cell) => (
-                <TableCell
-                  key={cell.id}
+          rows.map((row) => {
+            const details = renderDetails?.(row.original) ?? null;
+            return (
+              <Fragment key={row.id}>
+                <TableRow
+                  data-expanded={details !== null || undefined}
                   className={cn(
-                    cell.column.columnDef.meta?.className,
-                    alignOf(cell.column.columnDef.meta) === 'end' && 'text-right tabular-nums',
+                    onRowClick !== undefined && 'cursor-pointer',
+                    details !== null && 'border-b-0 bg-muted/40 hover:bg-muted/40',
                   )}
+                  onClick={
+                    onRowClick === undefined
+                      ? undefined
+                      : (event) => {
+                          if (isOwnClick(event)) onRowClick(row.original);
+                        }
+                  }
                 >
-                  <table.FlexRender cell={cell} />
-                </TableCell>
-              ))}
-            </TableRow>
-          ))
+                  {row.getAllCells().map((cell) => (
+                    <TableCell
+                      key={cell.id}
+                      className={cn(
+                        cell.column.columnDef.meta?.className,
+                        alignOf(cell.column.columnDef.meta) === 'end' && 'text-right tabular-nums',
+                      )}
+                    >
+                      <table.FlexRender cell={cell} />
+                    </TableCell>
+                  ))}
+                </TableRow>
+                {details !== null && (
+                  <TableRow className="bg-muted/40 hover:bg-muted/40">
+                    <TableCell colSpan={columns.length} className="whitespace-normal">
+                      {details}
+                    </TableCell>
+                  </TableRow>
+                )}
+              </Fragment>
+            );
+          })
         )}
       </TableBody>
     </Table>

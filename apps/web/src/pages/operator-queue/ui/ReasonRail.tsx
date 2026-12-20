@@ -17,13 +17,16 @@ interface ReasonRailProps {
   search: QueueSearch;
 }
 
+const UNPARSED_HINT =
+  'Что прислал исполнитель, а приложение не смогло разобрать. Снимает оператор: «Отметить разобранным».';
+
 const ALL_HINT =
   'Сначала то, что снимает оператор, затем то, что уходит само; внутри причины старые первыми. Задание в нескольких причинах стоит в каждой.';
 
 /**
  * Колонка причин слева: «Все», причины двумя группами — «Снимает оператор» и «Уходят сами» —
- * с числом, внизу — неразобранные сообщения. Причина — ссылка на ту же очередь с фильтром:
- * поиск и сортировка сохраняются. Уже 1280 px колонка сворачивается в строку над таблицей:
+ * с числом, внизу — ссылка на неразобранные сообщения. Причина — ссылка на ту же очередь
+ * с фильтром: поиск и сортировка сохраняются. Уже 1280 px колонка сворачивается в строку над таблицей:
  * у причин остаются иконка и число, название — у выбранной и в подсказке.
  */
 export function ReasonRail({ queue, total, unparsedMessages, search }: ReasonRailProps) {
@@ -71,12 +74,16 @@ export function ReasonRail({ queue, total, unparsedMessages, search }: ReasonRai
         </section>
       ))}
       <Separator className="max-xl:hidden" />
-      {/* Своей страницы у неразобранных сообщений пока нет: здесь только их число. */}
-      <p className="flex items-center gap-2 px-2 py-1.5 text-muted-foreground max-xl:border-l max-xl:pl-3">
-        <MailWarningIcon className="size-4 shrink-0" aria-hidden />
-        <span className="max-xl:sr-only">Неразобранные сообщения</span>
-        <Count value={unparsedMessages} />
-      </p>
+      <div className="max-xl:border-l max-xl:pl-1">
+        <RailLink
+          icon={MailWarningIcon}
+          label="Неразобранные сообщения"
+          count={unparsedMessages}
+          hint={UNPARSED_HINT}
+          to={routes.operator.unparsedMessages}
+          active={false}
+        />
+      </div>
     </nav>
   );
 }

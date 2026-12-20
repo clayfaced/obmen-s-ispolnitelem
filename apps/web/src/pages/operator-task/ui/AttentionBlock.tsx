@@ -1,7 +1,7 @@
 import type { OpenQueueRecord, OperatorTaskCard } from '@obmen/contracts';
 import { InfoIcon, ListTreeIcon, TriangleAlertIcon } from 'lucide-react';
 import { useId, useState } from 'react';
-import { OPERATOR_ACTION_ICONS } from '@/entities/operator-action';
+import { OPERATOR_ACTION_ICONS, ResolveForm } from '@/entities/operator-action';
 import { ActionButton } from '@/shared/ui/action-button';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -9,7 +9,6 @@ import { IconHint } from '@/shared/ui/icon-hint';
 import { Moment } from '@/shared/ui/moment';
 import type { CardActionHandlers } from '../model/action-handlers';
 import { entriesOfRecord } from '../model/journal-lines';
-import { ResolveRecordForm } from './ResolveRecordForm';
 
 /**
  * «Требует разбора» — открытые записи очереди задания, первым в колонке справа. У записи первой
@@ -101,7 +100,7 @@ function AttentionRecord({
       {resolve !== undefined &&
         availability !== undefined &&
         (resolving ? (
-          <ResolveRecordForm
+          <ResolveForm
             pending={resolve.pending}
             onSubmit={(comment) => resolve.run(record.id, comment)}
             onCancel={() => setResolving(false)}

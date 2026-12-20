@@ -8,6 +8,7 @@ import { NewTaskPage } from '@/pages/new-task';
 import { OperatorQueuePage } from '@/pages/operator-queue';
 import { OperatorTaskPage } from '@/pages/operator-task';
 import { OperatorTasksPage } from '@/pages/operator-tasks';
+import { UnparsedMessagesPage } from '@/pages/unparsed-messages';
 import { sessionQuery } from '@/shared/auth';
 import { homePathFor, routes } from '@/shared/config/routes';
 import { RequireRole } from './RequireRole';
@@ -35,6 +36,7 @@ export function AppRoutes() {
         <Route path={routes.operator.queue} element={<OperatorQueuePage />} />
         <Route path={routes.operator.tasks} element={<OperatorTasksPage />} />
         <Route path={routes.operator.task} element={<OperatorTaskPage />} />
+        <Route path={routes.operator.unparsedMessages} element={<UnparsedMessagesPage />} />
         <Route path="*" element={<Navigate to={routes.operator.queue} replace />} />
       </Route>
 

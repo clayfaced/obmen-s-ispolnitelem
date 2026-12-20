@@ -11,6 +11,7 @@ import * as m0009 from './0009-nachalo-dostavki.js';
 import * as m0010 from './0010-broshennye-obmeny.js';
 import * as m0011 from './0011-verdikt-protivorechie.js';
 import * as m0012 from './0012-svodka-zapisi-ocheredi.js';
+import * as m0013 from './0013-razbor-nerazobrannyh.js';
 import * as m0014 from './0014-dejstvie-povtorit-sejchas.js';
 
 /**
@@ -30,5 +31,6 @@ export const migrations: Record<string, Migration> = {
   '0010-broshennye-obmeny': m0010,
   '0011-verdikt-protivorechie': m0011,
   '0012-svodka-zapisi-ocheredi': m0012,
+  '0013-razbor-nerazobrannyh': m0013,
   '0014-dejstvie-povtorit-sejchas': m0014,
 };
