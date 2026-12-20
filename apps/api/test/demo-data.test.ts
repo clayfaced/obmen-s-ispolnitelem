@@ -250,8 +250,11 @@ describe('Демо-данные', () => {
     const filled = migrateLogs.find((record) => record.msg.startsWith('Демо-данные заполнены'));
 
     expect(filled).toMatchObject({ level: 'info', service: 'migrate', tasks: 5000 });
-    // Секунды, а не минуты: без нагрузки ~7 с, под нагрузкой параллельных прогонов — до ~20 с.
-    expect(filled?.durationMs).toBeLessThan(60_000);
+    // «Секунды, а не минуты» (тикет 11) — это время без нагрузки: 8–9 с в compose, 8–16 с здесь.
+    // Граница ловит возврат к заполнению минутами (настоящий обмен 5000 заданий, ADR-0019), а не
+    // меряет скорость: под полными прогонами параллельных стендов заполнение доходило до 76 с,
+    // и граница 60 с падала от чужой нагрузки. Поэтому 120 с.
+    expect(filled?.durationMs).toBeLessThan(120_000);
     expect((await operatorTasks('size=25')).total).toBe(5000);
   });
 
@@ -459,12 +462,13 @@ describe('Демо-данные', () => {
     expect(await emulatorApi().operationsTotal()).toBe(withOperation.length + foreign.length);
   });
 
-  it('результат и отказ у задания и у операции эмулятора совпадают', async () => {
+  it('результат и отказ у задания и у операции эмулятора совпадают, кроме заложенных расхождений', async () => {
     const sample = [
       ...(await operatorTasks('status=done&size=25&sort=amount')).items,
       ...(await operatorTasks('status=rejected&size=25')).items,
     ];
-    for (const task of sample) {
+    // У заданий с расхождением исполнитель знает другое: это сверено выше, по снимку сверки.
+    for (const task of sample.filter((t) => !seededTheirs.has(t.operationKey))) {
       const card = await operatorCard(task.number);
       const operation = await emulatorApi().operation(task.operationKey);
       expect(
