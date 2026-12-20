@@ -53,6 +53,7 @@ export async function writeDecision(
           kind: record.kind,
           task_number: task.number,
           operation_key: task.operationKey,
+          summary: record.summary,
           description: record.description,
           created_at: now,
         })),

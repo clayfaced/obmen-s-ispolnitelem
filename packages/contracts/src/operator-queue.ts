@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { openQueueRecordSchema, techStateSchema } from './operator-tasks.js';
+import {
+  openQueueRecordSchema,
+  operatorActionAvailabilitySchema,
+  techStateSchema,
+} from './operator-tasks.js';
 import { recipientSchema } from './recipients.js';
 import { isoDateTimeSchema, taskStatusSchema } from './tasks.js';
 
@@ -44,6 +48,13 @@ export const queueItemSchema = z.object({
   operationKey: z.uuid(),
   /** `null` — расхождение по операции, которой у нас нет. */
   task: queueTaskSchema.nullable(),
+  /**
+   * Быстрое действие строки у причин, которые уходят сами: «Повторить сейчас» у «Долго не
+   * доставляется» и «Ошибки формата», «Запросить состояние» у «Нет результата». Доступность
+   * и причина недоступности — от ядра правил, как в карточке. У причин-записей — `null`:
+   * их разбирают в карточке.
+   */
+  quickAction: operatorActionAvailabilitySchema.nullable(),
   /** Неразобранные записи этой причины, старые первыми; у причин из состояния — пусто. */
   records: z.array(openQueueRecordSchema),
 });

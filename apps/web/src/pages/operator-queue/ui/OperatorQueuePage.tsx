@@ -1,173 +1,216 @@
-import type { QueueGroup, QueueItem } from '@obmen/contracts';
+import type { OperatorQueue } from '@obmen/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { InboxIcon, MailWarningIcon } from 'lucide-react';
-import { Link } from 'react-router';
-import { TaskStatusBadge } from '@/entities/task';
-import { operatorCountersQuery } from '@/shared/api';
+import { InboxIcon, SearchXIcon } from 'lucide-react';
+import { useLayoutEffect, useMemo } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+import {
+  type QueueRow,
+  type QueueVisit,
+  queueRows,
+  readQueueReturn,
+} from '@/entities/queue-reason';
+import { operatorCountersQuery, operatorQueueQuery } from '@/shared/api';
 import { operatorTaskPath } from '@/shared/config/routes';
-import { formatAmount, formatTaskNumber } from '@/shared/lib/format';
-import { cn } from 'cn';
+import { useSearchState } from '@/shared/lib/use-search-state';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
-import { Badge } from '@/shared/ui/badge';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/shared/ui/empty';
-import { Moment } from '@/shared/ui/moment';
+import { Button } from '@/shared/ui/button';
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/shared/ui/empty';
+import { Freshness } from '@/shared/ui/freshness';
+import { SearchInput } from '@/shared/ui/search-input';
 import { Skeleton } from '@/shared/ui/skeleton';
-import { StaleDataNotice } from '@/shared/ui/stale-data-notice';
-import { operatorQueueQuery } from '../api/operator-queue';
+import { matchesQuery, queueSearchCodec, queueSearchString } from '../model/queue-search';
+import { rememberQueueScroll, takeQueueScroll } from '../model/queue-scroll';
+import { useQuickActionHandlers } from '../model/quick-actions';
+import { useHeldRows } from '../model/use-held-rows';
+import { QueueTable } from './QueueTable';
+import { ReasonRail } from './ReasonRail';
+
+const NO_ROWS: QueueRow[] = [];
 
 /**
- * «Очередь оператора» — стартовая страница оператора: задания по причинам, внутри группы
- * самые старые сверху (ADR-0016). Показаны только непустые группы.
+ * «Очередь оператора» по варианту C этапа 6 «Разбор на месте»: причины колонкой слева, очередь —
+ * одной таблицей. В «Все» сначала то, что снимает оператор, затем то, что уходит само (F1);
+ * внутри причины старые первыми. Причина, поиск и сортировка — в адресе: «назад» из карточки
+ * возвращает тот же вид и прокрутку (F14).
  */
 export function OperatorQueuePage() {
   const queue = useQuery(operatorQueueQuery);
   const counters = useQuery(operatorCountersQuery);
-  const unparsed = counters.data?.unparsedMessages ?? 0;
-  const groups = queue.data?.groups.filter((group) => group.total > 0);
+  const [search, update] = useSearchState(queueSearchCodec);
+  const quickActions = useQuickActionHandlers();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const returned = readQueueReturn(location.state);
+  const returning = returned !== null;
+
+  const allRows = useMemo(() => (queue.data ? queueRows(queue.data) : NO_ROWS), [queue.data]);
+  const held = useHeldRows(allRows);
+  const rows = useMemo(
+    () =>
+      held.rows.filter(
+        (row) =>
+          (search.reason === null || row.reason === search.reason) &&
+          matchesQuery(row, search.query),
+      ),
+    [held.rows, search.reason, search.query],
+  );
+
+  const searchString = queueSearchString(search);
+  const hasData = queue.data !== undefined;
+
+  // «Назад» из карточки: прокрутка, где она была, как только очередь на экране.
+  useLayoutEffect(() => {
+    if (!returning || !hasData) return;
+    const y = takeQueueScroll(location.search);
+    if (y !== null) window.scrollTo(0, y);
+  }, [returning, hasData, location.search]);
+
+  const visitOf = (row: QueueRow): QueueVisit => ({ search: searchString, reason: row.reason });
+  const leave = () => rememberQueueScroll(searchString);
+  const open = (row: QueueRow) => {
+    if (row.item.task === null) return;
+    leave();
+    void navigate(operatorTaskPath(row.item.task.number), { state: visitOf(row) });
+  };
+
+  const reasonLabel =
+    search.reason === null
+      ? 'Все'
+      : (queue.data?.groups.find((group) => group.reason === search.reason)?.label ?? '');
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center gap-3">
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="text-xl font-semibold">Очередь оператора</h1>
-        {unparsed > 0 && (
-          <Badge variant="outline" className="tabular-nums">
-            <MailWarningIcon data-icon="inline-start" aria-hidden />
-            Неразобранные сообщения: {unparsed}
-          </Badge>
-        )}
-        {queue.isRefetchError && (
-          <StaleDataNotice error={queue.error} updatedAt={queue.dataUpdatedAt} />
-        )}
+        <Freshness
+          updatedAt={queue.dataUpdatedAt}
+          failed={queue.isRefetchError}
+          error={queue.error}
+        />
+        <SearchInput
+          value={search.query}
+          onValueChange={(query) => update({ query }, { replace: true })}
+          placeholder="Номер или получатель"
+          className="w-full sm:ml-auto sm:w-72"
+        />
       </div>
 
-      {queue.isLoadingError && (
-        <ApiErrorAlert error={queue.error} onRetry={() => void queue.refetch()} />
-      )}
+      <div className="grid gap-4 xl:grid-cols-[15rem_minmax(0,1fr)] xl:items-start xl:gap-6">
+        <ReasonRail
+          queue={queue.data}
+          total={counters.data?.queue}
+          unparsedMessages={counters.data?.unparsedMessages}
+          search={search}
+        />
 
-      {queue.isPending && <QueueSkeleton />}
-
-      {groups?.length === 0 && (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <InboxIcon />
-            </EmptyMedia>
-            <EmptyTitle>Очередь пуста</EmptyTitle>
-            <EmptyDescription>
-              Здесь появятся задания, которые требуют внимания оператора.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      )}
-
-      {groups?.map((group) => (
-        <QueueGroupSection key={group.reason} group={group} now={queue.dataUpdatedAt} />
-      ))}
+        <div className="flex min-w-0 flex-col gap-3">
+          {queue.isLoadingError && (
+            <ApiErrorAlert error={queue.error} onRetry={() => void queue.refetch()} />
+          )}
+          {queue.isPending && <Skeleton className="h-96 w-full" />}
+          {queue.data !== undefined && rows.length === 0 && (
+            <QueueEmpty
+              searching={search.query !== ''}
+              allReasons={search.reason === null}
+              onClearSearch={() => update({ query: '' }, { replace: true })}
+            />
+          )}
+          {queue.data !== undefined && rows.length > 0 && (
+            <QueueTable
+              rows={rows}
+              label={`Очередь: ${reasonLabel}`}
+              showReason={search.reason === null}
+              sort={search.sort}
+              onSortChange={(sort) => update({ sort }, { replace: true })}
+              now={queue.dataUpdatedAt}
+              initialActiveKey={returned?.rowKey ?? null}
+              onOpen={open}
+              onLeave={leave}
+              linkState={visitOf}
+              onHold={held.hold}
+              onRelease={held.release}
+              quickActions={quickActions}
+            />
+          )}
+          {queue.data !== undefined && (
+            <TruncatedGroups queue={queue.data} reason={search.reason} />
+          )}
+        </div>
+      </div>
     </div>
   );
 }
 
-/** Группа причины: название с числом и элементы, старые сверху. */
-function QueueGroupSection({ group, now }: { group: QueueGroup; now: number }) {
-  const headingId = `queue-${group.reason}`;
-  return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <h2 id={headingId} className="flex items-center gap-2 font-medium">
-        {group.label}
-        <Badge variant="secondary" className="tabular-nums">
-          {group.total}
-        </Badge>
-      </h2>
-      <ul className="divide-y rounded-lg border">
-        {group.items.map((item) => (
-          <li key={item.task?.number ?? item.operationKey}>
-            <QueueItemRow item={item} now={now} />
-          </li>
-        ))}
-      </ul>
-      {group.total > group.items.length && (
-        <p className="text-sm text-muted-foreground">
-          Показаны {group.items.length} самых старых из {group.total}
-        </p>
-      )}
-    </section>
-  );
-}
-
-/** Строка элемента: номер, получатель и записи, статус, сумма, с какого момента в причине. */
-const QUEUE_ROW_GRID =
-  'grid grid-cols-[5rem_1fr_auto] items-center gap-x-4 px-4 py-3 text-sm sm:grid-cols-[5rem_1fr_13rem_8rem_10rem]';
-
-/**
- * Элемент группы ведёт в карточку задания. Расхождение по операции, которой у нас нет,
- * карточки не имеет: вместо номера — ключ операции.
- */
-function QueueItemRow({ item, now }: { item: QueueItem; now: number }) {
-  const { task } = item;
-  const details = (
-    <span className="flex min-w-0 flex-col gap-1">
-      {task !== null ? (
-        <span className="truncate" title={task.recipient.name}>
-          {task.recipient.name}
-        </span>
-      ) : (
-        <span className="font-mono text-xs break-all" title="Ключ операции">
-          {item.operationKey}
-        </span>
-      )}
-      {item.records.map((record) => (
-        <span key={record.id} className="flex items-center gap-2 text-muted-foreground">
-          {record.critical && <Badge variant="destructive">Критично</Badge>}
-          <span className="min-w-0 break-words">{record.description}</span>
-        </span>
-      ))}
-    </span>
-  );
-  const since = (
-    <span className="text-right whitespace-nowrap text-muted-foreground">
-      <Moment since={item.since} now={new Date(now)} />
-    </span>
-  );
-
-  if (task === null) {
+function QueueEmpty({
+  searching,
+  allReasons,
+  onClearSearch,
+}: {
+  searching: boolean;
+  allReasons: boolean;
+  onClearSearch: () => void;
+}) {
+  if (searching) {
     return (
-      <div className={QUEUE_ROW_GRID}>
-        <span className="text-xs whitespace-nowrap text-muted-foreground">нет задания</span>
-        {details}
-        <span className="hidden sm:block" />
-        <span className="hidden sm:block" />
-        {since}
-      </div>
+      <Empty className="border">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <SearchXIcon />
+          </EmptyMedia>
+          <EmptyTitle>Ничего не найдено</EmptyTitle>
+          <EmptyDescription>Поиск идёт по номеру задания и получателю.</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button variant="outline" onClick={onClearSearch}>
+            Сбросить поиск
+          </Button>
+        </EmptyContent>
+      </Empty>
     );
   }
-
   return (
-    <Link
-      to={operatorTaskPath(task.number)}
-      className={cn(
-        QUEUE_ROW_GRID,
-        'transition-colors outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50',
-      )}
-    >
-      <span className="font-medium">{formatTaskNumber(task.number)}</span>
-      {details}
-      <span className="hidden sm:block">
-        <TaskStatusBadge status={task.status} />
-      </span>
-      <span className="hidden text-right tabular-nums sm:block">
-        {formatAmount(task.amountKopecks)}
-      </span>
-      {since}
-    </Link>
+    <Empty className="border">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <InboxIcon />
+        </EmptyMedia>
+        <EmptyTitle>{allReasons ? 'Очередь пуста' : 'В этой причине заданий нет'}</EmptyTitle>
+        {allReasons && (
+          <EmptyDescription>
+            Здесь появятся задания, которые требуют внимания оператора.
+          </EmptyDescription>
+        )}
+      </EmptyHeader>
+    </Empty>
   );
 }
 
-function QueueSkeleton() {
+/** Группы, от которых пришли не все элементы: API отдаёт до 100 самых старых. */
+function TruncatedGroups({
+  queue,
+  reason,
+}: {
+  queue: OperatorQueue;
+  reason: OperatorQueue['groups'][number]['reason'] | null;
+}) {
+  const truncated = queue.groups.filter(
+    (group) => (reason === null || group.reason === reason) && group.total > group.items.length,
+  );
+  if (truncated.length === 0) return null;
   return (
-    <div className="flex flex-col gap-2" aria-hidden>
-      <Skeleton className="h-6 w-48" />
-      <Skeleton className="h-14 w-full" />
-      <Skeleton className="h-14 w-full" />
-    </div>
+    <ul className="text-sm text-muted-foreground">
+      {truncated.map((group) => (
+        <li key={group.reason}>
+          {group.label}: показаны {group.items.length} самых старых из {group.total}
+        </li>
+      ))}
+    </ul>
   );
 }

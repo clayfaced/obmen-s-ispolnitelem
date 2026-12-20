@@ -348,6 +348,7 @@ export class TaskStory {
         kind: record.kind,
         task_number: this.task.number,
         operation_key: this.task.operationKey,
+        summary: record.summary,
         description: record.description,
         created_at: now,
       });

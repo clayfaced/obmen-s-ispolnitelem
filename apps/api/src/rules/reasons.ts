@@ -1,5 +1,6 @@
 import { addSeconds, type RuleContext } from './decision.js';
 import {
+  type OperatorActionKind,
   type RuleThresholds,
   STATE_REASONS,
   type StateReason,
@@ -14,10 +15,14 @@ export interface StateReasonEntry {
   since: Date;
 }
 
-/** Причина из состояния: в каком техническом состоянии и через сколько секунд в нём она наступает. */
+/**
+ * Причина из состояния: в каком техническом состоянии и через сколько секунд в нём она наступает,
+ * и какое действие снимает её чаще всего — оно стоит прямо в строке очереди.
+ */
 export interface StateReasonRule {
   techState: TechState;
   afterSeconds: (thresholds: RuleThresholds) => number;
+  quickAction: Extract<OperatorActionKind, 'retry_now' | 'query_state'>;
 }
 
 /**
@@ -28,12 +33,18 @@ export const STATE_REASON_RULES: Record<StateReason, StateReasonRule> = {
   slow_delivery: {
     techState: 'awaiting_attempt',
     afterSeconds: (thresholds) => thresholds.slowDeliveryAfterSeconds,
+    quickAction: 'retry_now',
   },
   no_result: {
     techState: 'awaiting_result',
     afterSeconds: (thresholds) => thresholds.noResultAfterSeconds,
+    quickAction: 'query_state',
   },
-  format_error: { techState: 'stopped_format_error', afterSeconds: () => 0 },
+  format_error: {
+    techState: 'stopped_format_error',
+    afterSeconds: () => 0,
+    quickAction: 'retry_now',
+  },
 };
 
 /**

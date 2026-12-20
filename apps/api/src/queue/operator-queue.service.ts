@@ -13,15 +13,18 @@ import type { DB } from '../db/schema.generated.js';
 import { recipientOf } from '../recipients/recipient-row.js';
 import {
   addSeconds,
+  OPERATOR_ACTION_LABELS,
   QUEUE_REASON_LABELS,
   QUEUE_REASONS,
   STATE_REASON_RULES,
   STATE_REASONS,
   STATUS_LABELS,
   TECH_STATE_LABELS,
+  quickAction,
 } from '../rules/index.js';
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
+import { TASK_RULES_COLUMNS, taskRulesFromRow } from '../tasks/task-row.js';
 
 /** Причина по техническому состоянию: у задания одно состояние, поэтому и причина одна. */
 const REASON_OF_TECH_STATE = new Map(
@@ -159,10 +162,10 @@ export class OperatorQueueService {
         't.amount_kopecks',
         't.status',
         't.tech_state',
-        't.tech_state_since',
         'r.id as recipient_id',
         'r.code as recipient_code',
         'r.name as recipient_name',
+        ...TASK_RULES_COLUMNS.map((column) => `t.${column}` as const),
         // У задания одно техническое состояние, поэтому из этих причин оно не больше чем в одной.
         eb.fn
           .countAll<string>()
@@ -189,6 +192,7 @@ export class OperatorQueueService {
       if (reason === undefined) continue;
       const group = groups.get(reason) ?? { total: Number(row.group_total), items: [] };
       groups.set(reason, group);
+      const quick = quickAction(taskRulesFromRow(row), reason);
       group.items.push({
         since: addSeconds(
           row.tech_state_since,
@@ -205,6 +209,7 @@ export class OperatorQueueService {
           techStateLabel: TECH_STATE_LABELS[row.tech_state],
           techStateSince: row.tech_state_since.toISOString(),
         },
+        quickAction: { ...quick, label: OPERATOR_ACTION_LABELS[quick.action] },
         records: [],
       });
     }
@@ -222,6 +227,7 @@ export class OperatorQueueService {
         'q.kind',
         'q.operation_key',
         'q.critical',
+        'q.summary',
         'q.description',
         'q.created_at',
         't.number',
@@ -268,6 +274,7 @@ export class OperatorQueueService {
                   techStateLabel: TECH_STATE_LABELS[row.tech_state],
                   techStateSince: row.tech_state_since.toISOString(),
                 },
+          quickAction: null,
           records: [],
         },
       };
@@ -277,6 +284,7 @@ export class OperatorQueueService {
         kind: row.kind,
         kindLabel: QUEUE_REASON_LABELS[row.kind],
         critical: row.critical,
+        summary: row.summary,
         description: row.description,
         createdAt: row.created_at.toISOString(),
       });

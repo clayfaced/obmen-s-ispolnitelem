@@ -59,3 +59,24 @@ export function formatTextParts(parts: readonly TextPart[]): string {
     })
     .join('');
 }
+
+/** Время события в журнале: сегодня — «12:03:15», раньше — «18 дек., 12:03:15». */
+export function formatEventTime(iso: string, now = new Date()): string {
+  const date = new Date(iso);
+  if (isSameDay(date, now)) return format(date, 'HH:mm:ss', { locale: ru });
+  if (date.getFullYear() === now.getFullYear()) {
+    return format(date, 'd MMM, HH:mm:ss', { locale: ru });
+  }
+  return format(date, 'd MMM yyyy, HH:mm:ss', { locale: ru });
+}
+
+/** Сколько прошло с момента: «меньше минуты», «12 мин», «4 ч 12 мин», «2 д 3 ч». */
+export function formatDuration(since: string, now: number): string {
+  const minutes = Math.max(0, Math.floor((now - Date.parse(since)) / 60_000));
+  if (minutes < 1) return 'меньше минуты';
+  if (minutes < 60) return `${minutes} мин`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return minutes % 60 === 0 ? `${hours} ч` : `${hours} ч ${minutes % 60} мин`;
+  const days = Math.floor(hours / 24);
+  return hours % 24 === 0 ? `${days} д` : `${days} д ${hours % 24} ч`;
+}

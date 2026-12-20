@@ -52,6 +52,8 @@ async function insertRecord(
     task: number | null;
     operationKey: string;
     critical?: boolean;
+    /** По умолчанию — описание. */
+    summary?: string;
     description: string;
     createdAt: Date;
   },
@@ -63,6 +65,7 @@ async function insertRecord(
       task_number: record.task,
       operation_key: record.operationKey,
       critical: record.critical ?? false,
+      summary: record.summary ?? record.description,
       description: record.description,
       created_at: record.createdAt,
     })
@@ -251,6 +254,7 @@ describe('Очередь оператора', () => {
         kind: 'discrepancy',
         task: null,
         operationKey: unknownKey,
+        summary: 'Операции нет у нас',
         description: 'Операции у нас нет',
         createdAt: before(t0, 700),
       });
@@ -369,6 +373,12 @@ describe('Очередь оператора', () => {
           techStateLabel: 'Ждёт попытки',
           techStateSince: at(300),
         },
+        quickAction: {
+          action: 'retry_now',
+          label: 'Повторить сейчас',
+          available: true,
+          reason: null,
+        },
         records: [],
       });
     });
@@ -381,18 +391,44 @@ describe('Очередь оператора', () => {
         since: at(700),
         operationKey: unknownKey,
         task: null,
+        quickAction: null,
         records: [
           {
             id: record.x,
             kind: 'discrepancy',
             kindLabel: 'Расхождение по сверке',
             critical: false,
+            summary: 'Операции нет у нас',
             description: 'Операции у нас нет',
             createdAt: at(700),
           },
         ],
       });
       expect(items[1]?.records[0]).toMatchObject({ id: record.k, critical: true });
+    });
+
+    it('быстрое действие строки — у причин из состояния, с доступностью от ядра правил; у причин-записей его нет', async () => {
+      const queue = await getQueue(api, operator);
+      const quick = Object.fromEntries(
+        queue.groups.map((group) => [
+          group.reason,
+          group.items.map(
+            (item) => item.quickAction && [item.quickAction.action, item.quickAction.available],
+          ),
+        ]),
+      );
+
+      expect(quick).toEqual({
+        slow_delivery: [
+          ['retry_now', true],
+          ['retry_now', true],
+        ],
+        no_result: [['query_state', true]],
+        format_error: [['retry_now', true]],
+        contradiction: [null],
+        after_close: [null, null],
+        discrepancy: [null, null],
+      });
     });
 
     it('счётчики: заданий по причинам, всего в очереди (задание в двух группах — один раз), неразобранных сообщений', async () => {

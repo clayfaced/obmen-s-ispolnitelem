@@ -1,5 +1,12 @@
 import { addSeconds, decide, type Decision, plainEvent, type RuleContext } from './decision.js';
-import { OPERATOR_ACTIONS, type OperatorActionKind, type Status, type TaskRules } from './model.js';
+import {
+  OPERATOR_ACTIONS,
+  type OperatorActionKind,
+  type StateReason,
+  type Status,
+  type TaskRules,
+} from './model.js';
+import { STATE_REASON_RULES } from './reasons.js';
 import { statusOf } from './status.js';
 
 /** Действие оператора с его данными. Причина уже проверена схемой запроса. */
@@ -78,6 +85,16 @@ export function checkOperatorAction(
   return reason === null
     ? { action, available: true, reason: null }
     : { action, available: false, reason };
+}
+
+/**
+ * Быстрое действие строки очереди у причины из состояния (`STATE_REASON_RULES`) с его
+ * доступностью. «Повторить сейчас» и «Запросить состояние» от записей очереди не зависят.
+ */
+export function quickAction(task: TaskRules, reason: StateReason): ActionAvailability {
+  return checkOperatorAction(task, STATE_REASON_RULES[reason].quickAction, {
+    hasOpenQueueRecords: false,
+  });
 }
 
 /** Все пять действий по порядку: для кнопок карточки оператора. */

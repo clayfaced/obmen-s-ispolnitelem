@@ -127,6 +127,7 @@ export interface QueueRecords {
   resolution_comment: string | null;
   resolved_at: Timestamp | null;
   resolved_by: number | null;
+  summary: string;
   task_number: number | null;
 }
 
