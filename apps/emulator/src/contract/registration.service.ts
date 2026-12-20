@@ -45,6 +45,7 @@ export class RegistrationService {
     const active = await this.faults.activeKinds();
 
     // Сбой «ошибка формата»: попытка разобрана, но получает 400 и операцию не регистрирует.
+    // Срабатывание и запись в журнал попыток — одной транзакцией; без сбоя её нет.
     const formatError =
       active.has('format_error') &&
       (await this.db.transaction().execute(async (trx) => {
@@ -64,12 +65,10 @@ export class RegistrationService {
     }
 
     // Сбой «задержка попытки»: попытка ждёт, затем проверяется как обычно, в том числе её срок.
-    const hold = active.has('attempt_delay')
-      ? await this.faults.take('attempt_delay', operationKey)
-      : null;
-    if (hold) {
+    const holdMs = await this.faults.takeDelayMs(active, 'attempt_delay', operationKey);
+    if (holdMs !== null) {
       journal.faults.push('attempt_delay');
-      if (!(await this.holds.hold((hold.delay_seconds ?? 0) * 1_000))) {
+      if (!(await this.holds.hold(holdMs))) {
         throw new ConnectionDropped('эмулятор остановлен, пока попытка была задержана');
       }
     }
@@ -95,8 +94,7 @@ export class RegistrationService {
 
     const { response, outcome, responseLost } = await this.db.transaction().execute(async (trx) => {
       const responseLost =
-        active.has('response_lost') &&
-        (await this.faults.take('response_lost', operationKey, trx)) !== null;
+        (await this.faults.takeIfActive(active, 'response_lost', operationKey, trx)) !== null;
       if (responseLost) journal.faults.push('response_lost');
       const answer = async (row: OperationRow, outcome: AttemptOutcome) => {
         await trx.insertInto('received_attempts').values(journalRow(journal, outcome)).execute();
@@ -117,10 +115,7 @@ export class RegistrationService {
       // уже зарегистрирована, срок новой попытки этого не меняет.
       const known = await knownOperation();
       if (known) {
-        const again = active.has('no_idempotency')
-          ? await this.executeAgainIfFaulty(trx, journal, known)
-          : known;
-        return answer(again, 'known_state');
+        return answer(await this.executeAgainIfFaulty(trx, journal, known, active), 'known_state');
       }
 
       // Срок действия проверяется по часам эмулятора. Просроченная попытка операцию не регистрирует.
@@ -175,15 +170,23 @@ export class RegistrationService {
   /**
    * Сбой «без защиты от повторов»: повтор попытки исполняет операцию заново, счётчик
    * исполнений растёт. Ответ и сообщения прежние: дефект исполнителя виден только сверке.
-   * Отклонённую операцию исполнитель не исполняет и с этим сбоем.
+   * Заново исполняется только исполненная операция: счётчик — число фактических исполнений,
+   * а принятая ещё не исполнена, отклонённая не исполняется вовсе. Сбой на них не срабатывает.
    */
   private async executeAgainIfFaulty(
     trx: Kysely<DB>,
     journal: Journal,
     known: OperationRow,
+    active: ReadonlySet<FaultKind>,
   ): Promise<OperationRow> {
-    if (known.state === 'rejected') return known;
-    if (!(await this.faults.take('no_idempotency', known.operation_key, trx))) return known;
+    if (known.state !== 'executed') return known;
+    const fault = await this.faults.takeIfActive(
+      active,
+      'no_idempotency',
+      known.operation_key,
+      trx,
+    );
+    if (!fault) return known;
     journal.faults.push('no_idempotency');
     const row = await trx
       .updateTable('operations')

@@ -12,11 +12,8 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { describeIssues } from '../contract/attempt-request.js';
-import { FAULT_KINDS, type FaultKind } from '../db/schema.js';
+import { DELAYED_FAULT_KINDS, FAULT_KINDS, type FaultKind } from '../db/schema.js';
 import { type FaultRow, FaultsService } from '../faults/faults.service.js';
-
-/** Сбои с задержкой: у них задержка обязательна, у остальных её нет. */
-const DELAYED: readonly FaultKind[] = ['result_delay', 'attempt_delay'];
 
 const EnableFault = z
   .object({
@@ -28,7 +25,7 @@ const EnableFault = z
     delaySeconds: z.int().min(1).max(86_400).nullish(),
   })
   .superRefine((fault, ctx) => {
-    const delayed = DELAYED.includes(fault.kind);
+    const delayed = (DELAYED_FAULT_KINDS as readonly FaultKind[]).includes(fault.kind);
     if (delayed && fault.delaySeconds == null) {
       ctx.addIssue({ code: 'custom', path: ['delaySeconds'], message: 'задержка обязательна' });
     }

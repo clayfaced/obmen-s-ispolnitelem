@@ -1,8 +1,14 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { Kysely, Selectable } from 'kysely';
+import {
+  type Expression,
+  expressionBuilder,
+  type Kysely,
+  type Selectable,
+  type SqlBool,
+} from 'kysely';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
-import type { DB, FaultKind, FaultsTable } from '../db/schema.js';
+import type { DB, DelayedFaultKind, FaultKind, FaultsTable } from '../db/schema.js';
 
 export type FaultRow = Selectable<FaultsTable>;
 
@@ -90,12 +96,7 @@ export class FaultsService {
     const fault = await db
       .selectFrom('faults')
       .selectAll()
-      .where('kind', '=', kind)
-      .where((eb) =>
-        operationKey === null
-          ? eb('operation_key', 'is', null)
-          : eb.or([eb('operation_key', 'is', null), eb('operation_key', '=', operationKey)]),
-      )
+      .where(faultCovers(kind, operationKey))
       .orderBy((eb) => eb('operation_key', 'is', null))
       .limit(1)
       .forUpdate()
@@ -121,11 +122,56 @@ export class FaultsService {
     return fault;
   }
 
+  /**
+   * Срабатывание, если сбой этого вида включён хоть для одной области (`active` из
+   * `activeKinds`). Обычно сбоев нет: одно чтение на шаг вместо попытки взять каждый.
+   */
+  takeIfActive(
+    active: ReadonlySet<FaultKind>,
+    kind: FaultKind,
+    operationKey: string | null,
+    db: Kysely<DB> = this.db,
+  ): Promise<FaultRow | null> {
+    return active.has(kind) ? this.take(kind, operationKey, db) : Promise.resolve(null);
+  }
+
+  /** Срабатывание сбоя с задержкой: задержка в миллисекундах или `null` — сбой не действует. */
+  async takeDelayMs(
+    active: ReadonlySet<FaultKind>,
+    kind: DelayedFaultKind,
+    operationKey: string | null,
+    db: Kysely<DB> = this.db,
+  ): Promise<number | null> {
+    const fault = await this.takeIfActive(active, kind, operationKey, db);
+    // У сбоя с задержкой она есть всегда: CHECK миграции 0003.
+    return fault && fault.delay_seconds! * 1_000;
+  }
+
   /** Виды сбоев, которые сейчас включены хоть для одной области. */
   async activeKinds(db: Kysely<DB> = this.db): Promise<Set<FaultKind>> {
     const rows = await db.selectFrom('faults').select('kind').distinct().execute();
     return new Set(rows.map((row) => row.kind));
   }
+}
+
+/**
+ * Условие «сбой этого вида действует для операции»: включён для всех операций или для её ключа.
+ * Ключ — значение или ссылка на столбец внешнего запроса. Без ключа — только для всех операций.
+ */
+export function faultCovers(
+  kind: FaultKind,
+  operationKey: string | Expression<string> | null,
+): Expression<SqlBool> {
+  const eb = expressionBuilder<DB, 'faults'>();
+  return eb.and([
+    eb('faults.kind', '=', kind),
+    operationKey === null
+      ? eb('faults.operation_key', 'is', null)
+      : eb.or([
+          eb('faults.operation_key', 'is', null),
+          eb('faults.operation_key', '=', operationKey),
+        ]),
+  ]);
 }
 
 function faultFields(row: FaultRow) {

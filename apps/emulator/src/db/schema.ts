@@ -31,6 +31,10 @@ export const FAULT_KINDS = [
 ] as const;
 export type FaultKind = (typeof FAULT_KINDS)[number];
 
+/** Сбои с задержкой: у них задержка обязательна, у остальных её нет (CHECK миграции 0003). */
+export const DELAYED_FAULT_KINDS = ['result_delay', 'attempt_delay'] as const;
+export type DelayedFaultKind = (typeof DELAYED_FAULT_KINDS)[number];
+
 /** Сбои, сработавшие на попытке или сообщении. */
 type FaultKinds = ColumnType<FaultKind[], FaultKind[] | undefined, FaultKind[]>;
 

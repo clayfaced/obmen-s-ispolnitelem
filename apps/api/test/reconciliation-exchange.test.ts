@@ -75,12 +75,13 @@ describe('Сверка с исполнителем по всем категор�
       // Квитанция и результат уходят без порядка (ADR-0006): испорчены оба.
       await emulator.enableFault({ kind: 'garbled_message', operationKey: key, count: 2 });
     }
-    // Рецепт тикета 14: ответ на первую попытку теряется, сообщения испорчены — приложение
-    // повторяет попытку, а исполнитель без защиты от повторов исполняет операцию ещё раз.
+    // Ответы на попытки теряются, сообщения испорчены — приложение повторяет попытку, а
+    // исполнитель без защиты от повторов исполняет уже исполненную операцию ещё раз. Повтор
+    // до исполнения операцию не исполняет: ответы теряются, пока счётчик не станет 2.
     const twice = cases.executedTwice.key;
-    await emulator.enableFault({ kind: 'response_lost', operationKey: twice, count: 1 });
+    await emulator.enableFault({ kind: 'response_lost', operationKey: twice });
     await emulator.enableFault({ kind: 'garbled_message', operationKey: twice });
-    await emulator.enableFault({ kind: 'no_idempotency', operationKey: twice });
+    await emulator.enableFault({ kind: 'no_idempotency', operationKey: twice, count: 1 });
 
     cases.rejectedExecuted = await seed('rejected');
     cases.doneWithoutOperation = await seed('done');
@@ -106,11 +107,14 @@ describe('Сверка с исполнителем по всем категор�
         expect((await stand.operatorCard(number)).status).toBe('accepted');
       }
       expect((await stand.emulatorOperation(twice))?.executionCount).toBe(2);
+    }, UNTIL);
+    await emulator.disableFaults();
+    // Следующий повтор получает ответ: приложение знает квитанцию или уже результат.
+    await vi.waitFor(async () => {
       expect(['accepted', 'done']).toContain(
         (await stand.operatorCard(cases.executedTwice.number)).status,
       );
     }, UNTIL);
-    await emulator.disableFaults();
 
     // Оператор закрыл задание, не дождавшись результата.
     const closing = await stand.operatorCard(cases.closedLostResult.number);
@@ -173,8 +177,8 @@ describe('Сверка с исполнителем по всем категор�
     target.mismatches.filter((m) => m.operationKey === key).map((m) => [m.category, m.critical]);
 
   it('итог по категориям: каждое задание и каждая операция исполнителя на своём месте', () => {
-    // Двойное исполнение: если ответ на вторую попытку пришёл до исполнения, приложение знало
-    // только квитанцию — тогда сверка ещё и применила результат. Что знало приложение, видно
+    // Двойное исполнение: если ответ на попытку принёс только квитанцию, приложение не знало
+    // результата — тогда сверка ещё и применила результат. Что знало приложение, видно
     // по снимку задания в запуске.
     const twice = run.mismatches.find((m) => m.operationKey === cases.executedTwice.key);
     const twiceApplied = twice?.ours?.status === 'accepted';

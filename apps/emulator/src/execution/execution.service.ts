@@ -82,14 +82,12 @@ export class ExecutionService implements OnApplicationBootstrap, OnModuleDestroy
 
       const keys: string[] = [];
       for (const { operation_key: key } of due) {
-        const delay = faults.has('result_delay')
-          ? await this.faults.take('result_delay', key, trx)
-          : null;
-        if (!delay) {
+        const delayMs = await this.faults.takeDelayMs(faults, 'result_delay', key, trx);
+        if (delayMs === null) {
           keys.push(key);
           continue;
         }
-        const executeAt = new Date(now.getTime() + (delay.delay_seconds ?? 0) * 1_000);
+        const executeAt = new Date(now.getTime() + delayMs);
         await trx
           .updateTable('operations')
           .set({ execute_at: executeAt })
@@ -143,7 +141,7 @@ export class ExecutionService implements OnApplicationBootstrap, OnModuleDestroy
     const result = messageAbout(row);
     const messages: OutgoingMessage[] = [{ message: result }];
     const take = (kind: 'duplicate_result' | 'contradictory_outcome') =>
-      faults.has(kind) ? this.faults.take(kind, row.operation_key, trx) : null;
+      this.faults.takeIfActive(faults, kind, row.operation_key, trx);
     if (await take('duplicate_result')) {
       messages.push({ message: result, faults: ['duplicate_result'] });
     }
