@@ -31,8 +31,9 @@ export function StatusBlock({ task, headingId }: { task: InitiatorTaskCard; head
       <div className="flex items-start gap-3 sm:gap-4">
         <Icon className={cn('mt-0.5 size-8 shrink-0 sm:size-9', tone)} aria-hidden />
         <div className="flex min-w-0 flex-col gap-1">
-          <div className="flex items-center gap-1">
-            <h1 id={headingId} className="text-2xl font-semibold text-balance">
+          {/* Значок подсказки — рядом с заголовком, а не в нём: иначе он вошёл бы в имя h1. */}
+          <div className="flex items-start gap-1">
+            <h1 id={headingId} className="text-xl font-semibold text-balance sm:text-2xl">
               <span className="tabular-nums">{formatTaskNumber(task.number)}</span> ·{' '}
               <span className={tone}>{task.statusLabel}</span>
             </h1>
@@ -41,7 +42,7 @@ export function StatusBlock({ task, headingId }: { task: InitiatorTaskCard; head
                 icon={InfoIcon}
                 label="Пояснение к статусу"
                 hint={task.statusHint}
-                className="text-muted-foreground"
+                className="mt-0.5 text-muted-foreground sm:mt-1"
               />
             )}
           </div>
