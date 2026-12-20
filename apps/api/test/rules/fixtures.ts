@@ -1,4 +1,4 @@
-import type { ExecutorInfo, RuleThresholds } from '../../src/rules/index.js';
+import type { ExecutorInfo, RuleThresholds, TextMoment } from '../../src/rules/index.js';
 
 /** Начало часов в проверках: 12:00 UTC. */
 export const T0 = new Date('2026-12-19T12:00:00Z');
@@ -11,6 +11,11 @@ export function at(minutes: number): Date {
 /** «ЧЧ:ММ» по UTC — для проверки текстов с моментами времени. */
 export function hhmm(date: Date): string {
   return date.toISOString().slice(11, 16);
+}
+
+/** Момент текста так, как интерфейс покажет его в тот же день: «в 12:03», «с 12:03». */
+export function moment(part: TextMoment): string {
+  return 'at' in part ? `в ${hhmm(part.at)}` : `с ${hhmm(part.since)}`;
 }
 
 /**

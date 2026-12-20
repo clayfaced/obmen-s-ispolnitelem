@@ -30,7 +30,7 @@ import {
   type TaskRules,
   type Verdict,
 } from '../../src/rules/index.js';
-import { hhmm, T0, THRESHOLDS } from './fixtures.js';
+import { moment, T0, THRESHOLDS } from './fixtures.js';
 
 type Content = 'normal' | 'blocked';
 
@@ -162,7 +162,7 @@ export class World {
     task.rules = decision.task;
     if (decision.versionChanged) task.version += 1;
     for (const r of decision.queueRecords) task.records.push({ ...r, resolved: false });
-    for (const e of decision.initiatorEvents) task.history.push(renderText(e.text, hhmm));
+    for (const e of decision.initiatorEvents) task.history.push(renderText(e.text, moment));
   }
 
   private noteInfo(task: WorldTask, source: InfoSource, info: ExecutorInfo, verdict: Verdict) {
@@ -385,7 +385,7 @@ export class World {
       ...this.ctx(),
       replacedByNumber: task.replacedByNumber,
     });
-    return { ...view, text: renderText(view.text, hhmm) };
+    return { ...view, text: renderText(view.text, moment) };
   }
 
   /** Вердикты сведений по заданию в порядке получения. */

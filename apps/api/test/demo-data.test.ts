@@ -224,7 +224,7 @@ describe('Демо-данные', () => {
       'result',
     ]);
     expect(initiatorCard.timeline.at(-1)?.text).toEqual([
-      `Выплата произведена: платёжный документ ${card.result!.paymentDocument}, исполнено в `,
+      `Выплата произведена: платёжный документ ${card.result!.paymentDocument}, исполнено `,
       { at: card.result!.executedAt },
     ]);
   });

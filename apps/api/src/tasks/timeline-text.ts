@@ -5,7 +5,10 @@ import type { TextPart } from '../rules/index.js';
 
 /** Части текста для ответа API и для журнала: момент времени — строкой ISO 8601. */
 export function serializeText(parts: readonly TextPart[]): ContractTextPart[] {
-  return parts.map((part) => (typeof part === 'string' ? part : { at: part.at.toISOString() }));
+  return parts.map((part) => {
+    if (typeof part === 'string') return part;
+    return 'at' in part ? { at: part.at.toISOString() } : { since: part.since.toISOString() };
+  });
 }
 
 /**

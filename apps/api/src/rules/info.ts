@@ -99,7 +99,7 @@ function initiatorEvent(info: ExecutorInfo, closed: boolean): InitiatorEvent {
       const suffix = closed ? AFTER_CLOSE : '';
       return {
         kind: 'result',
-        text: [`${paid}, исполнено в `, { at: info.executedAt }, ...(suffix ? [suffix] : [])],
+        text: [`${paid}, исполнено `, { at: info.executedAt }, ...(suffix ? [suffix] : [])],
         summary: paid + suffix,
       };
     }
