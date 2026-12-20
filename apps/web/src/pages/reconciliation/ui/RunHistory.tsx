@@ -1,4 +1,4 @@
-import type { ReconciliationRunSummary } from '@obmen/contracts';
+import { CRITICAL_MISMATCH_CATEGORIES, type ReconciliationRunSummary } from '@obmen/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { CheckIcon, HistoryIcon } from 'lucide-react';
 import { useId } from 'react';
@@ -93,7 +93,10 @@ function RunTotals({ run }: { run: ReconciliationRunSummary }) {
   }
   const { totals } = run;
   if (totals === null) return null;
-  const critical = totals.rejected_executed + totals.executed_twice;
+  const critical = CRITICAL_MISMATCH_CATEGORIES.reduce(
+    (sum, category) => sum + totals[category],
+    0,
+  );
   const parts = [
     `совпадает ${countFormat.format(totals.match)}`,
     `применено ${countFormat.format(totals.applied)}`,

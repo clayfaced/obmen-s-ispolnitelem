@@ -38,6 +38,12 @@ const noExecutionCount = z
 const Rejection = z.object({ code: z.string().trim().min(1), message: z.string().trim().min(1) });
 
 /**
+ * Дефект исполнителя: при регистрации он сообщил этот отказ (сообщение № 1), а операцию у себя
+ * не отклонил — она принята или уже исполнена, не сообщив. Приложение получило только отказ.
+ */
+const reportedRejection = Rejection.optional();
+
+/**
  * Операция с её состоянием. Содержание и состояние согласованы: у исполненной есть результат
  * и счётчик исполнений (по умолчанию 1; больше — исполнитель исполнил её повторно), у отклонённой —
  * отказ, у принятой — только срок исполнения или его отсутствие.
@@ -49,17 +55,14 @@ const ImportedOperation = z.discriminatedUnion('state', [
     /** Срок исполнения. `null` — исполнение не запланировано: результата не будет. */
     executeAt: isoTime.nullable(),
     executionCount: noExecutionCount,
+    reportedRejection,
   }),
   z.object({
     ...common,
     state: z.literal('executed'),
     result: z.object({ paymentDocumentNumber: z.string().trim().min(1), executedAt: isoTime }),
     executionCount: z.int().min(1).default(1),
-    /**
-     * Дефект исполнителя: при регистрации он сообщил этот отказ (сообщение № 1), а затем исполнил
-     * операцию, не сообщив. Приложение получило только отказ.
-     */
-    reportedRejection: Rejection.optional(),
+    reportedRejection,
   }),
   z.object({
     ...common,
@@ -87,8 +90,8 @@ export interface ImportResult {
  * пишет сам эмулятор. Импорт идемпотентен по ключу операции: известный ключ пропускается целиком.
  *
  * Сообщения импортированной операции считаются уже доставленными: квитанция — в момент
- * регистрации, итог — в момент исполнения или отказа. Исполненная после сообщённого отказа
- * доставила только отказ. Принятая операция со сроком исполнения
+ * регистрации, итог — в момент исполнения или отказа. Принятая или исполненная после сообщённого
+ * отказа доставила только отказ. Принятая операция со сроком исполнения
  * исполнится в срок, как зарегистрированная попыткой; без срока — не исполнится никогда.
  */
 export async function importOperations(
@@ -188,15 +191,16 @@ type OperationRowValues = {
 
 /** Сообщения, которые исполнитель уже отправил и приложение получило: доставлены с первой отправки. */
 function deliveredMessages(operation: ImportedOperation, row: OperationRow) {
+  const reported = operation.state === 'rejected' ? undefined : operation.reportedRejection;
   const sent =
-    operation.state === 'executed' && operation.reportedRejection
+    reported !== undefined
       ? [
           {
             message: {
               operationKey: row.operation_key,
               messageNumber: 1,
               kind: 'rejection' as const,
-              rejection: operation.reportedRejection,
+              rejection: reported,
             },
             at: row.registered_at,
           },

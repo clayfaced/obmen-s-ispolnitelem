@@ -21,6 +21,7 @@ export const RECONCILIATION_CATEGORIES = [
   'applied',
   'done_mismatch',
   'rejected_executed',
+  'rejected_accepted',
   'receipt_missing',
   'unknown_operation',
   'executed_twice',
@@ -34,6 +35,7 @@ export const RECONCILIATION_CATEGORY_LABELS: Record<ReconciliationCategory, stri
   applied: 'Применено автоматически',
   done_mismatch: '«Выполнено» не подтверждается',
   rejected_executed: '«Отклонено», а исполнитель исполнил',
+  rejected_accepted: '«Отклонено», а исполнитель принял',
   receipt_missing: 'Квитанция есть, операции нет',
   unknown_operation: 'Операции нет у нас',
   executed_twice: 'Исполнено больше одного раза',
@@ -45,6 +47,11 @@ const CRITICAL = ['rejected_executed', 'executed_twice'] as const;
 export type CriticalMismatchCategory = (typeof CRITICAL)[number];
 /** Критические категории: возможна двойная выплата. */
 export const CRITICAL_MISMATCH_CATEGORIES: readonly ReconciliationCategory[] = CRITICAL;
+/**
+ * Категории с предупреждением о двойной выплате, но не критические: выплаты ещё не было, а
+ * исполнитель может её провести (ADR-0009). Интерфейс отмечает их, но не как критические.
+ */
+export const WARNING_MISMATCH_CATEGORIES: readonly ReconciliationCategory[] = ['rejected_accepted'];
 
 /** Категории несовпадений: всё, кроме «совпадает». */
 export type MismatchCategory = Exclude<ReconciliationCategory, 'match'>;

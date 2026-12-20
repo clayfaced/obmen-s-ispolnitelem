@@ -305,7 +305,7 @@ describe('Демо-данные', () => {
     }
   });
 
-  it('в прошлом два запуска сверки: расхождения пяти видов, разобранные с комментарием и нет', async () => {
+  it('в прошлом два запуска сверки: расхождения шести видов, разобранные с комментарием и нет', async () => {
     const history = await reconciliationRuns();
     expect(history.total).toBe(2);
     expect(history.items.map((run) => run.state)).toEqual(['completed', 'completed']);
@@ -329,6 +329,18 @@ describe('Демо-данные', () => {
       critical: true,
       ours: { status: 'rejected' },
       theirs: { state: 'executed', executionCount: 1 },
+    })) {
+      const operation = await emulatorApi().operation(mismatch.operationKey);
+      expect(
+        operation?.messages.map((m) => [m.messageNumber, m.kind, m.deliveredAt !== null]),
+      ).toEqual([[1, 'rejection', true]]);
+    }
+    // Исполнитель отказал, а операцию оставил принятой: на пульте тоже доставлен только отказ.
+    for (const mismatch of expectEach('rejected_accepted', {
+      critical: false,
+      ours: { status: 'rejected' },
+      theirs: { state: 'accepted', executionCount: 0 },
+      summary: 'Возможна двойная выплата · у исполнителя принято, не исполнено',
     })) {
       const operation = await emulatorApi().operation(mismatch.operationKey);
       expect(

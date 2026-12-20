@@ -45,7 +45,7 @@ export type MessageParseResult = "parsed" | "unknown_key" | "unparsed";
 
 export type QueueRecordKind = "after_close" | "contradiction" | "discrepancy";
 
-export type ReconciliationCategory = "already_resolved" | "applied" | "done_mismatch" | "executed_twice" | "match" | "receipt_missing" | "rejected_executed" | "unknown_operation";
+export type ReconciliationCategory = "already_resolved" | "applied" | "done_mismatch" | "executed_twice" | "match" | "receipt_missing" | "rejected_accepted" | "rejected_executed" | "unknown_operation";
 
 export type ReconciliationState = "completed" | "failed" | "running";
 

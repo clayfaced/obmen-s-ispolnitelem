@@ -103,6 +103,11 @@ export type DiscrepancyStory =
   | 'doneNotExecuted'
   /** У нас «Отклонено», а исполнитель позже исполнил операцию, не сообщив. Критическое. */
   | 'rejectedExecuted'
+  /**
+   * У нас «Отклонено», а исполнитель позже вернул операцию в работу, не сообщив: она принята и
+   * не исполнена. Не критическое, с предупреждением о двойной выплате.
+   */
+  | 'rejectedAccepted'
   /** Ответ на попытку потерян, исполнитель без защиты от повторов исполнил повтор. Критическое. */
   | 'executedTwice'
   /** Квитанция пришла, затем исполнитель потерял операцию; оператор закрыл задание. */
@@ -147,6 +152,7 @@ export const DEMO_DISCREPANCIES: readonly DemoDiscrepancy[] = [
   { story: 'doneNotExecuted', foundBy: 2 },
   { story: 'receiptLost', foundBy: 2 },
   { story: 'foreignAccepted', foundBy: 2 },
+  { story: 'rejectedAccepted', foundBy: 2 },
 ];
 
 type Scenario =
@@ -511,6 +517,13 @@ function storyPlan(
         executeAfterRejectionMs: Math.round(random.between(20 * MINUTE, 3 * HOUR)),
       };
       break;
+    case 'rejectedAccepted':
+      behavior = {
+        executeAfterMs: null,
+        rejection: planned.rejection,
+        acceptAfterRejectionMs: Math.round(random.between(20 * MINUTE, 3 * HOUR)),
+      };
+      break;
     case 'executedTwice':
       // Ответ на первую попытку потерян, сообщения задержаны: уходит вторая попытка,
       // и исполнитель без защиты от повторов исполняет операцию ещё раз.
@@ -653,9 +666,10 @@ function planTasks(
           discrepancy,
         });
         break;
-      case 'rejectedExecuted': {
+      case 'rejectedExecuted':
+      case 'rejectedAccepted': {
         const reject = blockedRecipients.length > 0 ? blockedRejection : overLimitRejection;
-        rejected.push({ ...reject('rejectedExecuted', at), discrepancy });
+        rejected.push({ ...reject(discrepancy.story, at), discrepancy });
         break;
       }
       case 'receiptLost': {
@@ -670,12 +684,15 @@ function planTasks(
   }
 
   // Почти все отказы инициаторы уже заменили исправленными; свежие и редкие старые ждут их
-  // действия. Отклонённое, которое исполнитель потом исполнил, заменено: так выплата прошла дважды.
+  // действия. Отклонённое, которое исполнитель потом исполнил или оставил принятым, заменено:
+  // так выплата прошла или может пройти дважды.
   const corrected: PlannedTask[] = [];
   for (const original of rejected) {
     const age = now - original.createdAt.getTime();
     const replaced =
-      original.scenario === 'rejectedExecuted' || (age >= 6 * HOUR && random.chance(0.9));
+      original.scenario === 'rejectedExecuted' ||
+      original.scenario === 'rejectedAccepted' ||
+      (age >= 6 * HOUR && random.chance(0.9));
     if (!replaced) continue;
     const createdAt = new Date(
       Math.round(

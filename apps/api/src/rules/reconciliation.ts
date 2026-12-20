@@ -12,6 +12,7 @@ export const RECONCILIATION_CATEGORIES = [
   'applied',
   'done_mismatch',
   'rejected_executed',
+  'rejected_accepted',
   'receipt_missing',
   'unknown_operation',
   'executed_twice',
@@ -23,13 +24,18 @@ export type ReconciliationCategory = (typeof RECONCILIATION_CATEGORIES)[number];
 export const DISCREPANCY_CATEGORIES = [
   'done_mismatch',
   'rejected_executed',
+  'rejected_accepted',
   'receipt_missing',
   'unknown_operation',
   'executed_twice',
 ] as const satisfies readonly ReconciliationCategory[];
 export type DiscrepancyCategory = (typeof DISCREPANCY_CATEGORIES)[number];
 
-/** Критические расхождения: возможна двойная выплата. */
+/**
+ * Критические расхождения: выплата прошла дважды или пройдёт, если инициатор создал исправленное
+ * задание. «Отклонено», а у исполнителя принято (`rejected_accepted`) — не критическое: выплаты
+ * ещё не было, сводка только предупреждает о двойной выплате (ADR-0009).
+ */
 export const CRITICAL_DISCREPANCY_CATEGORIES = [
   'rejected_executed',
   'executed_twice',
@@ -219,12 +225,26 @@ function doneMismatch(task: TaskRules, operation: ExecutorOperation | null): Rec
 }
 
 /**
+ * У нас «Отклонено», а у исполнителя операция принята и не исполнена: выплаты ещё не было, но
+ * исполнитель может исполнить операцию позже, а инициатор мог создать исправленное задание
+ * (ADR-0011). Не критическое, сводка — с предупреждения о двойной выплате (ADR-0009).
+ */
+function rejectedAccepted(task: TaskRules, info: ExecutorInfo): ReconciliationItem {
+  return discrepancy(
+    'rejected_accepted',
+    { ours: ourFact(task), theirs: theirFact(info) },
+    summaryOf(DOUBLE_PAYMENT, 'у исполнителя принято, не исполнено'),
+    `У нас «Отклонено» (${task.rejectionText}), а у исполнителя операция принята и не исполнена. Исполнитель может исполнить её позже, а инициатор мог создать исправленное задание: тогда выплата пройдёт дважды`,
+  );
+}
+
+/**
  * Сверка одного задания с операцией исполнителя по ключу операции (`null` — операции у
  * исполнителя нет). Сведения, которые не противоречат нашим, применяются по общим правилам
  * с источником «сверка» (`applyInfo`): закрытое задание получает «Сведения после закрытия».
  * Несовпадающий итог не применяется и записи «Противоречивые сведения» не создаёт — это
  * расхождение. Задание «Передаётся» или «Закрыто без подтверждения» без квитанции, которого
- * у исполнителя нет, совпадает.
+ * у исполнителя нет, совпадает; «Отклонено» без операции у исполнителя — тоже: исполнять нечего.
  */
 export function reconcileTask(
   task: TaskRules,
@@ -271,6 +291,9 @@ export function reconcileTask(
   }
   if (task.infoKind === 'result' && info.kind !== 'result') {
     return { decision: null, items: [doneMismatch(task, operation), ...twice] };
+  }
+  if (task.infoKind === 'rejection' && info.kind === 'receipt') {
+    return { decision: null, items: [rejectedAccepted(task, info), ...twice] };
   }
   return { decision: null, items: twice };
 }

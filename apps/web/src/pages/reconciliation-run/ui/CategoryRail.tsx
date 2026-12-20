@@ -4,6 +4,7 @@ import {
   type MismatchCategory,
   RECONCILIATION_CATEGORY_LABELS,
   type ReconciliationRun,
+  WARNING_MISMATCH_CATEGORIES,
 } from '@obmen/contracts';
 import { cn } from 'cn';
 import { LayersIcon, TriangleAlertIcon } from 'lucide-react';
@@ -19,8 +20,9 @@ const countFormat = new Intl.NumberFormat('ru-RU');
 
 /**
  * Итог по категориям колонкой слева (вариант C этапа 6): каждая категория несовпадений — фильтр
- * таблицы с числом, критические отмечены. Ниже — сколько совпало и сколько сверено. Уже 1280 px
- * колонка становится строкой над таблицей. Фильтр — ссылка: он лежит в адресе.
+ * таблицы с числом. Критические отмечены красным знаком, с предупреждением о двойной выплате —
+ * тем же знаком цветом текста: заметно, но не как критическое. Ниже — сколько совпало и сколько
+ * сверено. Уже 1280 px колонка становится строкой над таблицей. Фильтр — ссылка: он лежит в адресе.
  */
 export function CategoryRail({ run, search }: { run: ReconciliationRun; search: RunSearch }) {
   const counts = countByCategory(run);
@@ -62,22 +64,14 @@ export function CategoryRail({ run, search }: { run: ReconciliationRun; search: 
           run.mismatches.length,
           <LayersIcon className="size-4 shrink-0" aria-hidden />,
         )}
-        {MISMATCH_CATEGORIES.map((category) => {
-          const critical = CRITICAL_MISMATCH_CATEGORIES.includes(category);
-          return item(
+        {MISMATCH_CATEGORIES.map((category) =>
+          item(
             category,
             RECONCILIATION_CATEGORY_LABELS[category],
             counts[category],
-            critical ? (
-              <TriangleAlertIcon
-                className="size-4 shrink-0 text-destructive"
-                aria-label="Критично"
-              />
-            ) : (
-              <span className="size-4 shrink-0" aria-hidden />
-            ),
-          );
-        })}
+            <CategoryMark category={category} />,
+          ),
+        )}
       </nav>
       {run.totals !== null && (
         <dl className="grid max-w-xs grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 px-2 text-sm text-muted-foreground xl:max-w-none">
@@ -91,6 +85,17 @@ export function CategoryRail({ run, search }: { run: ReconciliationRun; search: 
       )}
     </div>
   );
+}
+
+/** Отметка категории: критическая, с предупреждением о двойной выплате или никакой. */
+function CategoryMark({ category }: { category: MismatchCategory }) {
+  if (CRITICAL_MISMATCH_CATEGORIES.includes(category)) {
+    return <TriangleAlertIcon className="size-4 shrink-0 text-destructive" aria-label="Критично" />;
+  }
+  if (WARNING_MISMATCH_CATEGORIES.includes(category)) {
+    return <TriangleAlertIcon className="size-4 shrink-0" aria-label="Возможна двойная выплата" />;
+  }
+  return <span className="size-4 shrink-0" aria-hidden />;
 }
 
 /** Несовпадения по категориям — по строкам запуска: итоги считают те же строки, а у незавершённого запуска итогов нет. */

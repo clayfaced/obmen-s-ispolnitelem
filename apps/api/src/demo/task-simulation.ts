@@ -39,6 +39,11 @@ export interface ExecutorBehavior {
   revertExecutionAfterMs?: number;
   /** Через столько после отказа исполнитель всё же исполняет операцию и не сообщает об этом. */
   executeAfterRejectionMs?: number;
+  /**
+   * Через столько после отказа исполнитель возвращает операцию в работу и не сообщает об этом:
+   * она снова принята и может быть исполнена.
+   */
+  acceptAfterRejectionMs?: number;
   /** Через столько после регистрации исполнитель теряет операцию: «такой операции нет». */
   loseOperationAfterMs?: number;
 }
@@ -229,8 +234,11 @@ class ExecutorSide {
   private lastMessageNumber = 0;
   /** Сколько раз операция исполнена сверх первого: повторные попытки без защиты от повторов. */
   private extraExecutions = 0;
-  /** Исполнил после отказа, не сообщив: операция исполнена, отказа больше нет. */
-  private executedAfterRejection = false;
+  /**
+   * Отказ отменён молча: исполнитель вернул операцию в работу или исполнил её, не сообщив.
+   * Приложение знает только отказ.
+   */
+  private rejectionWithdrawn = false;
   /** Исполнитель потерял операцию: на запросы — «такой операции нет». */
   private lost = false;
   private readonly attempts: EmulatorOperation['attempts'] = [];
@@ -419,6 +427,12 @@ class ExecutorSide {
           const executeAt = at + executeAfterRejectionMs;
           this.events.add(executeAt, () => this.executeSilently(executeAt));
         }
+        const { acceptAfterRejectionMs } = this.behavior;
+        if (acceptAfterRejectionMs !== undefined) {
+          this.events.add(at + acceptAfterRejectionMs, () => {
+            this.rejectionWithdrawn = true;
+          });
+        }
       } else {
         this.send(at, 1, 'receipt', null);
         if (executeAfterMs !== null) {
@@ -466,7 +480,7 @@ class ExecutorSide {
     this.executedAt = at;
     this.paymentDocument = this.options.nextPaymentDocument();
     this.lastMessageNumber = 2;
-    this.executedAfterRejection = true;
+    this.rejectionWithdrawn = true;
   }
 
   private get executed(): boolean {
@@ -550,7 +564,7 @@ class ExecutorSide {
   /** Состояние операции по контракту, как его отдаёт исполнитель. */
   private view(): OperationView | null {
     if (this.registeredAt === null || this.lost) return null;
-    const rejection = this.executedAfterRejection ? undefined : this.behavior.rejection;
+    const rejection = this.rejectionWithdrawn ? undefined : this.behavior.rejection;
     const { executed } = this;
     return {
       operationKey: this.key,
@@ -582,18 +596,20 @@ class ExecutorSide {
       attempts: this.attempts,
     };
     if (view.rejection !== null) return { ...common, state: 'rejected', rejection: view.rejection };
+    const { rejection } = this.behavior;
+    const reported = this.rejectionWithdrawn && rejection && { reportedRejection: rejection };
     if (view.result !== null) {
-      const { rejection } = this.behavior;
       return {
         ...common,
         state: 'executed',
         result: view.result,
         executionCount: this.executionCount(),
-        ...(this.executedAfterRejection && rejection && { reportedRejection: rejection }),
+        ...reported,
       };
     }
     return {
       ...common,
+      ...reported,
       state: 'accepted',
       executeAt:
         this.plannedExecution === null ? null : new Date(this.plannedExecution).toISOString(),
