@@ -1,6 +1,6 @@
 import type { OperatorTaskCard } from '@obmen/contracts';
 import { ArrowLeftIcon, ArrowRightIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Link } from 'react-router';
 import { TaskStatusBadge } from '@/entities/task';
 import {
@@ -28,12 +28,15 @@ export function TaskHeader({
   task,
   visit,
   place,
+  nextLinkRef,
   queueUpdatedAt,
   freshness,
 }: {
   task: OperatorTaskCard;
   visit: QueueVisit | null;
   place: QueuePlace;
+  /** «Следующее: № …»: на него уходит фокус после разбора записи. */
+  nextLinkRef?: Ref<HTMLAnchorElement>;
   /** «Сейчас» для «сколько в очереди»: момент получения очереди. */
   queueUpdatedAt: number;
   freshness: ReactNode;
@@ -98,6 +101,7 @@ export function TaskHeader({
         })}
         {place.next !== null && (
           <Link
+            ref={nextLinkRef}
             to={operatorTaskPath(place.next.number)}
             state={{ search: visit?.search ?? '', reason: place.next.reason } satisfies QueueVisit}
             className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'sm:ml-auto')}

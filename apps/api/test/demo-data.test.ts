@@ -10,6 +10,7 @@ import {
   operatorQueueSchema,
   operatorTaskCardSchema,
   operatorTaskListSchema,
+  type OperatorTaskCard,
   type OperatorTaskListItem,
   TASK_STATUSES,
   type TaskStatus,
@@ -18,7 +19,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApiApp } from '../src/api-app.js';
 import { DEMO_ACCOUNTS } from '../src/auth/demo-accounts.js';
-import { emulatorConsole } from './support/emulator-console.js';
+import { type EmulatorOperationSummary, emulatorConsole } from './support/emulator-console.js';
 import { freePort } from './support/exchange-stand.js';
 import { http } from './support/http.js';
 import {
@@ -35,6 +36,13 @@ const EXECUTOR_TOKEN = 'test-executor-token';
 const BLOCKED_RECIPIENTS = 'RCP-018,RCP-024';
 /** Причины очереди, которые есть в демо-данных. */
 const DEMO_QUEUE_REASONS = ['no_result', 'format_error', 'contradiction', 'after_close'] as const;
+/**
+ * Начало ключа операции для поиска на пульте. Ключ — UUIDv7: первые 6 знаков — время создания
+ * с шагом ~4,7 ч, поэтому 5000 заданий за 30 дней — это ~150 запросов по десяткам операций.
+ * Пульт ищет часть ключа где угодно в нём: изредка в ответ попадает и другая операция, сверке
+ * она не мешает.
+ */
+const KEY_PREFIX_LENGTH = 6;
 
 /**
  * Какой должна быть операция эмулятора у задания в этом техническом состоянии. Принятую операцию
@@ -101,10 +109,31 @@ describe('Демо-данные', () => {
 
   const emulatorApi = () => emulatorConsole(executorUrl());
 
+  /**
+   * Операции эмулятора по ключам: запрос на каждое начало ключа, а не на каждую операцию.
+   * 5000 запросов по одной операции шли больше минуты, а под нагрузкой — дольше срока проверки.
+   */
+  const emulatorOperations = async (keys: string[]) => {
+    const operations = new Map<string, EmulatorOperationSummary>();
+    for (const prefix of new Set(keys.map((key) => key.slice(0, KEY_PREFIX_LENGTH)))) {
+      const found = await emulatorApi().findOperations(prefix);
+      // Пульт отдаёт не больше EMULATOR_LIST_LIMIT за запрос: лишние выпали бы из сверки молча.
+      expect(found.items.length, `операции с началом ключа ${prefix}`).toBe(found.total);
+      for (const operation of found.items) operations.set(operation.operationKey, operation);
+    }
+    return operations;
+  };
+
   const operatorTasks = async (query: string) => {
     const response = await http(app).get(`/api/operator/tasks?${query}`).set('Cookie', operator);
     expect(response.status).toBe(200);
     return operatorTaskListSchema.parse(response.body);
+  };
+
+  const operatorCard = async (number: number) => {
+    const response = await http(app).get(`/api/operator/tasks/${number}`).set('Cookie', operator);
+    expect(response.status).toBe(200);
+    return operatorTaskCardSchema.parse(response.body);
   };
 
   const queue = async () => {
@@ -196,31 +225,23 @@ describe('Демо-данные', () => {
     );
     expect(counters.needsAction).toBeGreaterThan(0);
 
-    const rejected = await operatorTasks('status=rejected&size=100');
-    const cards = [];
-    for (const task of rejected.items) {
-      const response = await http(app)
-        .get(`/api/operator/tasks/${task.number}`)
-        .set('Cookie', operator);
-      cards.push(operatorTaskCardSchema.parse(response.body));
+    // Карточки читаются до первой заменённой: заменена почти каждая отклонённая.
+    let replaced: OperatorTaskCard | undefined;
+    for (const task of (await operatorTasks('status=rejected&size=100')).items) {
+      const card = await operatorCard(task.number);
+      if (card.replacedByNumber !== null) {
+        replaced = card;
+        break;
+      }
     }
-    const replaced = cards.filter((card) => card.replacedByNumber !== null);
-    expect(replaced.length).toBeGreaterThan(0);
-    const corrected = operatorTaskCardSchema.parse(
-      (
-        await http(app)
-          .get(`/api/operator/tasks/${replaced[0]!.replacedByNumber}`)
-          .set('Cookie', operator)
-      ).body,
-    );
-    expect(corrected.replacesNumber).toBe(replaced[0]!.number);
+    expect(replaced).toBeDefined();
+    const corrected = await operatorCard(replaced!.replacedByNumber!);
+    expect(corrected.replacesNumber).toBe(replaced!.number);
   });
 
   it('у выполненного задания есть попытка, сведения, журнал действий и хронология со временем исполнения', async () => {
     const [done] = (await operatorTasks('status=done&size=25')).items;
-    const card = operatorTaskCardSchema.parse(
-      (await http(app).get(`/api/operator/tasks/${done!.number}`).set('Cookie', operator)).body,
-    );
+    const card = await operatorCard(done!.number);
     const types = new Set(card.journal.map((entry) => entry.type));
     expect([...types]).toEqual(expect.arrayContaining(['attempt', 'info', 'action']));
     expect(card.result).not.toBeNull();
@@ -245,17 +266,17 @@ describe('Демо-данные', () => {
     for (let page = 1; tasks.length < 5000; page += 1) {
       tasks.push(...(await operatorTasks(`size=100&page=${page}&sort=number`)).items);
     }
+    const operations = await emulatorOperations(tasks.map((task) => task.operationKey));
     const mismatches: string[] = [];
-    await inBatches(tasks, 5, async (task) => {
-      const operation = await emulatorApi().operation(task.operationKey);
-      const actual = operation && {
-        state: operation.state,
-        executionCount: operation.executionCount,
-      };
+    for (const task of tasks) {
+      const operation = operations.get(task.operationKey);
+      const actual = operation
+        ? { state: operation.state, executionCount: operation.executionCount }
+        : null;
       if (!operationMatches(EXPECTED_OPERATION[task.techState], actual)) {
         mismatches.push(`№ ${task.number} ${task.techState}: ${JSON.stringify(actual)}`);
       }
-    });
+    }
     expect(mismatches).toEqual([]);
 
     const withOperation = tasks.filter((task) => EXPECTED_OPERATION[task.techState] !== null);
@@ -268,9 +289,7 @@ describe('Демо-данные', () => {
       ...(await operatorTasks('status=rejected&size=25')).items,
     ];
     for (const task of sample) {
-      const card = operatorTaskCardSchema.parse(
-        (await http(app).get(`/api/operator/tasks/${task.number}`).set('Cookie', operator)).body,
-      );
+      const card = await operatorCard(task.number);
       const operation = await emulatorApi().operation(task.operationKey);
       expect(
         card.result && {
@@ -344,10 +363,4 @@ describe('Демо-данные', () => {
 /** Логин инициатора задания по имени в списке оператора. */
 function loginOf(task: OperatorTaskListItem): string {
   return DEMO_ACCOUNTS.find((account) => account.displayName === task.initiator.name)?.login ?? '';
-}
-
-async function inBatches<T>(items: T[], size: number, run: (item: T) => Promise<void>) {
-  for (let i = 0; i < items.length; i += size) {
-    await Promise.all(items.slice(i, i + size).map(run));
-  }
 }
