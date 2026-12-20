@@ -1,5 +1,4 @@
-import type { OperatorTaskListItem, OperatorTaskSortField } from '@obmen/contracts';
-import { Link } from 'react-router';
+import type { OperatorTaskListItem, OperatorTaskSortField, TaskStatus } from '@obmen/contracts';
 import { TaskStatusBadge } from '@/entities/task';
 import { operatorTaskPath } from '@/shared/config/routes';
 import {
@@ -10,34 +9,39 @@ import {
 } from '@/shared/lib/format';
 import { Moment } from '@/shared/ui/moment';
 import { createServerColumnHelper } from '@/shared/ui/server-table';
+import { RowLink } from './RowLinks';
 
 const column = createServerColumnHelper<OperatorTaskListItem>();
 
 /**
+ * Статусы, у которых больше одного технического состояния: только у них оно что-то добавляет
+ * к отметке статуса (F28, как в строке очереди). У остальных строка таблицы — в одну линию.
+ */
+const STATUSES_WITH_SEVERAL_STATES: ReadonlySet<TaskStatus> = new Set(['sending', 'closed']);
+
+/**
  * Столбцы «Всех заданий». `id` сортируемого столбца — поле сортировки API: состояние
  * сортировки таблицы прямо переводится в параметр `sort`. Статус и техническое состояние
- * в одном столбце: техническое состояние уточняет статус.
+ * в одном столбце: техническое состояние второй строкой, где оно уточняет статус. Номер — ссылка
+ * и точка фокуса строки ({@link RowLink}).
  */
 export const operatorTasksColumns = column.columns([
   column.accessor('number', {
     id: 'number' satisfies OperatorTaskSortField,
     header: 'Номер',
     sortDescFirst: true,
-    meta: { width: 'w-28' },
-    cell: ({ getValue }) => (
-      <Link
-        to={operatorTaskPath(getValue())}
-        className="font-medium underline-offset-4 hover:underline"
-      >
+    meta: { width: 'w-24' },
+    cell: ({ getValue, row }) => (
+      <RowLink rowId={row.id} to={operatorTaskPath(getValue())} className="font-medium">
         {formatTaskNumber(getValue())}
-      </Link>
+      </RowLink>
     ),
   }),
   column.accessor((task) => task.initiator.name, {
     id: 'initiator',
     header: 'Инициатор',
     enableSorting: false,
-    meta: { width: 'w-40' },
+    meta: { width: 'w-40', className: 'hidden lg:table-cell' },
     cell: ({ getValue }) => (
       <span className="block truncate" title={getValue()}>
         {getValue()}
@@ -58,21 +62,23 @@ export const operatorTasksColumns = column.columns([
     id: 'amount' satisfies OperatorTaskSortField,
     header: 'Сумма',
     sortDescFirst: true,
-    meta: { align: 'end', width: 'w-36' },
+    meta: { align: 'end', width: 'w-32' },
     cell: ({ getValue }) => formatAmount(getValue()),
   }),
   column.accessor('status', {
     id: 'status' satisfies OperatorTaskSortField,
     header: 'Статус',
-    meta: { width: 'w-64' },
+    meta: { width: 'w-72' },
     cell: ({ row }) => {
       const task = row.original;
       return (
-        <span className="flex flex-col items-start gap-1">
+        <span className="flex flex-col items-start gap-0.5">
           <TaskStatusBadge status={task.status} />
-          <span className="text-xs whitespace-normal text-muted-foreground">
-            {task.techStateLabel} · <Moment since={task.techStateSince} />
-          </span>
+          {STATUSES_WITH_SEVERAL_STATES.has(task.status) && (
+            <span className="type-table-secondary whitespace-normal text-muted-foreground">
+              {task.techStateLabel} · <Moment since={task.techStateSince} />
+            </span>
+          )}
         </span>
       );
     },
@@ -81,7 +87,7 @@ export const operatorTasksColumns = column.columns([
     id: 'updatedAt' satisfies OperatorTaskSortField,
     header: 'Изменено',
     sortDescFirst: true,
-    meta: { width: 'w-44' },
+    meta: { width: 'w-40', className: 'hidden md:table-cell' },
     cell: ({ getValue }) => (
       <time dateTime={getValue()} title={formatDateTime(getValue())}>
         {formatShortDateTime(getValue())}
