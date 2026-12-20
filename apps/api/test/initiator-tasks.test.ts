@@ -1,8 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import {
+  alreadyReplacedDetailsSchema,
   apiErrorSchema,
   type CreateTaskRequest,
+  initiatorCountersSchema,
   initiatorTaskCardSchema,
+  initiatorTaskListSchema,
+  operatorTaskCardSchema,
   recipientListSchema,
   similarTaskDetailsSchema,
   submissionKeyReusedDetailsSchema,
@@ -21,6 +25,7 @@ describe('Создание задания и карточка инициатор
   let otherInitiator: string;
   let operator: string;
   let recipients: number[];
+  let recipientCodes: Map<number, string>;
   let nextRecipient = 0;
 
   beforeAll(async () => {
@@ -29,20 +34,25 @@ describe('Создание задания и карточка инициатор
     otherInitiator = await signIn(api.app, DEMO_LOGINS.otherInitiator);
     operator = await signIn(api.app, DEMO_LOGINS.operator);
     const list = await http(api.app).get('/api/recipients').set('Cookie', initiator);
-    recipients = recipientListSchema.parse(list.body).items.map((item) => item.id);
+    const items = recipientListSchema.parse(list.body).items;
+    recipients = items.map((item) => item.id);
+    recipientCodes = new Map(items.map((item) => [item.id, item.code]));
   });
 
   afterAll(async () => {
     await api.close();
   });
 
-  /** Заполненная форма: у каждой проверки свой получатель, чтобы похожие задания не пересекались. */
+  /**
+   * Заполненная форма: у каждой проверки свой получатель, чтобы похожие задания не пересекались.
+   * После круга по справочнику получатели повторяются с другой суммой.
+   */
   function form(overrides: Partial<CreateTaskRequest> = {}): CreateTaskRequest {
-    const recipientId = recipients[nextRecipient++ % recipients.length] ?? 0;
+    const n = nextRecipient++;
     return {
       submissionKey: randomUUID(),
-      recipientId,
-      amountKopecks: 1_250_00,
+      recipientId: recipients[n % recipients.length] ?? 0,
+      amountKopecks: 1_250_00 + Math.floor(n / recipients.length),
       purpose: 'Оплата по договору № 17 за декабрь',
       ...overrides,
     };
@@ -296,6 +306,213 @@ describe('Создание задания и карточка инициатор
           closedBy: 'Татьяна Белова',
         },
       });
+    });
+  });
+
+  describe('исправленное задание (ADR-0011)', () => {
+    /** Своё задание «Отклонено» с содержанием формы: так его видит инициатор после отказа. */
+    async function rejectedTask(
+      body: CreateTaskRequest,
+      initiatorLogin: string = DEMO_LOGINS.initiator,
+    ) {
+      const now = new Date().toISOString();
+      const db = createDatabase(api.databaseUrl);
+      try {
+        return await insertTask(db, {
+          initiator: initiatorLogin,
+          recipientCode: recipientCodes.get(body.recipientId) ?? '',
+          amountKopecks: body.amountKopecks,
+          state: 'rejected',
+          createdAt: now,
+          updatedAt: now,
+        });
+      } finally {
+        await db.destroy();
+      }
+    }
+
+    function operatorCard(number: number) {
+      return http(api.app)
+        .get(`/api/operator/tasks/${number}`)
+        .set('Cookie', operator)
+        .then((response) => operatorTaskCardSchema.parse(response.body));
+    }
+
+    async function needsAction() {
+      const response = await http(api.app).get('/api/initiator/counters').set('Cookie', initiator);
+      return initiatorCountersSchema.parse(response.body).needsAction;
+    }
+
+    it('создаётся вместо своего отклонённого с новым ключом операции; ссылки «Заменяет» и «Заменено» — в карточках инициатора и оператора, заменённое больше не требует действия', async () => {
+      const body = form({ amountKopecks: 2_000_000_00 });
+      const replaced = await rejectedTask(body);
+      const needsActionBefore = await needsAction();
+
+      const response = await create({
+        ...body,
+        amountKopecks: 900_000_00,
+        replacesNumber: replaced,
+      });
+
+      expect(response.status).toBe(201);
+      const corrected = initiatorTaskCardSchema.parse(response.body);
+      expect(corrected).toMatchObject({
+        status: 'sending',
+        amountKopecks: 900_000_00,
+        replacesNumber: replaced,
+        replacedByNumber: null,
+      });
+
+      const original = initiatorTaskCardSchema.parse((await card(replaced)).body);
+      expect(original).toMatchObject({
+        status: 'rejected',
+        actionRequired: false,
+        actionLine: 'Ваше действие: не требуется',
+        text: [
+          `Исполнитель отказал: Сумма больше лимита. Заменено исправленным заданием № ${corrected.number}.`,
+        ],
+        rejection: { code: 'amount_over_limit', text: 'Сумма больше лимита' },
+        replacesNumber: null,
+        replacedByNumber: corrected.number,
+      });
+      expect(original.timeline.at(-1)).toMatchObject({
+        kind: 'replaced',
+        text: [`Заменено исправленным заданием № ${corrected.number}`],
+      });
+
+      const [originalForOperator, correctedForOperator] = [
+        await operatorCard(replaced),
+        await operatorCard(corrected.number),
+      ];
+      expect(originalForOperator).toMatchObject({
+        replacesNumber: null,
+        replacedByNumber: corrected.number,
+      });
+      expect(correctedForOperator).toMatchObject({
+        replacesNumber: replaced,
+        replacedByNumber: null,
+      });
+      expect(correctedForOperator.operationKey).not.toBe(originalForOperator.operationKey);
+      // Повторно отправить отклонённое оператор не может и после замены (ADR-0011).
+      expect(
+        originalForOperator.actions.find((action) => action.action === 'retry_now'),
+      ).toMatchObject({
+        action: 'retry_now',
+        available: false,
+        reason:
+          'Отклонённое задание повторно не отправляется: исправить его может только инициатор, создав исправленное задание.',
+      });
+
+      expect(await needsAction()).toBe(needsActionBefore - 1);
+      const list = await http(api.app)
+        .get('/api/initiator/tasks?needsAction=true&size=100')
+        .set('Cookie', initiator);
+      const numbers = initiatorTaskListSchema.parse(list.body).items.map((item) => item.number);
+      expect(numbers).not.toContain(replaced);
+    });
+
+    it('заменяемое задание не считается похожим, другое похожее — считается', async () => {
+      const body = form();
+      const replaced = await rejectedTask(body);
+
+      const sameContent = await create({ ...body, replacesNumber: replaced });
+
+      expect(sameContent.status).toBe(201);
+
+      const other = form();
+      const similar = initiatorTaskCardSchema.parse((await create(other)).body);
+      const otherReplaced = await rejectedTask(other);
+
+      const response = await create({
+        ...other,
+        submissionKey: randomUUID(),
+        replacesNumber: otherReplaced,
+      });
+
+      expect(response.status).toBe(409);
+      const error = apiErrorSchema.parse(response.body);
+      expect(similarTaskDetailsSchema.parse(error.details).similarTask.number).toBe(similar.number);
+    });
+
+    it('вторая замена того же задания — 422 со ссылкой на исправленное; повтор той же формы — 200 с тем же заданием', async () => {
+      const body = form();
+      const replaced = await rejectedTask(body);
+      const first = await create({ ...body, replacesNumber: replaced });
+      const corrected = initiatorTaskCardSchema.parse(first.body);
+
+      const again = await create({ ...body, replacesNumber: replaced });
+      const second = await create({
+        ...body,
+        submissionKey: randomUUID(),
+        amountKopecks: body.amountKopecks + 1,
+        replacesNumber: replaced,
+      });
+
+      expect(again.status).toBe(200);
+      expect(initiatorTaskCardSchema.parse(again.body).number).toBe(corrected.number);
+      expect(second.status).toBe(422);
+      const error = apiErrorSchema.parse(second.body);
+      expect(error).toMatchObject({
+        code: 'action_unavailable',
+        message: `Задание № ${replaced} уже заменено исправленным заданием № ${corrected.number}.`,
+      });
+      expect(alreadyReplacedDetailsSchema.parse(error.details).replacedBy).toEqual({
+        number: corrected.number,
+        createdAt: corrected.createdAt,
+      });
+      expect(initiatorTaskCardSchema.parse((await card(replaced)).body).replacedByNumber).toBe(
+        corrected.number,
+      );
+    });
+
+    it('тот же ключ формы с другим заменяемым заданием — 409 submission_key_reused', async () => {
+      const body = form();
+      const replaced = await rejectedTask(body);
+      await create({ ...body, separateTask: true });
+
+      const response = await create({ ...body, separateTask: true, replacesNumber: replaced });
+
+      expect(response.status).toBe(409);
+      expect(apiErrorSchema.parse(response.body).code).toBe('submission_key_reused');
+    });
+
+    it('чужое и несуществующее задание — 404; не отклонённое — 422 со статусом', async () => {
+      const body = form();
+      const foreign = await rejectedTask(body, DEMO_LOGINS.otherInitiator);
+      const sending = initiatorTaskCardSchema.parse((await create(form())).body);
+
+      const responses = {
+        foreign: await create({ ...body, replacesNumber: foreign }),
+        missing: await create({ ...form(), replacesNumber: 999_999 }),
+        sending: await create({ ...form(), replacesNumber: sending.number }),
+      };
+
+      for (const [response, number] of [
+        [responses.foreign, foreign],
+        [responses.missing, 999_999],
+      ] as const) {
+        expect(response.status).toBe(404);
+        expect(response.body).toEqual({
+          code: 'not_found',
+          message: `Задание № ${number} не найдено`,
+        });
+      }
+      expect(responses.sending.status).toBe(422);
+      expect(responses.sending.body).toEqual({
+        code: 'action_unavailable',
+        message: `Исправленное задание создаётся только вместо отклонённого, а задание № ${sending.number} — «Передаётся».`,
+      });
+    });
+
+    it('номер заменяемого задания не числом от 1 — 400 validation_error', async () => {
+      for (const replacesNumber of [0, 1.5, '12']) {
+        const response = await create({ ...form(), replacesNumber });
+
+        expect(response.status).toBe(400);
+        expect(apiErrorSchema.parse(response.body).details).toMatchObject({
+          issues: [{ path: ['replacesNumber'] }],
+        });
+      }
     });
   });
 

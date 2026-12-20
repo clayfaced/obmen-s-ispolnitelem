@@ -2,6 +2,7 @@ import type { Insertable } from 'kysely';
 import {
   attemptSummary,
   messageSummary,
+  replacedSummary,
   statusQuerySummary,
   unparsedMessageSummary,
 } from '../audit/exchange-texts.js';
@@ -298,7 +299,7 @@ export class TaskStory {
       at,
       actorId: this.task.initiatorId,
       action: 'replaced',
-      summary: `Заменено исправленным заданием № ${number}`,
+      summary: replacedSummary(number),
     });
   }
 

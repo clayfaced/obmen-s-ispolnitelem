@@ -28,7 +28,8 @@ export function RecipientCombobox({
   onBlur,
   invalid,
 }: RecipientComboboxProps) {
-  const [inputValue, setInputValue] = useState('');
+  // Форма исправленного задания открывается с получателем: его название сразу в поле.
+  const [inputValue, setInputValue] = useState(value?.name ?? '');
   // Пока в поле название выбранного получателя, список показывает весь справочник.
   const search = value !== null && inputValue === value.name ? '' : inputValue.trim();
   const recipients = useQuery({

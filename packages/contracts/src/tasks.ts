@@ -14,6 +14,9 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   closed: 'Закрыто без подтверждения',
 };
 
+/** Наибольший номер задания: столбец `integer`. */
+export const MAX_TASK_NUMBER = 2_147_483_647;
+
 /** Момент времени в ответах API: ISO 8601 в UTC. Интерфейс показывает его в поясе браузера. */
 export const isoDateTimeSchema = z.iso.datetime({ offset: true });
 

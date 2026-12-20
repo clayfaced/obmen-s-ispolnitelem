@@ -1,7 +1,7 @@
 import type { InitiatorTaskListItem, InitiatorTaskSortField } from '@obmen/contracts';
 import { TriangleAlertIcon } from 'lucide-react';
 import { Link } from 'react-router';
-import { TaskStatusBadge } from '@/entities/task';
+import { CreateCorrectedLink, TaskStatusBadge } from '@/entities/task';
 import { initiatorTaskPath } from '@/shared/config/routes';
 import {
   formatAmount,
@@ -83,8 +83,8 @@ export const myTasksColumns = column.columns([
 
 /**
  * Статус строки и то, что к нему относится: у «Закрыто без подтверждения» — значок
- * предупреждения с подсказкой, у задания, которое ждёт действия, — отметка об этом
- * (там же встанет «Создать исправленное»).
+ * предупреждения с подсказкой, у задания, которое ждёт действия, — «Создать исправленное».
+ * Ссылка в строке не открывает карточку: `onRowClick` пропускает ссылки.
  */
 function TaskStatus({ task }: { task: InitiatorTaskListItem }) {
   return (
@@ -98,9 +98,7 @@ function TaskStatus({ task }: { task: InitiatorTaskListItem }) {
           className="text-warning"
         />
       )}
-      {task.actionRequired && (
-        <span className="text-xs text-destructive">требуется ваше действие</span>
-      )}
+      {task.actionRequired && <CreateCorrectedLink number={task.number} />}
     </span>
   );
 }

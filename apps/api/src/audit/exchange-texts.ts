@@ -82,3 +82,8 @@ export function messageSummary(info: ExecutorInfo, verdict: Verdict): string {
 export function unparsedMessageSummary(result: Exclude<MessageParseResult, 'parsed'>): string {
   return `Сообщение исполнителя: ${UNPARSED_LABELS[result]}`;
 }
+
+/** Суть записи у отклонённого задания, которое заменило исправленное (ADR-0011). */
+export function replacedSummary(correctedNumber: number): string {
+  return `Заменено исправленным заданием № ${correctedNumber}`;
+}
