@@ -4,6 +4,8 @@ import {
   type OperatorTaskActionRequest,
   type OperatorTaskCard,
   operatorTaskCardSchema,
+  type QueryStateResult,
+  queryStateResultSchema,
   taskChangedDetailsSchema,
 } from '@obmen/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -15,14 +17,16 @@ import {
   operatorQueueQuery,
   operatorTaskCardQuery,
 } from '@/shared/api';
+import { ACTION_DONE_TEXT } from '../model/action-done';
 
 /**
  * Маршрут каждого действия над заданием, которое интерфейс умеет выполнять:
  * `POST /api/operator/tasks/{number}/<маршрут>`. Новое действие — строка здесь и текст итога
- * в `ACTION_DONE_TEXT`.
+ * в `ACTION_DONE_TEXT`; итог «Запросить состояние» присылает сервер.
  */
 const TASK_ACTION_ROUTES = {
   retry_now: 'retry-now',
+  query_state: 'query-state',
 } as const satisfies Partial<Record<OperatorAction, string>>;
 
 /** Действие над заданием, у которого в интерфейсе есть маршрут. */
@@ -35,9 +39,26 @@ export interface TaskActionRequest {
   body: OperatorTaskActionRequest;
 }
 
+/** Действие выполнено: новая карточка и что сказать оператору одной строкой. */
+interface TaskActionDone {
+  card: OperatorTaskCard;
+  text: string;
+  /**
+   * `false` — действие выполнено, но исполнитель не ответил на запрос состояния: итог —
+   * предупреждение, а не «сделано».
+   */
+  ok: boolean;
+}
+
+/** Исходы запроса состояния, при которых ответа исполнителя нет. */
+const UNANSWERED: ReadonlySet<QueryStateResult['query']['outcome']> = new Set([
+  'temporary_failure',
+  'unparsed',
+]);
+
 /** Итог действия оператора для интерфейса. */
 export type TaskActionResult =
-  | { kind: 'done'; card: OperatorTaskCard }
+  | ({ kind: 'done' } & TaskActionDone)
   /** `409 task_changed`: действие не выполнено, свежая карточка уже в кэше. */
   | {
       kind: 'changed';
@@ -61,12 +82,20 @@ export type TaskActionResult =
 export function useTaskAction(): (request: TaskActionRequest) => Promise<TaskActionResult> {
   const queryClient = useQueryClient();
   const { mutateAsync } = useMutation({
-    mutationFn: ({ number, action, body }: TaskActionRequest) =>
-      apiRequest(`/api/operator/tasks/${number}/${TASK_ACTION_ROUTES[action]}`, {
-        method: 'POST',
-        body,
-        schema: operatorTaskCardSchema,
-      }),
+    mutationFn: async ({ number, action, body }: TaskActionRequest): Promise<TaskActionDone> => {
+      const path = `/api/operator/tasks/${number}/${TASK_ACTION_ROUTES[action]}`;
+      // «Запросить состояние» отвечает карточкой и итогом запроса: что ответил исполнитель.
+      if (action === 'query_state') {
+        const { card, query } = await apiRequest(path, {
+          method: 'POST',
+          body,
+          schema: queryStateResultSchema,
+        });
+        return { card, text: query.text, ok: !UNANSWERED.has(query.outcome) };
+      }
+      const card = await apiRequest(path, { method: 'POST', body, schema: operatorTaskCardSchema });
+      return { card, text: ACTION_DONE_TEXT[action](card), ok: true };
+    },
   });
 
   return useCallback(
@@ -77,10 +106,10 @@ export function useTaskAction(): (request: TaskActionRequest) => Promise<TaskAct
         void queryClient.invalidateQueries({ queryKey: operatorCountersQuery.queryKey });
       };
       try {
-        const card = await mutateAsync(request);
-        queryClient.setQueryData(cardKey, card);
+        const done = await mutateAsync(request);
+        queryClient.setQueryData(cardKey, done.card);
         refreshQueue();
-        return { kind: 'done', card };
+        return { kind: 'done', ...done };
       } catch (error) {
         refreshQueue();
         const changed =

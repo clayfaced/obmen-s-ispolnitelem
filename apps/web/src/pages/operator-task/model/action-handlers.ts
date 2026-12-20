@@ -1,7 +1,6 @@
 import type { OperatorAction, OperatorTaskCard, TechState } from '@obmen/contracts';
 import { useEffect, useRef, useState } from 'react';
 import {
-  ACTION_DONE_TEXT,
   type ActionHandler,
   type RoutedTaskAction,
   type TaskActionResult,
@@ -11,9 +10,12 @@ import {
 /** Действия над заданием из колонки «Действия»; «Отметить разобранным» — у записи очереди. */
 export type TaskAction = Exclude<OperatorAction, 'resolve'>;
 
-/** Итог последнего действия карточки: что сделано или почему не выполнено. */
+/**
+ * Итог последнего действия карточки: что сделано или почему не выполнено. У «сделано» `ok: false`
+ * — действие выполнено, но исполнитель не ответил на запрос состояния.
+ */
 export type CardActionOutcome =
-  { kind: 'done'; text: string } | Exclude<TaskActionResult, { kind: 'done' }>;
+  { kind: 'done'; text: string; ok: boolean } | Exclude<TaskActionResult, { kind: 'done' }>;
 
 export interface CardActionHandlers {
   task: Partial<Record<TaskAction, ActionHandler>>;
@@ -58,9 +60,7 @@ export function useCardActionHandlers(task: OperatorTaskCard): CardActionHandler
           running.current = false;
           setPending(null);
           setOutcome(
-            result.kind === 'done'
-              ? { kind: 'done', text: ACTION_DONE_TEXT[action](result.card) }
-              : result,
+            result.kind === 'done' ? { kind: 'done', text: result.text, ok: result.ok } : result,
           );
         },
       );
@@ -68,7 +68,10 @@ export function useCardActionHandlers(task: OperatorTaskCard): CardActionHandler
   });
 
   return {
-    task: { retry_now: handler('retry_now') },
+    task: {
+      retry_now: handler('retry_now'),
+      query_state: handler('query_state'),
+    },
     outcome,
     dismissOutcome: () => setOutcome(null),
   };
