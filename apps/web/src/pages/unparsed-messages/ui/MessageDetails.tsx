@@ -4,6 +4,7 @@ import { OperatorTaskLink } from '@/entities/task';
 import { formatPreciseDateTime, formatTaskNumber } from '@/shared/lib/format';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Detail, DetailList } from '@/shared/ui/details';
+import { CopyableKey } from '@/shared/ui/copyable-key';
 
 interface MessageDetailsProps {
   message: UnparsedMessage;
@@ -54,7 +55,7 @@ export function MessageDetails({
             {message.operationKey === null ? (
               <span className="text-muted-foreground">не найден в тексте</span>
             ) : (
-              <span className="font-mono text-xs break-all select-all">{message.operationKey}</span>
+              <CopyableKey value={message.operationKey} label="Скопировать ключ операции" />
             )}
           </Detail>
           <Detail term="Задание">
