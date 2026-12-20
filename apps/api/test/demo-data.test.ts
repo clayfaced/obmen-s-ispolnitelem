@@ -41,7 +41,11 @@ interface ConsoleOperation {
   rejection: { code: string; message: string } | null;
 }
 
-/** Какой должна быть операция эмулятора у задания в этом техническом состоянии. */
+/**
+ * Какой должна быть операция эмулятора у задания в этом техническом состоянии. Принятую операцию
+ * со сроком исполнения эмулятор может исполнить в любой момент проверки: приёмника сообщений
+ * у него нет, поэтому приложение об этом не узнает (см. {@link operationMatches}).
+ */
 const EXPECTED_OPERATION: Record<TechState, { state: string; executionCount: number } | null> = {
   awaiting_attempt: null,
   stopped_format_error: null,
@@ -51,6 +55,21 @@ const EXPECTED_OPERATION: Record<TechState, { state: string; executionCount: num
   result_received: { state: 'executed', executionCount: 1 },
   rejection_received: { state: 'rejected', executionCount: 0 },
 };
+
+type OperationSummary = { state: string; executionCount: number } | null;
+
+/**
+ * Операция в ожидаемом состоянии. Принятая может быть уже исполнена ровно один раз: срок
+ * исполнения у части принятых операций наступает через секунды после заполнения.
+ */
+function operationMatches(expected: OperationSummary, actual: OperationSummary): boolean {
+  const same = (a: OperationSummary, b: OperationSummary) =>
+    JSON.stringify(a) === JSON.stringify(b);
+  return (
+    same(expected, actual) ||
+    (expected?.state === 'accepted' && same(actual, { state: 'executed', executionCount: 1 }))
+  );
+}
 
 describe('Демо-данные', () => {
   let appDb: TestDatabase;
@@ -68,8 +87,8 @@ describe('Демо-данные', () => {
   const executorUrl = () => `http://127.0.0.1:${emulatorPort}`;
 
   /**
-   * Эмулятор на том же порту и той же БД. По умолчанию — «на паузе»: цикл исполнения и отправки
-   * раз в минуту, чтобы проверки видели состояние сразу после заполнения.
+   * Эмулятор на том же порту и той же БД. По умолчанию сообщения ему отправлять некуда: приложение
+   * не узнаёт, что эмулятор исполнил операцию, и до старта фоновых процессов данные не меняются.
    */
   const restartEmulator = async (env: Record<string, string> = {}) => {
     await emulator?.close();
@@ -79,7 +98,6 @@ describe('Демо-данные', () => {
         EXECUTOR_TOKEN,
         APP_MESSAGES_URL: 'http://127.0.0.1:9/api/executor/messages',
         BLOCKED_RECIPIENTS,
-        POLL_INTERVAL_MS: '60000',
         ...env,
       },
       emulatorPort,
@@ -234,13 +252,6 @@ describe('Демо-данные', () => {
     for (let page = 1; tasks.length < 5000; page += 1) {
       tasks.push(...(await operatorTasks(`size=100&page=${page}&sort=number`)).items);
     }
-    // Меняться может только принятая операция со сроком исполнения: их — первыми, сразу после
-    // перезапуска эмулятора, пока его первый шаг исполнения через минуту ещё не наступил.
-    const changing = (task: OperatorTaskListItem) =>
-      EXPECTED_OPERATION[task.techState]?.state === 'accepted' ? 0 : 1;
-    tasks.sort((a, b) => changing(a) - changing(b));
-    await restartEmulator();
-
     const mismatches: string[] = [];
     await inBatches(tasks, 5, async (task) => {
       const { status, body } = await consoleApi<ConsoleOperation>(
@@ -248,8 +259,7 @@ describe('Демо-данные', () => {
       );
       const actual =
         status === 404 ? null : { state: body.state, executionCount: body.executionCount };
-      const expected = EXPECTED_OPERATION[task.techState];
-      if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+      if (!operationMatches(EXPECTED_OPERATION[task.techState], actual)) {
         mismatches.push(`№ ${task.number} ${task.techState}: ${JSON.stringify(actual)}`);
       }
     });
