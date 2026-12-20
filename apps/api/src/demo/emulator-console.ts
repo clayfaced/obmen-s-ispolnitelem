@@ -14,7 +14,7 @@ const rulesSchema = z.object({
 const importResultSchema = z.object({ imported: z.number().int(), skipped: z.number().int() });
 
 /**
- * API пульта эмулятора для демо-данных (ADR-0019): готовность, его правила и импорт операций.
+ * API пульта эмулятора для демо-данных (ADR-0019): готовность, его правила, импорт операций и сбои.
  * Адрес — тот же, что у исполнителя (`EXECUTOR_URL`): демо-данные заполняются только с эмулятором.
  */
 export class EmulatorConsole {
@@ -58,6 +58,11 @@ export class EmulatorConsole {
       imported += result.imported;
     }
     return imported;
+  }
+
+  /** Включает сбой пульта для ключа операции до выключения (ADR-0010). */
+  async enableFault(fault: { kind: 'unavailable'; operationKey: string }): Promise<void> {
+    await this.request('POST', '/console/api/faults', fault);
   }
 
   private url(path: string): URL {

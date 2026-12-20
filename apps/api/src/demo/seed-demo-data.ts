@@ -16,10 +16,18 @@ const TABLES = [
   'attempts',
   'status_queries',
   'executor_messages',
+  'reconciliation_runs',
   'executor_info',
   'queue_records',
+  'reconciliation_mismatches',
   'audit_log',
 ] as const;
+
+/**
+ * Таблицы, статистику которых планировщик получает сразу после заполнения: демо-данные и
+ * справочники, заполненные миграциями, — иначе до autovacuum он не знает, сколько в них строк.
+ */
+const ANALYZED_TABLES = [...TABLES, 'users', 'recipients'] as const;
 
 export type DemoSeedResult =
   | { seeded: false; reason: 'production_profile' | 'tasks_exist' }
@@ -35,8 +43,9 @@ export type DemoSeedResult =
     };
 
 /**
- * Заполняет демо-данные (ADR-0019), если заданий ещё нет: 5000 заданий с историями в БД
- * приложения и согласованные с ними операции в эмуляторе через его API импорта. Только
+ * Заполняет демо-данные (ADR-0019), если заданий ещё нет: 5000 заданий с историями и запуски
+ * сверки в БД приложения, согласованные с ними операции в эмуляторе через его API импорта и сбои
+ * пульта для заданий в «Долго не доставляется». Только
  * в демо-профиле: в рабочем исполнитель — настоящая система, импортировать в неё нечего.
  *
  * Всё идёт одной транзакцией: если импорт в эмулятор не удался, заданий тоже нет, и следующий
@@ -89,16 +98,20 @@ export async function seedDemoData(
       await insertRows(trx, 'attempts', rows.attempts);
       await insertRows(trx, 'status_queries', rows.statusQueries);
       await insertRows(trx, 'executor_messages', rows.executorMessages);
+      await insertRows(trx, 'reconciliation_runs', rows.reconciliationRuns);
       await insertRows(trx, 'executor_info', rows.executorInfo);
       await insertRows(trx, 'queue_records', rows.queueRecords);
+      await insertRows(trx, 'reconciliation_mismatches', rows.reconciliationMismatches);
       await insertRows(trx, 'audit_log', rows.auditLog);
     });
     await syncIdentity(trx, 'tasks', 'number');
     for (const table of [
       'status_queries',
       'executor_messages',
+      'reconciliation_runs',
       'executor_info',
       'queue_records',
+      'reconciliation_mismatches',
       'audit_log',
     ] as const) {
       await syncIdentity(trx, table, 'id');
@@ -107,6 +120,10 @@ export async function seedDemoData(
 
     const importStarted = performance.now();
     await emulator.importOperations(rows.operations);
+    // Сбой хранится в БД эмулятора и переживает его перезапуск; повторное включение — замена.
+    for (const operationKey of rows.unavailableKeys) {
+      await emulator.enableFault({ kind: 'unavailable', operationKey });
+    }
     const importMs = performance.now() - importStarted;
 
     const statuses = await trx
@@ -126,7 +143,7 @@ export async function seedDemoData(
   if (result === null) return { seeded: false, reason: 'tasks_exist' };
 
   // Статистика для планировщика сразу, не дожидаясь autovacuum: на этих данных идёт нагрузка.
-  await sql`ANALYZE ${sql.join(TABLES.map((table) => sql.table(table)))}`.execute(db);
+  await sql`ANALYZE ${sql.join(ANALYZED_TABLES.map((table) => sql.table(table)))}`.execute(db);
   return {
     seeded: true,
     ...result,
@@ -161,5 +178,7 @@ async function firstIds(db: Database): Promise<FirstIds> {
     info: await next('executor_info', 'id'),
     queueRecord: await next('queue_records', 'id'),
     audit: await next('audit_log', 'id'),
+    reconciliationRun: await next('reconciliation_runs', 'id'),
+    reconciliationMismatch: await next('reconciliation_mismatches', 'id'),
   };
 }

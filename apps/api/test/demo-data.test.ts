@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 import type { INestApplication } from '@nestjs/common';
 import { type RunningEmulator, startEmulator } from '@obmen/emulator/testing';
 import {
+  auditListSchema,
   initiatorCountersSchema,
   initiatorTaskCardSchema,
   initiatorTaskListSchema,
@@ -12,9 +13,14 @@ import {
   operatorTaskListSchema,
   type OperatorTaskCard,
   type OperatorTaskListItem,
+  QUEUE_REASONS,
+  type ReconciliationMismatch,
+  reconciliationRunListSchema,
+  reconciliationRunSchema,
   TASK_STATUSES,
   type TaskStatus,
   type TechState,
+  unparsedMessageListSchema,
 } from '@obmen/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApiApp } from '../src/api-app.js';
@@ -34,8 +40,15 @@ import { UNTIL } from './support/wait.js';
 
 const EXECUTOR_TOKEN = 'test-executor-token';
 const BLOCKED_RECIPIENTS = 'RCP-018,RCP-024';
-/** Причины очереди, которые есть в демо-данных. */
-const DEMO_QUEUE_REASONS = ['no_result', 'format_error', 'contradiction', 'after_close'] as const;
+/** Расхождения сверки (спецификация, «Сверка»): их разбирает оператор. */
+const DISCREPANCIES = [
+  'done_mismatch',
+  'rejected_executed',
+  'receipt_missing',
+  'unknown_operation',
+  'executed_twice',
+] as const;
+const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * Начало ключа операции для поиска на пульте. Ключ — UUIDv7: первые 6 знаков — время создания
  * с шагом ~4,7 ч, поэтому 5000 заданий за 30 дней — это ~150 запросов по десяткам операций.
@@ -84,8 +97,13 @@ describe('Демо-данные', () => {
   let migrateLogs: LogRecord[];
   let operator: string;
   const workers: RunningEntrypoint[] = [];
-  /** Сколько заданий в «Нет результата» сразу после заполнения. */
+  /** Сколько заданий в «Нет результата» и «Принято исполнителем» сразу после заполнения. */
   let noResultAfterFill: number;
+  let acceptedAfterFill: number;
+  /** Расхождения из запусков сверки в демо-данных: по одному на запись очереди. */
+  let seededDiscrepancies: ReconciliationMismatch[];
+  /** Ключи операций, по которым заложены несовпадения: их состояние у исполнителя другое. */
+  let seededTheirs: Map<string, ReconciliationMismatch['theirs']>;
 
   const executorUrl = () => `http://127.0.0.1:${emulatorPort}`;
 
@@ -142,8 +160,42 @@ describe('Демо-данные', () => {
     return operatorQueueSchema.parse(response.body);
   };
 
-  const groupTotal = async (reason: string) =>
-    (await queue()).groups.find((group) => group.reason === reason)?.total ?? 0;
+  const group = async (reason: string) => {
+    const found = (await queue()).groups.find((candidate) => candidate.reason === reason);
+    if (found === undefined) throw new Error(`Нет группы очереди ${reason}`);
+    return found;
+  };
+
+  const groupTotal = async (reason: string) => (await group(reason)).total;
+
+  /** Открытые записи «Расхождение по сверке» в очереди. */
+  const openDiscrepancyRecords = async () =>
+    (await group('discrepancy')).items.flatMap((item) => item.records.map((record) => record.id));
+
+  const reconciliationRuns = async () => {
+    const response = await http(app)
+      .get('/api/operator/reconciliations?size=25')
+      .set('Cookie', operator);
+    expect(response.status).toBe(200);
+    return reconciliationRunListSchema.parse(response.body);
+  };
+
+  const reconciliationRun = async (id: string) => {
+    const response = await http(app)
+      .get(`/api/operator/reconciliations/${id}`)
+      .set('Cookie', operator);
+    expect(response.status).toBe(200);
+    return reconciliationRunSchema.parse(response.body);
+  };
+
+  const audit = async (query: string) => {
+    const response = await http(app).get(`/api/operator/audit?${query}`).set('Cookie', operator);
+    expect(response.status).toBe(200);
+    return auditListSchema.parse(response.body);
+  };
+
+  const isDiscrepancy = (mismatch: ReconciliationMismatch) =>
+    (DISCREPANCIES as readonly string[]).includes(mismatch.category);
 
   beforeAll(async () => {
     [appDb, emulatorDb, emulatorPort] = await Promise.all([
@@ -161,7 +213,8 @@ describe('Демо-данные', () => {
       EXECUTOR_TOKEN,
     };
     const migrate = await startEntrypoint('src/migrate.ts', migrateEnv).exited;
-    expect(migrate.exitCode, migrate.stderr).toBe(0);
+    // Ошибка заполнения — в логе migrate (JSON), а не в stderr.
+    expect(migrate.exitCode, migrate.stderr || JSON.stringify(migrate.logs.at(-1))).toBe(0);
     migrateLogs = migrate.logs;
 
     app = await createApiApp(
@@ -170,6 +223,19 @@ describe('Демо-данные', () => {
     await app.init();
     operator = await signIn(app, DEMO_LOGINS.operator);
     noResultAfterFill = await groupTotal('no_result');
+    acceptedAfterFill = (await operatorTasks('status=accepted')).total;
+
+    // Запуски сверки в демо-данных — до проверок, которые запускают новую сверку.
+    const mismatches: ReconciliationMismatch[] = [];
+    for (const run of (await reconciliationRuns()).items) {
+      mismatches.push(...(await reconciliationRun(run.id)).mismatches);
+    }
+    seededTheirs = new Map(mismatches.map((mismatch) => [mismatch.operationKey, mismatch.theirs]));
+    const byRecord = new Map<string, ReconciliationMismatch>();
+    for (const mismatch of mismatches.filter(isDiscrepancy)) {
+      byRecord.set(mismatch.record?.id ?? `без записи ${mismatch.id}`, mismatch);
+    }
+    seededDiscrepancies = [...byRecord.values()];
   });
 
   afterAll(async () => {
@@ -199,15 +265,108 @@ describe('Демо-данные', () => {
     expect(totals.done).toBeGreaterThan(5000 * 0.8);
   });
 
-  it('в каждой причине очереди из демо-данных есть задания, есть неразобранные сообщения', async () => {
+  it('в каждой причине очереди есть задания, есть неразобранные сообщения и разобранные', async () => {
     const { groups } = await queue();
-    for (const reason of DEMO_QUEUE_REASONS) {
+    for (const reason of QUEUE_REASONS) {
       expect(groups.find((group) => group.reason === reason)?.total, reason).toBeGreaterThan(0);
     }
     const counters = operatorCountersSchema.parse(
       (await http(app).get('/api/operator/counters').set('Cookie', operator)).body,
     );
     expect(counters.unparsedMessages).toBeGreaterThan(0);
+
+    const resolved = unparsedMessageListSchema.parse(
+      (
+        await http(app)
+          .get('/api/operator/unparsed-messages?state=resolved')
+          .set('Cookie', operator)
+      ).body,
+    );
+    expect(resolved.total).toBeGreaterThan(0);
+    for (const message of resolved.items) {
+      expect(message.resolution?.comment, `сообщение ${message.id}`).toBeTruthy();
+    }
+  });
+
+  it('у задания в «Долго не доставляется» на пульте включён сбой недоступности до выключения', async () => {
+    const slow = await group('slow_delivery');
+    const faults = await emulatorApi().faults();
+
+    expect(slow.items.length).toBeGreaterThan(0);
+    for (const item of slow.items) {
+      expect(item.task?.status).toBe('sending');
+      expect(faults).toContainEqual(
+        expect.objectContaining({
+          kind: 'unavailable',
+          operationKey: item.operationKey,
+          remaining: null,
+        }),
+      );
+    }
+  });
+
+  it('в прошлом два запуска сверки: расхождения пяти видов, разобранные с комментарием и нет', async () => {
+    const history = await reconciliationRuns();
+    expect(history.total).toBe(2);
+    expect(history.items.map((run) => run.state)).toEqual(['completed', 'completed']);
+    // Второй запуск застал разобранное после первого: «уже разобрано», записи заново нет.
+    expect(history.items[0]?.totals?.already_resolved).toBeGreaterThan(0);
+
+    // Каждое расхождение — того вида, что в спецификации, и с теми сторонами, что у вида.
+    const expectEach = (category: string, shape: Record<string, unknown>) => {
+      const found = seededDiscrepancies.filter((mismatch) => mismatch.category === category);
+      expect(found.length, category).toBeGreaterThan(0);
+      for (const mismatch of found) expect(mismatch, category).toMatchObject(shape);
+      return found;
+    };
+    expectEach('done_mismatch', {
+      critical: false,
+      ours: { status: 'done' },
+      theirs: { state: 'accepted', executionCount: 0 },
+    });
+    expectEach('rejected_executed', {
+      critical: true,
+      ours: { status: 'rejected' },
+      theirs: { state: 'executed', executionCount: 1 },
+    });
+    expectEach('executed_twice', {
+      critical: true,
+      theirs: { state: 'executed', executionCount: 2 },
+    });
+    expectEach('unknown_operation', { critical: false, taskNumber: null, ours: null });
+    for (const mismatch of expectEach('receipt_missing', { critical: false, theirs: null })) {
+      expect(mismatch.ours?.receiptAt).not.toBeNull();
+    }
+
+    const resolved = seededDiscrepancies.filter((mismatch) => mismatch.record?.resolution);
+    const open = seededDiscrepancies.filter((mismatch) => mismatch.record?.resolution === null);
+    expect(resolved.length + open.length).toBe(seededDiscrepancies.length);
+    expect(resolved.some((mismatch) => mismatch.critical)).toBe(true);
+    expect(open.some((mismatch) => mismatch.critical)).toBe(true);
+    for (const mismatch of resolved) {
+      expect(mismatch.record?.resolution?.comment, mismatch.summary).toBeTruthy();
+    }
+    // Неразобранные расхождения — в очереди оператора.
+    expect((await openDiscrepancyRecords()).toSorted()).toEqual(
+      open.map((mismatch) => mismatch.record?.id).toSorted(),
+    );
+  });
+
+  it('в истории действия операторов: закрытия, возобновления, ручные повторы, разборы, сверки', async () => {
+    for (const kind of ['closed', 'resumed', 'retry_now', 'resolved', 'reconciliation']) {
+      const entries = await audit(`actor=operators&kind=${kind}&size=100`);
+      expect(entries.total, kind).toBeGreaterThan(0);
+      for (const entry of entries.items) {
+        expect(entry.actor?.role, `${kind} ${entry.id}`).toBe('operator');
+        if (kind === 'closed' || kind === 'resolved') {
+          expect(entry.reason, `${kind} ${entry.id}`).toBeTruthy();
+        }
+      }
+    }
+    const resolved = await audit('actor=operators&kind=resolved&size=100');
+    expect(new Set(resolved.items.map((entry) => entry.object))).toEqual(
+      new Set(['queue_record', 'executor_message']),
+    );
   });
 
   it('у всех трёх инициаторов есть задания; часть отклонённых заменена исправленными', async () => {
@@ -267,20 +426,37 @@ describe('Демо-данные', () => {
       tasks.push(...(await operatorTasks(`size=100&page=${page}&sort=number`)).items);
     }
     const operations = await emulatorOperations(tasks.map((task) => task.operationKey));
+    // У заданий с заложенным расхождением операция такая, какой её увидела сверка.
+    const expected = (task: OperatorTaskListItem): OperationSummary => {
+      if (!seededTheirs.has(task.operationKey)) return EXPECTED_OPERATION[task.techState];
+      const theirs = seededTheirs.get(task.operationKey);
+      return theirs ? { state: theirs.state, executionCount: theirs.executionCount ?? 0 } : null;
+    };
     const mismatches: string[] = [];
     for (const task of tasks) {
       const operation = operations.get(task.operationKey);
       const actual = operation
         ? { state: operation.state, executionCount: operation.executionCount }
         : null;
-      if (!operationMatches(EXPECTED_OPERATION[task.techState], actual)) {
+      if (!operationMatches(expected(task), actual)) {
         mismatches.push(`№ ${task.number} ${task.techState}: ${JSON.stringify(actual)}`);
       }
     }
     expect(mismatches).toEqual([]);
 
-    const withOperation = tasks.filter((task) => EXPECTED_OPERATION[task.techState] !== null);
-    expect(await emulatorApi().operationsTotal()).toBe(withOperation.length);
+    // И операции, которых у нас нет: их нашла сверка.
+    const foreign = seededDiscrepancies.filter((mismatch) => mismatch.taskNumber === null);
+    expect(foreign.length).toBeGreaterThan(0);
+    const foreignOperations = await emulatorOperations(foreign.map((m) => m.operationKey));
+    for (const mismatch of foreign) {
+      expect(foreignOperations.get(mismatch.operationKey)).toMatchObject({
+        state: mismatch.theirs?.state,
+        executionCount: mismatch.theirs?.executionCount,
+      });
+    }
+
+    const withOperation = tasks.filter((task) => expected(task) !== null);
+    expect(await emulatorApi().operationsTotal()).toBe(withOperation.length + foreign.length);
   });
 
   it('результат и отказ у задания и у операции эмулятора совпадают', async () => {
@@ -316,11 +492,39 @@ describe('Демо-данные', () => {
     expect(await emulatorApi().operationsTotal()).toBe(before);
   });
 
+  it('новая сверка за последние 30 дней находит ровно заложенные неразобранные расхождения', async () => {
+    const queuedBefore = (await openDiscrepancyRecords()).toSorted();
+    const now = Date.now();
+
+    const started = await http(app)
+      .post('/api/operator/reconciliations')
+      .set('Cookie', operator)
+      .send({ from: new Date(now - 30 * DAY_MS).toISOString(), to: new Date(now).toISOString() });
+
+    expect(started.status).toBe(201);
+    const run = reconciliationRunSchema.parse(started.body);
+    expect(run.state).toBe('completed');
+    const recordsOf = (mismatches: readonly ReconciliationMismatch[]) =>
+      mismatches.map((mismatch) => `${mismatch.record?.id} ${mismatch.category}`).toSorted();
+    const resolved = seededDiscrepancies.filter((mismatch) => mismatch.record?.resolution);
+    const open = seededDiscrepancies.filter((mismatch) => mismatch.record?.resolution === null);
+    expect(recordsOf(run.mismatches.filter(isDiscrepancy))).toEqual(recordsOf(open));
+    expect(
+      run.mismatches
+        .filter((mismatch) => mismatch.category === 'already_resolved')
+        .map((mismatch) => mismatch.record?.id)
+        .toSorted(),
+    ).toEqual(resolved.map((mismatch) => mismatch.record?.id).toSorted());
+    // Нового в очереди нет: найденное уже стоит в ней.
+    expect((await openDiscrepancyRecords()).toSorted()).toEqual(queuedBefore);
+  });
+
   // Последняя проверка: запускает фоновые процессы, и данные начинают меняться.
   it('после старта фоновых процессов «Передаётся» доходят до итога, «Нет результата» остаются', async () => {
     const noResult = noResultAfterFill;
-    const accepted = (await operatorTasks('status=accepted')).total;
-    expect(accepted).toBeGreaterThan(noResult);
+    // Свежие «Принято исполнителем» исполнятся (сверка выше могла применить их результат раньше).
+    expect(acceptedAfterFill).toBeGreaterThan(noResult);
+    const slowDelivery = await groupTotal('slow_delivery');
 
     // Как в compose: API принимает сообщения эмулятора, эмулятор работает в обычном цикле.
     const server = (await app.listen(0, '127.0.0.1')) as Server;
@@ -341,17 +545,18 @@ describe('Демо-данные', () => {
       await worker.waitForLog((record) => record.msg === 'Фоновый процесс запущен');
     }
 
-    // Остаются «Передаётся» только остановленные ошибкой формата: их повторяет оператор.
+    // Остаются «Передаётся» только остановленные ошибкой формата (их повторяет оператор)
+    // и задания со сбоем недоступности на пульте.
     const formatErrors = await groupTotal('format_error');
     await expect
       .poll(async () => (await operatorTasks('status=sending')).total, UNTIL)
-      .toBe(formatErrors);
+      .toBe(formatErrors + slowDelivery);
     await expect
       .poll(async () => (await operatorTasks('status=accepted')).total, UNTIL)
       .toBe(noResult);
     expect(await groupTotal('no_result')).toBe(noResult);
     const stillWaiting = await operatorTasks('status=accepted&size=100');
-    for (const task of stillWaiting.items) {
+    for (const task of stillWaiting.items.filter((t) => !seededTheirs.has(t.operationKey))) {
       expect(await emulatorApi().operation(task.operationKey)).toMatchObject({
         state: 'accepted',
         executionCount: 0,

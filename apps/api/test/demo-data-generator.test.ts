@@ -15,7 +15,16 @@ const input: DemoInput = {
     amountLimitKopecks: 100_000_000,
     blockedRecipientCodes: ['RCP-018', 'RCP-024'],
   },
-  firstIds: { task: 1, statusQuery: 1, message: 1, info: 1, queueRecord: 1, audit: 1 },
+  firstIds: {
+    task: 1,
+    statusQuery: 1,
+    message: 1,
+    info: 1,
+    queueRecord: 1,
+    audit: 1,
+    reconciliationRun: 1,
+    reconciliationMismatch: 1,
+  },
 };
 
 describe('Генератор демо-данных', () => {
