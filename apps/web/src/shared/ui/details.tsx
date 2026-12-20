@@ -34,7 +34,7 @@ export function Detail({ term, children }: { term: string; children: ReactNode }
   return (
     <>
       <dt className="text-muted-foreground">{term}</dt>
-      <dd className="min-w-0 break-words">{children}</dd>
+      <dd className="min-w-0 break-words text-pretty">{children}</dd>
     </>
   );
 }
