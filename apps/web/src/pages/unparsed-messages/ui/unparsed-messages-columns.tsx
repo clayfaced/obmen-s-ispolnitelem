@@ -1,8 +1,7 @@
 import type { UnparsedMessage, UnparsedMessageState } from '@obmen/contracts';
 import { cn } from 'cn';
 import { CheckIcon } from 'lucide-react';
-import { Link } from 'react-router';
-import { operatorTaskPath } from '@/shared/config/routes';
+import { OperatorTaskLink } from '@/entities/task';
 import { formatEventTime, formatPreciseDateTime, formatTaskNumber } from '@/shared/lib/format';
 import { Badge } from '@/shared/ui/badge';
 import { RowDisclosure } from '@/shared/ui/row-expansion';
@@ -72,12 +71,13 @@ export function unparsedMessagesColumns(state: UnparsedMessageState) {
             <span className="sr-only">нет задания</span>
           </span>
         ) : (
-          <Link
-            to={operatorTaskPath(number)}
+          <OperatorTaskLink
+            number={number}
+            backLabel="К неразобранным сообщениям"
             className="font-medium underline-offset-4 hover:underline"
           >
             {formatTaskNumber(number)}
-          </Link>
+          </OperatorTaskLink>
         );
       },
     }),

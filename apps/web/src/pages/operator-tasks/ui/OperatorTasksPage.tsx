@@ -1,9 +1,10 @@
 import { type OperatorTaskListItem, TECH_STATE_LABELS, TECH_STATES } from '@obmen/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { SquareCheckIcon, SquareIcon } from 'lucide-react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { TaskStatusFilter } from '@/entities/task';
 import { operatorTaskPath } from '@/shared/config/routes';
+import { backToState } from '@/shared/lib/back-to';
 import { useListSearch } from '@/shared/lib/list-search';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Button } from '@/shared/ui/button';
@@ -28,7 +29,7 @@ import {
 } from '../model/operator-tasks-search';
 import { InitiatorFilter } from './InitiatorFilter';
 import { operatorTasksColumns } from './operator-tasks-columns';
-import { RowLinks } from './RowLinks';
+import { BACK_LABEL, RowLinks } from './RowLinks';
 
 const NO_ROWS: OperatorTaskListItem[] = [];
 
@@ -47,6 +48,7 @@ const TECH_STATE_ITEMS = TECH_STATES.map((state) => ({
  */
 export function OperatorTasksPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { search, update, setFilters, setText } = useListSearch(operatorTasksSearchCodec);
   const apiQuery = toApiQuery(search);
   const tasks = useQuery({ ...operatorTasksQuery(apiQuery ?? ''), enabled: apiQuery !== null });
@@ -152,7 +154,11 @@ export function OperatorTasksPage() {
               label="Все задания"
               loading={tasks.isPending}
               pending={tasks.isPlaceholderData}
-              onRowClick={(task) => void navigate(operatorTaskPath(task.number))}
+              onRowClick={(task) =>
+                void navigate(operatorTaskPath(task.number), {
+                  state: backToState(location, BACK_LABEL),
+                })
+              }
               empty={
                 <Empty>
                   <EmptyHeader>
