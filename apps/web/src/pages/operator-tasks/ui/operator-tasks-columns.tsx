@@ -1,4 +1,5 @@
 import type { OperatorTaskListItem, OperatorTaskSortField, TaskStatus } from '@obmen/contracts';
+import { cn } from 'cn';
 import { OperatorTaskLink, TaskStatusBadge, TechStateMoment } from '@/entities/task';
 import {
   formatAmount,
@@ -114,7 +115,7 @@ function NumberLink({ rowId, number }: { rowId: string; number: number }) {
       number={number}
       backLabel={BACK_LABEL}
       {...useRowLink(rowId)}
-      className={textLinkVariants({ className: 'font-medium tabular-nums focus-visible:ring-0' })}
+      className={cn(textLinkVariants(), 'font-medium tabular-nums focus-visible:ring-0')}
     >
       {formatTaskNumber(number)}
     </OperatorTaskLink>
