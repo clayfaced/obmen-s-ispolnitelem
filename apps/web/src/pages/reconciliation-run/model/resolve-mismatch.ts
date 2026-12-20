@@ -1,6 +1,6 @@
 import { queueRecordResolutionSchema, type ReconciliationMismatch } from '@obmen/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useResolveRecord } from '@/entities/operator-action';
+import { useResolveRecord } from '@/features/operator-action';
 import {
   ApiError,
   apiRequest,

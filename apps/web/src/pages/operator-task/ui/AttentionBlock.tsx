@@ -1,7 +1,7 @@
 import type { OpenQueueRecord, OperatorTaskCard } from '@obmen/contracts';
 import { InfoIcon, ListTreeIcon, TriangleAlertIcon } from 'lucide-react';
 import { useId, useRef } from 'react';
-import { OPERATOR_ACTION_ICONS, ResolveForm } from '@/entities/operator-action';
+import { OPERATOR_ACTION_ICONS, ResolveForm } from '@/features/operator-action';
 import { ActionButton } from '@/shared/ui/action-button';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';

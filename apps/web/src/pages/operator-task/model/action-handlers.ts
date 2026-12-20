@@ -11,7 +11,7 @@ import {
   type TaskActionResult,
   useResolveRecord,
   useTaskAction,
-} from '@/entities/operator-action';
+} from '@/features/operator-action';
 
 /** Действия над заданием из колонки «Действия»; «Отметить разобранным» — у записи очереди. */
 export type TaskAction = Exclude<OperatorAction, 'resolve'>;

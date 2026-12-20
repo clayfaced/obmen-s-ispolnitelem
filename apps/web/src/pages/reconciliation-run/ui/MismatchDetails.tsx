@@ -6,7 +6,7 @@ import type {
 import { CircleAlertIcon } from 'lucide-react';
 import { type ReactNode, useRef } from 'react';
 import { Link } from 'react-router';
-import { OPERATOR_ACTION_ICONS, ResolveForm } from '@/entities/operator-action';
+import { OPERATOR_ACTION_ICONS, ResolveForm } from '@/features/operator-action';
 import { operatorTaskPath } from '@/shared/config/routes';
 import { formatDateTime, formatPreciseDateTime, formatTaskNumber } from '@/shared/lib/format';
 import { Alert, AlertTitle } from '@/shared/ui/alert';

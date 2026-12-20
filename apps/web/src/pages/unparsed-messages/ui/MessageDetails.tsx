@@ -1,7 +1,7 @@
 import type { UnparsedMessage } from '@obmen/contracts';
 import { useRef } from 'react';
 import { Link } from 'react-router';
-import { OPERATOR_ACTION_ICONS, ResolveForm } from '@/entities/operator-action';
+import { OPERATOR_ACTION_ICONS, ResolveForm } from '@/features/operator-action';
 import { operatorTaskPath } from '@/shared/config/routes';
 import { formatPreciseDateTime, formatTaskNumber } from '@/shared/lib/format';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';

@@ -1,7 +1,7 @@
 import type { OperatorActionAvailability, OperatorTaskCard } from '@obmen/contracts';
 import { Loader2Icon } from 'lucide-react';
 import { useId } from 'react';
-import { ASKS_BEFORE_RUN, OPERATOR_ACTION_ICONS } from '@/entities/operator-action';
+import { ASKS_BEFORE_RUN, OPERATOR_ACTION_ICONS } from '@/features/operator-action';
 import { ActionButton } from '@/shared/ui/action-button';
 import { Separator } from '@/shared/ui/separator';
 import {

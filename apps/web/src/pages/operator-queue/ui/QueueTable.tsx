@@ -32,7 +32,7 @@ import {
   useState,
 } from 'react';
 import { Link } from 'react-router';
-import { OPERATOR_ACTION_ICONS } from '@/entities/operator-action';
+import { OPERATOR_ACTION_ICONS } from '@/features/operator-action';
 import { QUEUE_REASON_META } from '@/entities/queue-reason';
 import {
   formatAmount,

@@ -4,7 +4,7 @@ import {
   type RoutedTaskAction,
   type TaskActionResult,
   useTaskAction,
-} from '@/entities/operator-action';
+} from '@/features/operator-action';
 import { formatTaskNumber } from '@/shared/lib/format';
 
 /** Действие прямо в строке очереди (решение этапа 6): только у причин, которые уходят сами. */
