@@ -81,7 +81,9 @@ function AppliedByRun({ task }: { task: OperatorTaskCard }) {
 const NEXT_ACTION_LABELS = { attempt: 'попытка', status_query: 'запрос состояния' } as const;
 
 /**
- * Что система сделает сама: «попытка в 12:05», «идёт запрос состояния», «ничего». У закрытого
+ * Что система сделает сама: «попытка в 12:05:30», «идёт запрос состояния», «ничего». Срок —
+ * с секундами: пауза автоповтора считается на секунды, и соседние попытки серии иначе выглядели
+ * бы одновременными (журнал обмена тоже пишет время с секундами). У закрытого
  * задания после окончательного «такой операции нет» — «запросы состояния завершены» (ADR-0016).
  */
 function NextAction({ task, fetchedAt }: { task: OperatorTaskCard; fetchedAt: number }) {
@@ -98,7 +100,7 @@ function NextAction({ task, fetchedAt }: { task: OperatorTaskCard; fetchedAt: nu
   if (Date.parse(nextAction.at) <= fetchedAt) return <>{what} сейчас</>;
   return (
     <>
-      {what} <Moment at={nextAction.at} />
+      {what} <Moment at={nextAction.at} precise />
     </>
   );
 }

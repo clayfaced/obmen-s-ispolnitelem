@@ -1,5 +1,5 @@
 import type { OperatorTaskListItem, OperatorTaskSortField, TaskStatus } from '@obmen/contracts';
-import { TaskStatusBadge } from '@/entities/task';
+import { TaskStatusBadge, TechStateMoment } from '@/entities/task';
 import { operatorTaskPath } from '@/shared/config/routes';
 import {
   formatAmount,
@@ -7,7 +7,6 @@ import {
   formatShortDateTime,
   formatTaskNumber,
 } from '@/shared/lib/format';
-import { Moment } from '@/shared/ui/moment';
 import { createServerColumnHelper } from '@/shared/ui/server-table';
 import { RowLink } from './RowLinks';
 
@@ -76,7 +75,8 @@ export const operatorTasksColumns = column.columns([
           <TaskStatusBadge status={task.status} />
           {STATUSES_WITH_SEVERAL_STATES.has(task.status) && (
             <span className="type-table-secondary whitespace-normal text-muted-foreground">
-              {task.techStateLabel} · <Moment since={task.techStateSince} />
+              {task.techStateLabel} ·{' '}
+              <TechStateMoment state={task.techState} since={task.techStateSince} />
             </span>
           )}
         </span>

@@ -34,12 +34,16 @@ export function formatPreciseDateTime(iso: string): string {
   return format(new Date(iso), 'd MMM yyyy, HH:mm:ss', { locale: ru });
 }
 
-/** «Когда» внутри фразы: сегодня — «в 12:03», в другой день — «18 декабря в 12:03». */
-export function formatWhen(iso: string, now = new Date()): string {
+/**
+ * «Когда» внутри фразы: сегодня — «в 12:03», в другой день — «18 декабря в 12:03». С `precise` —
+ * с секундами («в 12:03:15»): там, где счёт идёт на секунды, например срок следующей попытки.
+ */
+export function formatWhen(iso: string, now = new Date(), precise = false): string {
   const date = new Date(iso);
+  const time = precise ? 'HH:mm:ss' : 'HH:mm';
   return isSameDay(date, now)
-    ? format(date, "'в' HH:mm", { locale: ru })
-    : format(date, "d MMMM 'в' HH:mm", { locale: ru });
+    ? format(date, `'в' ${time}`, { locale: ru })
+    : format(date, `d MMMM 'в' ${time}`, { locale: ru });
 }
 
 /** «С какого момента» внутри фразы: сегодня — «с 12:03», в другой день — «с 18 декабря, 12:03». */
