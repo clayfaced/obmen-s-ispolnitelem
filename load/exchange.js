@@ -10,8 +10,9 @@
  * - до «Выполнено» — от создания до «Выполнено»: весь путь вместе с задержкой исполнения;
  * - доставка результата — от исполнения у исполнителя до «Выполнено» у нас.
  *
- * Итог обмена проверяется по эмулятору (ADR-0022): у каждой операции прогона счётчик исполнений
- * равен 1, и у исполнителя нет операций прогона без задания. Иначе прогон падает (код 99).
+ * Итог обмена проверяется по приложению и эмулятору (ADR-0022): каждое задание, созданное
+ * с ответом 201, нашлось среди заданий прогона; у каждой операции прогона счётчик исполнений равен 1;
+ * у исполнителя нет операций прогона без задания. Иначе прогон падает (код 99).
  *
  * Запуск из корня репозитория: `npm run load:k6:exchange` (см. `load/README.md`). Итог — в выводе
  * и в `load/results/exchange.md`.
@@ -71,6 +72,11 @@ const executedOnce = new Rate('exchange_executed_once');
 const strayOperations = new Counter('exchange_stray_operations');
 const created = new Counter('exchange_created');
 const runTasks = new Counter('exchange_run_tasks');
+/**
+ * Задания, созданные с ответом 201, но не найденные среди заданий прогона: +1 на каждый ответ 201,
+ * после прогона −1 на каждое найденное задание. Не ноль — задание потеряно или лишнее.
+ */
+const lostTasks = new Counter('exchange_lost_tasks');
 const runOperations = new Counter('exchange_run_operations');
 const expectedRejections = new Counter('expected_rejections');
 
@@ -107,6 +113,7 @@ export const options = {
     exchange_executed_once: ['rate==1'],
     exchange_stray_operations: ['count==0'],
     exchange_run_tasks: ['count>0'],
+    exchange_lost_tasks: ['count==0'],
   },
 };
 
@@ -160,7 +167,10 @@ export function create(data) {
     }),
   );
   check(res, { 'create_task: 201 или 409': (r) => r.status === 201 || r.status === 409 });
-  if (res.status === 201) created.add(1);
+  if (res.status === 201) {
+    created.add(1);
+    lostTasks.add(1);
+  }
   if (res.status === 409) expectedRejections.add(1);
 }
 
@@ -218,6 +228,7 @@ export function teardown(data) {
   api.login(OPERATORS[0]);
   const cards = settledRunCards(api, data);
   runTasks.add(cards.length);
+  lostTasks.add(-cards.length);
 
   for (const card of cards) {
     const isDone = card.status === 'done';
@@ -276,7 +287,7 @@ function summaryText(data) {
     '',
     ...ROUTES.table(metrics),
     '',
-    `Создано заданий: ${count('exchange_created')}, ожидаемые отказы (409): ${count('expected_rejections')}. Заданий прогона в приложении: ${count('exchange_run_tasks')}, операций прогона у исполнителя: ${count('exchange_run_operations')}, лишних операций: ${count('exchange_stray_operations')}.`,
+    `Создано заданий (ответ 201): ${count('exchange_created')}, ожидаемые отказы (409): ${count('expected_rejections')}. Заданий прогона в приложении: ${count('exchange_run_tasks')}, разница с созданными: ${count('exchange_lost_tasks')}. Операций прогона у исполнителя: ${count('exchange_run_operations')}, лишних операций: ${count('exchange_stray_operations')}.`,
     `«Выполнено»: ${percent(rate('exchange_done'))}. Исполнено ровно один раз (пульт эмулятора): ${percent(rate('exchange_executed_once'))}. Попыток на задание: медиана ${attemptValues.med ?? '—'}, максимум ${attemptValues.max ?? '—'}.`,
     ...totalsLines(metrics),
     '',
