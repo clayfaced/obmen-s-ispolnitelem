@@ -9,9 +9,9 @@ const ROLE_LABELS: Record<Role, string> = { operator: 'оператор', initia
  * Раскрытая строка: запись целиком — суть и причина без обрезки, вид действия, объект со ссылкой,
  * версия карточки после действия и подробности, как их записало приложение.
  */
-export function EntryDetails({ id, entry }: { id: string; entry: AuditEntry }) {
+export function EntryDetails({ entry }: { entry: AuditEntry }) {
   return (
-    <div id={id} className="grid gap-4 py-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <div className="grid gap-4 py-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <dl className="grid h-fit grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
         <Field term="Время">{formatPreciseDateTime(entry.at)}</Field>
         <Field term="Автор">

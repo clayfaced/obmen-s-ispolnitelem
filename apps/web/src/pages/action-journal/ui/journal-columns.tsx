@@ -1,68 +1,16 @@
 import type { AuditEntry } from '@obmen/contracts';
 import { cn } from 'cn';
-import { ChevronRightIcon } from 'lucide-react';
-import { createContext, use } from 'react';
 import {
   actorName,
   formatEventTime,
   formatPreciseDateTime,
   formatTextParts,
 } from '@/shared/lib/format';
+import { RowDisclosure } from '@/shared/ui/row-expansion';
 import { createServerColumnHelper } from '@/shared/ui/server-table';
 import { AuditObjectRef } from './AuditObjectRef';
 
 const column = createServerColumnHelper<AuditEntry>();
-
-/** Кольцо фокуса кнопки раскрытия: строка таблицы рамку не рисует. */
-const DISCLOSURE =
-  'inline-flex items-center gap-1.5 rounded-sm text-left tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-foreground';
-
-/** Какая запись раскрыта и как раскрыть другую: общее для кнопок раскрытия всех строк. */
-interface Expansion {
-  openId: string | null;
-  toggle: (entry: AuditEntry) => void;
-  /** Идентификатор блока подробностей строки — для `aria-controls`. */
-  detailsIdOf: (entry: AuditEntry) => string;
-}
-
-/**
- * Раскрытие строк приходит в ячейки через контекст, а не в столбцы: столбцы не меняются,
- * поэтому кнопка раскрытия не пересоздаётся при щелчке и фокус остаётся на ней.
- */
-export const ExpansionContext = createContext<Expansion>({
-  openId: null,
-  toggle: () => undefined,
-  detailsIdOf: () => '',
-});
-
-function DisclosureButton({ entry }: { entry: AuditEntry }) {
-  const { openId, toggle, detailsIdOf } = use(ExpansionContext);
-  const open = entry.id === openId;
-  return (
-    <button
-      type="button"
-      aria-expanded={open}
-      aria-controls={open ? detailsIdOf(entry) : undefined}
-      onClick={() => toggle(entry)}
-      className={DISCLOSURE}
-    >
-      <ChevronRightIcon
-        className={cn(
-          'size-4 shrink-0 text-muted-foreground transition-transform duration-150',
-          open && 'rotate-90',
-        )}
-        aria-hidden
-      />
-      <time
-        dateTime={entry.at}
-        title={formatPreciseDateTime(entry.at)}
-        className="max-sm:whitespace-normal"
-      >
-        {formatEventTime(entry.at)}
-      </time>
-    </button>
-  );
-}
 
 /**
  * Столбцы журнала действий. Сортировки нет: новые записи всегда первыми. Время — кнопка
@@ -75,7 +23,17 @@ export const journalColumns = column.columns([
     header: 'Время',
     enableSorting: false,
     meta: { width: 'w-28 sm:w-44' },
-    cell: ({ row }) => <DisclosureButton entry={row.original} />,
+    cell: ({ row }) => (
+      <RowDisclosure rowId={row.id}>
+        <time
+          dateTime={row.original.at}
+          title={formatPreciseDateTime(row.original.at)}
+          className="max-sm:whitespace-normal"
+        >
+          {formatEventTime(row.original.at)}
+        </time>
+      </RowDisclosure>
+    ),
   }),
   column.accessor('actor', {
     id: 'actor',

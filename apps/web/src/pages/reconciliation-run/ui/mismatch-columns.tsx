@@ -1,9 +1,9 @@
 import type { ReconciliationMismatch } from '@obmen/contracts';
 import { cn } from 'cn';
-import { CheckIcon, ChevronRightIcon } from 'lucide-react';
-import { createContext, use } from 'react';
+import { CheckIcon } from 'lucide-react';
 import { formatTaskNumber } from '@/shared/lib/format';
 import { Badge } from '@/shared/ui/badge';
+import { RowDisclosure } from '@/shared/ui/row-expansion';
 import { createServerColumnHelper } from '@/shared/ui/server-table';
 
 const column = createServerColumnHelper<ReconciliationMismatch>();
@@ -17,55 +17,6 @@ const collapsedBelow = {
   md: 'max-md:w-0 max-md:px-0 max-md:invisible',
   lg: 'max-lg:w-0 max-lg:px-0 max-lg:invisible',
 };
-
-/** Кольцо фокуса кнопки раскрытия: строка таблицы рамку не рисует. */
-const DISCLOSURE =
-  'inline-flex items-center gap-1.5 rounded-sm text-left tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-foreground';
-
-/** Какое несовпадение раскрыто и как раскрыть другое: общее для кнопок раскрытия всех строк. */
-interface Expansion {
-  openId: string | null;
-  toggle: (mismatch: ReconciliationMismatch) => void;
-  /** Идентификатор блока подробностей строки — для `aria-controls`. */
-  detailsIdOf: (mismatch: ReconciliationMismatch) => string;
-}
-
-/**
- * Раскрытие приходит в ячейки через контекст, а не в столбцы: столбцы не меняются, кнопка
- * раскрытия не пересоздаётся при щелчке, и фокус остаётся на ней (как в журнале действий).
- */
-export const ExpansionContext = createContext<Expansion>({
-  openId: null,
-  toggle: () => undefined,
-  detailsIdOf: () => '',
-});
-
-function DisclosureButton({ mismatch }: { mismatch: ReconciliationMismatch }) {
-  const { openId, toggle, detailsIdOf } = use(ExpansionContext);
-  const open = mismatch.id === openId;
-  return (
-    <button
-      type="button"
-      aria-expanded={open}
-      aria-controls={open ? detailsIdOf(mismatch) : undefined}
-      onClick={() => toggle(mismatch)}
-      className={DISCLOSURE}
-    >
-      <ChevronRightIcon
-        className={cn(
-          'size-4 shrink-0 text-muted-foreground transition-transform duration-150',
-          open && 'rotate-90',
-        )}
-        aria-hidden
-      />
-      {mismatch.taskNumber === null ? (
-        <span className="text-muted-foreground">нет задания</span>
-      ) : (
-        <span className="font-medium">{formatTaskNumber(mismatch.taskNumber)}</span>
-      )}
-    </button>
-  );
-}
 
 /** «2 раза», «5 раз». */
 function times(count: number): string {
@@ -94,7 +45,15 @@ export const mismatchColumns = column.columns([
     header: 'Задание',
     enableSorting: false,
     meta: { width: 'w-32 sm:w-36' },
-    cell: ({ row }) => <DisclosureButton mismatch={row.original} />,
+    cell: ({ row }) => (
+      <RowDisclosure rowId={row.id}>
+        {row.original.taskNumber === null ? (
+          <span className="text-muted-foreground">нет задания</span>
+        ) : (
+          <span className="font-medium">{formatTaskNumber(row.original.taskNumber)}</span>
+        )}
+      </RowDisclosure>
+    ),
   }),
   column.accessor('summary', {
     id: 'summary',

@@ -33,6 +33,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/shared/ui/select';
+import { type RowExpansion, RowExpansionContext } from '@/shared/ui/row-expansion';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table';
 
@@ -157,13 +158,18 @@ interface ServerTableProps<TData extends RowData> {
   pending: boolean;
   /** Что показать, когда строк нет. */
   empty: ReactNode;
-  /** Щелчок по строке, кроме ссылок и кнопок внутри неё: например, переход в карточку. */
+  /**
+   * Щелчок по строке, кроме ссылок и кнопок внутри неё: например, переход в карточку.
+   * У таблицы с раскрытием по умолчанию раскрывает строку.
+   */
   onRowClick?: (row: TData) => void;
   /**
-   * Подробности строки на всю ширину таблицы, строкой под ней: раскрытая строка списка.
-   * `null` — строка не раскрыта. Кнопку раскрытия рисует столбец страницы.
+   * Раскрытие строк (`useRowExpansion`): кнопку раскрытия рисует столбец страницы
+   * (`RowDisclosure`), подробности раскрытой строки — {@link renderDetails}.
    */
-  renderDetails?: (row: TData) => ReactNode | null;
+  expansion?: RowExpansion;
+  /** Подробности раскрытой строки на всю ширину таблицы, строкой под ней. */
+  renderDetails?: (row: TData) => ReactNode;
 }
 
 const SKELETON_ROWS = 5;
@@ -176,12 +182,16 @@ export function ServerTable<TData extends RowData>({
   pending,
   empty,
   onRowClick,
+  expansion,
   renderDetails,
 }: ServerTableProps<TData>) {
   const columns = table.getAllLeafColumns();
   const rows = table.getRowModel().rows;
+  const clickRow =
+    onRowClick ??
+    (expansion === undefined ? undefined : (_: TData, rowId: string) => expansion.toggle(rowId));
 
-  return (
+  const view = (
     <Table aria-label={label} aria-busy={loading || pending} className="table-fixed">
       <TableHeader>
         {table.getHeaderGroups().map((group) => (
@@ -227,20 +237,21 @@ export function ServerTable<TData extends RowData>({
           </TableRow>
         ) : (
           rows.map((row) => {
-            const details = renderDetails?.(row.original) ?? null;
+            const details =
+              expansion?.openId === row.id ? (renderDetails?.(row.original) ?? null) : null;
             return (
               <Fragment key={row.id}>
                 <TableRow
                   data-expanded={details !== null || undefined}
                   className={cn(
-                    onRowClick !== undefined && 'cursor-pointer',
+                    clickRow !== undefined && 'cursor-pointer',
                     details !== null && 'border-b-0 bg-muted/40 hover:bg-muted/40',
                   )}
                   onClick={
-                    onRowClick === undefined
+                    clickRow === undefined
                       ? undefined
                       : (event) => {
-                          if (isOwnClick(event)) onRowClick(row.original);
+                          if (isOwnClick(event)) clickRow(row.original, row.id);
                         }
                   }
                 >
@@ -256,9 +267,13 @@ export function ServerTable<TData extends RowData>({
                     </TableCell>
                   ))}
                 </TableRow>
-                {details !== null && (
+                {details !== null && expansion !== undefined && (
                   <TableRow className="bg-muted/40 hover:bg-muted/40">
-                    <TableCell colSpan={columns.length} className="whitespace-normal">
+                    <TableCell
+                      id={expansion.detailsIdOf(row.id)}
+                      colSpan={columns.length}
+                      className="whitespace-normal"
+                    >
                       {details}
                     </TableCell>
                   </TableRow>
@@ -269,6 +284,11 @@ export function ServerTable<TData extends RowData>({
         )}
       </TableBody>
     </Table>
+  );
+  return expansion === undefined ? (
+    view
+  ) : (
+    <RowExpansionContext value={expansion}>{view}</RowExpansionContext>
   );
 }
 

@@ -15,7 +15,6 @@ import { Button, buttonVariants } from '@/shared/ui/button';
 const ResolveIcon = OPERATOR_ACTION_ICONS.resolve;
 
 interface MismatchDetailsProps {
-  id: string;
   mismatch: ReconciliationMismatch;
   /** Открыта форма комментария. */
   resolving: boolean;
@@ -35,7 +34,6 @@ interface MismatchDetailsProps {
  * (вариант C этапа 6). После «Отмены» фокус возвращается на кнопку.
  */
 export function MismatchDetails({
-  id,
   mismatch,
   resolving,
   pending,
@@ -48,7 +46,7 @@ export function MismatchDetails({
   const { record } = mismatch;
   const open = record !== null && record.resolution === null;
   return (
-    <div id={id} className="flex flex-col gap-3 py-1">
+    <div className="flex flex-col gap-3 py-1">
       <p className="max-w-prose whitespace-normal">{mismatch.description}</p>
       <div className="grid gap-4 md:grid-cols-2">
         <Side title="У нас">

@@ -10,7 +10,6 @@ import { Button } from '@/shared/ui/button';
 const ResolveIcon = OPERATOR_ACTION_ICONS.resolve;
 
 interface MessageDetailsProps {
-  id: string;
   message: UnparsedMessage;
   /** Открыта форма комментария. */
   resolving: boolean;
@@ -30,7 +29,6 @@ interface MessageDetailsProps {
  * этапа 6 «Разбор на месте»). После «Отмены» фокус возвращается на кнопку.
  */
 export function MessageDetails({
-  id,
   message,
   resolving,
   pending,
@@ -41,7 +39,7 @@ export function MessageDetails({
 }: MessageDetailsProps) {
   const returnFocus = useRef(false);
   return (
-    <div id={id} className="grid gap-4 py-1 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="grid gap-4 py-1 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <section aria-label="Текст как пришёл" className="min-w-0">
         {message.body === '' ? (
           <p className="text-sm text-muted-foreground">Пустое тело</p>
