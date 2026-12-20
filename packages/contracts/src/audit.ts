@@ -30,6 +30,7 @@ export const AUDIT_ACTION_LABELS = {
   closed: 'Считать выполненным',
   resumed: 'Возобновить доставку',
   resolved: 'Отметить разобранным',
+  reconciliation: 'Сверка',
   task_created: 'Создание задания',
   replaced: 'Замена исправленным заданием',
   attempt: 'Попытка',
@@ -118,6 +119,8 @@ export const auditEntrySchema = z.object({
   messageId: z.string().nullable(),
   /** Запись очереди, если запись о её разборе. */
   queueRecordId: z.string().nullable(),
+  /** Запуск сверки: запись о самом запуске или о сведениях, которые применила сверка. */
+  reconciliationRunId: z.string().nullable(),
   /** Подробности как записаны: идентификатор попытки, исход, ответ исполнителя и т. п. */
   details: z.json().nullable(),
 });

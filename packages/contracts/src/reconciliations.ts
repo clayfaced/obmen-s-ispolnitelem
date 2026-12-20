@@ -1,0 +1,164 @@
+import { z } from 'zod';
+import { requiredMomentSchema, withPeriodOrder } from './lists.js';
+import { personSchema, TECH_STATES } from './operator-tasks.js';
+import { isoDateTimeSchema, taskStatusSchema } from './tasks.js';
+
+/**
+ * Сверка (ADR-0009, ADR-0016): оператор запускает её за период, приложение сравнивает свои
+ * задания с операциями исполнителя по ключу операции. Сведения, которые не противоречат нашим,
+ * применяются сами с отметкой «получено сверкой», остальные несовпадения — расхождения.
+ */
+
+/** Категории сверки в порядке итогов запуска. */
+export const RECONCILIATION_CATEGORIES = [
+  'match',
+  'applied',
+  'done_mismatch',
+  'rejected_executed',
+  'receipt_missing',
+  'unknown_operation',
+  'executed_twice',
+] as const;
+export type ReconciliationCategory = (typeof RECONCILIATION_CATEGORIES)[number];
+
+/** Названия категорий; те же, что отдаёт API в `categoryLabel`. */
+export const RECONCILIATION_CATEGORY_LABELS: Record<ReconciliationCategory, string> = {
+  match: 'Совпадает',
+  applied: 'Применено автоматически',
+  done_mismatch: '«Выполнено» не подтверждается',
+  rejected_executed: '«Отклонено», а исполнитель исполнил',
+  receipt_missing: 'Квитанция есть, операции нет',
+  unknown_operation: 'Операции нет у нас',
+  executed_twice: 'Исполнено больше одного раза',
+};
+
+/** Категории несовпадений: всё, кроме «совпадает». */
+export type MismatchCategory = Exclude<ReconciliationCategory, 'match'>;
+export const MISMATCH_CATEGORIES = RECONCILIATION_CATEGORIES.filter(
+  (category): category is MismatchCategory => category !== 'match',
+) as [MismatchCategory, ...MismatchCategory[]];
+
+/**
+ * Состояние запуска. «Прерван» не хранится: так показывается запуск, который «идёт» дольше
+ * {@link RECONCILIATION_INTERRUPTED_AFTER_MINUTES} минут, — его процесс остановился.
+ */
+export const RECONCILIATION_STATES = ['running', 'completed', 'failed', 'interrupted'] as const;
+export type ReconciliationState = (typeof RECONCILIATION_STATES)[number];
+
+export const RECONCILIATION_STATE_LABELS: Record<ReconciliationState, string> = {
+  running: 'Идёт',
+  completed: 'Завершена',
+  failed: 'Не завершена',
+  interrupted: 'Прервана',
+};
+
+/** Через сколько минут запуск в состоянии «идёт» показывается прерванным. */
+export const RECONCILIATION_INTERRUPTED_AFTER_MINUTES = 10;
+
+/**
+ * Тело `POST /api/operator/reconciliations`: период создания заданий, `from` включительно, `to`
+ * не включая. Календарные дни в моменты переводит интерфейс — только он знает пояс браузера.
+ */
+export const startReconciliationRequestSchema = withPeriodOrder(
+  z.object({
+    from: requiredMomentSchema(
+      'Укажите начало периода',
+      'Начало периода — дата и время ISO 8601 с поясом',
+    ),
+    to: requiredMomentSchema(
+      'Укажите конец периода',
+      'Конец периода — дата и время ISO 8601 с поясом',
+    ),
+  }),
+);
+export type StartReconciliationRequest = z.input<typeof startReconciliationRequestSchema>;
+
+/** Итог платежа: номер платёжного документа и время исполнения. */
+const resultSchema = z.object({ paymentDocument: z.string(), executedAt: isoDateTimeSchema });
+/** Отказ: код и текст причины. */
+const rejectionSchema = z.object({ code: z.string(), text: z.string() });
+
+/** Задание, каким сверка его увидела до применения сведений. */
+export const reconciledTaskSnapshotSchema = z.object({
+  status: taskStatusSchema,
+  statusLabel: z.string(),
+  techState: z.enum(TECH_STATES),
+  techStateLabel: z.string(),
+  receiptAt: isoDateTimeSchema.nullable(),
+  result: resultSchema.nullable(),
+  rejection: rejectionSchema.nullable(),
+});
+export type ReconciledTaskSnapshot = z.infer<typeof reconciledTaskSnapshotSchema>;
+
+/** Состояния операции у исполнителя. */
+export const EXECUTOR_OPERATION_STATES = ['accepted', 'executed', 'rejected'] as const;
+export const EXECUTOR_OPERATION_STATE_LABELS: Record<
+  (typeof EXECUTOR_OPERATION_STATES)[number],
+  string
+> = {
+  accepted: 'принята',
+  executed: 'исполнена',
+  rejected: 'отклонена',
+};
+
+/** Операция исполнителя, как её прислал список за период. */
+export const executorOperationSnapshotSchema = z.object({
+  state: z.enum(EXECUTOR_OPERATION_STATES),
+  stateLabel: z.string(),
+  registeredAt: isoDateTimeSchema,
+  lastMessageNumber: z.number().int(),
+  /**
+   * Сколько раз исполнитель исполнил операцию; `null` — операция найдена запросом состояния
+   * по ключу (её нет в списке за период), а он счётчика не сообщает.
+   */
+  executionCount: z.number().int().nullable(),
+  result: resultSchema.nullable(),
+  rejection: rejectionSchema.nullable(),
+});
+export type ExecutorOperationSnapshot = z.infer<typeof executorOperationSnapshotSchema>;
+
+/** Несовпадение запуска: применённые сведения или расхождение. */
+export const reconciliationMismatchSchema = z.object({
+  id: z.string(),
+  category: z.enum(MISMATCH_CATEGORIES),
+  categoryLabel: z.string(),
+  /** Критическое расхождение: возможна двойная выплата. */
+  critical: z.boolean(),
+  operationKey: z.uuid(),
+  /** Задание; `null` — операции нет у нас. */
+  taskNumber: z.number().int().nullable(),
+  /** Суть одной строкой, с риска. */
+  summary: z.string(),
+  description: z.string(),
+  /** Наше задание до сверки; `null` — операции нет у нас. */
+  ours: reconciledTaskSnapshotSchema.nullable(),
+  /** Операция у исполнителя; `null` — у исполнителя её нет. */
+  theirs: executorOperationSnapshotSchema.nullable(),
+});
+export type ReconciliationMismatch = z.infer<typeof reconciliationMismatchSchema>;
+
+/**
+ * Запуск сверки: `POST /api/operator/reconciliations` (`201`) и
+ * `GET /api/operator/reconciliations/{id}`. Итоги — число заданий и операций по каждой
+ * категории; у незавершённого запуска их нет.
+ */
+export const reconciliationRunSchema = z.object({
+  id: z.string(),
+  startedBy: personSchema,
+  startedAt: isoDateTimeSchema,
+  finishedAt: isoDateTimeSchema.nullable(),
+  from: isoDateTimeSchema,
+  to: isoDateTimeSchema,
+  state: z.enum(RECONCILIATION_STATES),
+  stateLabel: z.string(),
+  /** Почему запуск не завершён; у остальных — `null`. */
+  error: z.string().nullable(),
+  /** Сколько наших заданий за период сверено. */
+  taskCount: z.number().int().nullable(),
+  /** Сколько операций прислал исполнитель за период, расширенный на срок попытки. */
+  operationCount: z.number().int().nullable(),
+  totals: z.record(z.enum(RECONCILIATION_CATEGORIES), z.number().int()).nullable(),
+  /** Несовпадения: критические первыми, затем по категориям. */
+  mismatches: z.array(reconciliationMismatchSchema),
+});
+export type ReconciliationRun = z.infer<typeof reconciliationRunSchema>;

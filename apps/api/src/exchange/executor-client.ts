@@ -1,11 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { AttemptOutcome, StatusQueryOutcome } from '../rules/index.js';
+import type { AttemptOutcome, ExecutorInfo, StatusQueryOutcome } from '../rules/index.js';
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
 import {
   attemptResponseSchema,
   contractErrorSchema,
   infoFromOperation,
+  type ListedOperation,
+  operationPageSchema,
   operationStateSchema,
 } from './executor-contract.js';
 
@@ -38,6 +40,25 @@ export interface ExecutorReply<Outcome> {
    */
   misconfigured: boolean;
 }
+
+/** Операция из списка за период: сведения для ядра и исходный вид. */
+export interface PeriodOperation {
+  operationKey: string;
+  info: ExecutorInfo;
+  executionCount: number;
+  raw: ListedOperation;
+}
+
+/** Исполнитель не отдал список операций: сбой связи, ответ не `2xx` или ответ не разобран. */
+export class ExecutorRequestFailed extends Error {
+  constructor(readonly detail: string) {
+    super(detail);
+    this.name = 'ExecutorRequestFailed';
+  }
+}
+
+/** Операций на странице списка: наибольшая страница контракта. */
+const LIST_PAGE_SIZE = 1_000;
 
 /** HTTP-ответ исполнителя или сбой связи. */
 type Exchange = { ok: true; status: number; body: string } | { ok: false; detail: string };
@@ -106,6 +127,55 @@ export class ExecutorClient {
       return reply({ kind: 'not_found' }, status);
     }
     return failureStatus(status, body);
+  }
+
+  /**
+   * Все операции, зарегистрированные в периоде (контракт, часть 4): страницы по курсору, по
+   * {@link LIST_PAGE_SIZE}. Список нужен целиком, поэтому любой сбой страницы — ошибка
+   * {@link ExecutorRequestFailed}, а не временный сбой с повтором.
+   */
+  async listOperations(registeredFrom: Date, registeredTo: Date): Promise<PeriodOperation[]> {
+    const operations: PeriodOperation[] = [];
+    const seen = new Set<string>();
+    let cursor: string | null = null;
+    do {
+      const query = new URLSearchParams({
+        registeredFrom: registeredFrom.toISOString(),
+        registeredTo: registeredTo.toISOString(),
+        limit: String(LIST_PAGE_SIZE),
+        ...(cursor === null ? {} : { cursor }),
+      });
+      const exchange = await this.send('GET', `/v1/operations?${query.toString()}`);
+      if (!exchange.ok) throw new ExecutorRequestFailed(exchange.detail);
+      if (!isSuccess(exchange.status)) {
+        throw new ExecutorRequestFailed(failureStatus(exchange.status, exchange.body).detail ?? '');
+      }
+      const page = operationPageSchema.safeParse(parseJson(exchange.body));
+      if (!page.success) {
+        throw new ExecutorRequestFailed(`Список операций: ответ ${exchange.status} не разобран`);
+      }
+      for (const item of page.data.items) {
+        const info = infoFromOperation(item, item.operationKey);
+        if (info === null) {
+          throw new ExecutorRequestFailed(
+            `Список операций: состояние операции ${item.operationKey} противоречит само себе`,
+          );
+        }
+        operations.push({
+          operationKey: item.operationKey.toLowerCase(),
+          info,
+          executionCount: item.executionCount,
+          raw: item,
+        });
+      }
+      cursor = page.data.nextCursor;
+      // Курсор, который уже был, означал бы бесконечный список.
+      if (cursor !== null && seen.has(cursor)) {
+        throw new ExecutorRequestFailed('Список операций: курсор повторился');
+      }
+      if (cursor !== null) seen.add(cursor);
+    } while (cursor !== null);
+    return operations;
   }
 
   private async send(method: 'GET' | 'POST', path: string, body?: unknown): Promise<Exchange> {

@@ -20,6 +20,18 @@ export const operationStateSchema = z.object({
 });
 export type OperationState = z.infer<typeof operationStateSchema>;
 
+/** Операция в списке за период: состояние и счётчик исполнений (контракт, часть 4). */
+export const listedOperationSchema = operationStateSchema.extend({
+  executionCount: z.int().min(0),
+});
+export type ListedOperation = z.infer<typeof listedOperationSchema>;
+
+/** Страница списка операций; `nextCursor: null` — страница последняя. */
+export const operationPageSchema = z.object({
+  items: z.array(listedOperationSchema),
+  nextCursor: z.string().min(1).nullable(),
+});
+
 /** `200` на попытку: квитанция, отказ по содержанию или «попытка просрочена». */
 export const attemptResponseSchema = z.discriminatedUnion('outcome', [
   z.object({ outcome: z.literal('receipt'), operation: operationStateSchema }),
