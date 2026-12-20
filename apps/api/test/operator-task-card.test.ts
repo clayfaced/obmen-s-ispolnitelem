@@ -126,6 +126,7 @@ describe('Карточка задания оператора', () => {
         actor: { id: expect.any(Number) as unknown, name: 'Анна Соколова' },
         text: ['Задание создано'],
         reason: null,
+        reconciliationRun: null,
       },
     ]);
   });
@@ -311,6 +312,7 @@ describe('Карточка задания оператора', () => {
         summary: 'Возможна двойная выплата · документ ПД-7',
         description: 'Исполнитель сообщил результат после закрытия',
         createdAt: expect.any(String) as unknown,
+        reconciliationRun: null,
       },
     ]);
     const available = task.actions.filter((action) => action.available).map((a) => a.action);

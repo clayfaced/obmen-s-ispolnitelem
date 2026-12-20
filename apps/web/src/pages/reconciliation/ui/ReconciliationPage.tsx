@@ -9,7 +9,9 @@ import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Button } from '@/shared/ui/button';
 import { PeriodPicker } from '@/shared/ui/period-picker';
 import { Spinner } from '@/shared/ui/spinner';
+import { RECONCILIATION_RUNS_KEY } from '../api/reconciliation-runs';
 import { startReconciliation } from '../api/start-reconciliation';
+import { RunHistory } from './RunHistory';
 
 /** Сегодня: обычная сверка — за день, который ещё идёт. */
 function today(): DayPeriod {
@@ -20,6 +22,7 @@ function today(): DayPeriod {
 /**
  * «Сверка» (ADR-0009): оператор выбирает период и запускает сверку. Она идёт прямо в запросе —
  * пока сверка идёт, кнопка занята. Готовый запуск открывается своей страницей с итогами.
+ * Ниже — история запусков: кто, когда, за какой период и что осталось разобрать.
  */
 export function ReconciliationPage() {
   const [period, setPeriod] = useState<DayPeriod>(today);
@@ -33,6 +36,7 @@ export function ReconciliationPage() {
     },
     onSuccess: (run) => {
       queryClient.setQueryData(reconciliationRunQuery(run.id).queryKey, run);
+      void queryClient.invalidateQueries({ queryKey: RECONCILIATION_RUNS_KEY });
       void navigate(reconciliationRunPath(run.id));
     },
   });
@@ -71,6 +75,8 @@ export function ReconciliationPage() {
         </div>
         {start.isError && <ApiErrorAlert error={start.error} />}
       </section>
+
+      <RunHistory />
     </div>
   );
 }

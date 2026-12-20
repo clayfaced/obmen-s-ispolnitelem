@@ -34,7 +34,6 @@ import {
 import { Link } from 'react-router';
 import { OPERATOR_ACTION_ICONS } from '@/entities/operator-action';
 import { QUEUE_REASON_META } from '@/entities/queue-reason';
-import { operatorTaskPath } from '@/shared/config/routes';
 import {
   formatAmount,
   formatDateTime,
@@ -49,6 +48,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip';
 import type { QueueSort } from '../model/queue-search';
 import type { QuickActions } from '../model/quick-actions';
+import { rowPath } from '../model/row-path';
 import type { ShownRow } from '../model/use-held-rows';
 
 const features = tableFeatures({ rowSortingFeature, sortedRowModel: createSortedRowModel() });
@@ -216,24 +216,12 @@ export function QueueTable({
                 className={cn(
                   // Рамка у строки таблицы не рисуется: выбранная строка — фоном и полосой слева.
                   'group/row align-top outline-none focus-visible:bg-muted',
-                  row.item.task !== null && 'cursor-pointer',
+                  rowPath(row) !== null && 'cursor-pointer',
                   row.departed && 'text-muted-foreground opacity-60',
                 )}
               >
                 <TableCell className="py-2.5 font-medium tabular-nums group-focus-visible/row:shadow-[inset_3px_0_0_var(--color-foreground)]">
-                  {row.item.task === null ? (
-                    <span className="text-xs font-normal text-muted-foreground">нет задания</span>
-                  ) : (
-                    <Link
-                      to={operatorTaskPath(row.item.task.number)}
-                      state={linkState(row)}
-                      tabIndex={-1}
-                      onClick={onLeave}
-                      className="underline-offset-4 hover:underline"
-                    >
-                      {formatTaskNumber(row.item.task.number)}
-                    </Link>
-                  )}
+                  <NumberCell row={row} linkState={linkState} onLeave={onLeave} />
                 </TableCell>
                 <TableCell className="py-2.5 whitespace-normal">
                   <RecipientCell row={row} showReason={showReason} now={now} />
@@ -265,9 +253,45 @@ export function QueueTable({
         </TableBody>
       </Table>
       <p id={captionId} hidden>
-        Стрелки вверх и вниз или J и K — выбор строки, Enter — открыть карточку задания.
+        Стрелки вверх и вниз или J и K — выбор строки, Enter — открыть карточку задания, а у
+        расхождения без задания — запуск сверки.
       </p>
     </div>
+  );
+}
+
+/**
+ * Номер задания — ссылка в карточку. У расхождения без задания — «нет задания», ссылкой к его
+ * разбору на странице запуска сверки.
+ */
+function NumberCell({
+  row,
+  linkState,
+  onLeave,
+}: {
+  row: ShownRow;
+  linkState: (row: ShownRow) => unknown;
+  onLeave: () => void;
+}) {
+  const path = rowPath(row);
+  const { task } = row.item;
+  const label = task === null ? 'нет задания' : formatTaskNumber(task.number);
+  if (path === null) {
+    return <span className="text-xs font-normal text-muted-foreground">{label}</span>;
+  }
+  return (
+    <Link
+      to={path}
+      state={linkState(row)}
+      tabIndex={-1}
+      onClick={onLeave}
+      className={cn(
+        'underline-offset-4 hover:underline',
+        task === null && 'text-xs font-normal text-muted-foreground',
+      )}
+    >
+      {label}
+    </Link>
   );
 }
 
@@ -595,7 +619,7 @@ function useRowKeyboard(
         return;
       case 'Enter': {
         const row = rows[activeIndex];
-        if (!onRow || row === undefined || row.item.task === null) return;
+        if (!onRow || row === undefined || rowPath(row) === null) return;
         event.preventDefault();
         onOpen(row);
         return;

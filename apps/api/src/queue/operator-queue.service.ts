@@ -24,6 +24,7 @@ import {
 } from '../rules/index.js';
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
+import { RUN_REF_COLUMNS, runRefOf } from '../tasks/reconciliation-run-ref.js';
 import { TASK_RULES_COLUMNS, taskRulesFromRow } from '../tasks/task-row.js';
 
 /** Причина по техническому состоянию: у задания одно состояние, поэтому и причина одна. */
@@ -223,8 +224,11 @@ export class OperatorQueueService {
       .selectFrom('queue_records as q')
       .leftJoin('tasks as t', 't.number', 'q.task_number')
       .leftJoin('recipients as r', 'r.id', 't.recipient_id')
+      .leftJoin('reconciliation_runs as run', 'run.id', 'q.reconciliation_run_id')
+      .leftJoin('users as starter', 'starter.id', 'run.started_by')
       .where('q.resolved_at', 'is', null)
       .select([
+        ...RUN_REF_COLUMNS,
         'q.id',
         'q.kind',
         'q.operation_key',
@@ -292,6 +296,7 @@ export class OperatorQueueService {
         summary: row.summary,
         description: row.description,
         createdAt: row.created_at.toISOString(),
+        reconciliationRun: runRefOf(row),
       });
     }
 

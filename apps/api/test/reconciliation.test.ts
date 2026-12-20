@@ -206,6 +206,7 @@ describe('Сверка: запуск и страница запуска', () => 
       receipt_missing: 0,
       unknown_operation: 0,
       executed_twice: 0,
+      already_resolved: 0,
     });
     for (const response of [missing, notAnId]) {
       expect(response.status).toBe(404);

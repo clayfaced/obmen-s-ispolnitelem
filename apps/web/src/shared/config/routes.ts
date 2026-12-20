@@ -60,3 +60,14 @@ export function operatorTaskPath(number: number): string {
 export function reconciliationRunPath(id: string): string {
   return `${routes.operator.reconciliation}/${encodeURIComponent(id)}`;
 }
+
+/** Параметр страницы запуска: запись очереди расхождения, которое раскрыть сразу. */
+export const RECORD_PARAM = 'record';
+
+/**
+ * Страница запуска сверки с раскрытым расхождением — тем, что стоит за записью очереди:
+ * «/operator/reconciliation/12?record=40». Так из очереди и карточки попадают к разбору.
+ */
+export function reconciliationRecordPath(runId: string, recordId: string): string {
+  return `${reconciliationRunPath(runId)}?${RECORD_PARAM}=${encodeURIComponent(recordId)}`;
+}

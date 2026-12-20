@@ -19,6 +19,7 @@ import {
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
 import { loadChangesSince, loadExchangeJournal } from './exchange-journal.js';
+import { RUN_REF_COLUMNS, runRefOf } from './reconciliation-run-ref.js';
 import { outcomeOf } from './task-outcome.js';
 import { TASK_RULES_COLUMNS, taskRulesFromRow } from './task-row.js';
 
@@ -108,12 +109,22 @@ export class OperatorTaskCardService {
       .where('replaces_number', '=', number)
       .executeTakeFirst();
     const queueRecords = await trx
-      .selectFrom('queue_records')
-      .select(['id', 'kind', 'critical', 'summary', 'description', 'created_at'])
-      .where('task_number', '=', number)
-      .where('resolved_at', 'is', null)
-      .orderBy('created_at')
-      .orderBy('id')
+      .selectFrom('queue_records as q')
+      .leftJoin('reconciliation_runs as run', 'run.id', 'q.reconciliation_run_id')
+      .leftJoin('users as starter', 'starter.id', 'run.started_by')
+      .select([
+        ...RUN_REF_COLUMNS,
+        'q.id',
+        'q.kind',
+        'q.critical',
+        'q.summary',
+        'q.description',
+        'q.created_at',
+      ])
+      .where('q.task_number', '=', number)
+      .where('q.resolved_at', 'is', null)
+      .orderBy('q.created_at')
+      .orderBy('q.id')
       .execute();
     const journal = await loadExchangeJournal(trx, number);
 
@@ -174,6 +185,7 @@ export class OperatorTaskCardService {
         summary: record.summary,
         description: record.description,
         createdAt: record.created_at.toISOString(),
+        reconciliationRun: runRefOf(record),
       })),
       journal,
     };

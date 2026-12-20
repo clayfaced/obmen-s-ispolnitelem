@@ -47,7 +47,7 @@ export class QueueRecordsService {
   ): Promise<QueueRecordResolution> {
     const found = await this.db
       .selectFrom('queue_records')
-      .select(['id', 'kind', 'task_number', 'summary'])
+      .select(['id', 'kind', 'task_number', 'summary', 'reconciliation_run_id'])
       .where('id', '=', id)
       .executeTakeFirst();
     if (found === undefined) throw ApiError.notFound('Запись очереди не найдена');
@@ -63,7 +63,13 @@ export class QueueRecordsService {
         throw new ApiError(400, 'validation_error', VERSION_REQUIRED, details);
       }
       card = await this.actions.resolveRecord(
-        { id, kind: found.kind, taskNumber: found.task_number, summary: found.summary },
+        {
+          id,
+          kind: found.kind,
+          taskNumber: found.task_number,
+          summary: found.summary,
+          reconciliationRunId: found.reconciliation_run_id,
+        },
         { operatorId, version },
         comment,
       );
@@ -79,7 +85,12 @@ export class QueueRecordsService {
   }
 
   private async resolveWithoutTask(
-    { id, kind, summary }: { id: string; kind: QueueRecordKind; summary: string },
+    {
+      id,
+      kind,
+      summary,
+      reconciliation_run_id: reconciliationRunId,
+    }: { id: string; kind: QueueRecordKind; summary: string; reconciliation_run_id: string | null },
     operatorId: number,
     comment: string,
   ): Promise<void> {
@@ -93,6 +104,7 @@ export class QueueRecordsService {
         action: 'resolved',
         object: 'queue_record',
         queueRecordId: id,
+        reconciliationRunId,
         summary: QUEUE_RECORD_RESOLVED_SUMMARIES[kind],
         reason: comment,
         details: { queueRecordId: id, kind, recordSummary: summary },

@@ -173,5 +173,15 @@ export function reconciliationFinishedSummary(
 ): string {
   const discrepancies = DISCREPANCY_CATEGORIES.reduce((sum, category) => sum + totals[category], 0);
   const criticalPart = critical > 0 ? `, из них критических ${critical}` : '';
-  return `Сверка завершена: совпадает ${totals.match}, применено автоматически ${totals.applied}, расхождений ${discrepancies}${criticalPart}`;
+  const resolvedPart =
+    totals.already_resolved > 0 ? `, уже разобрано ${totals.already_resolved}` : '';
+  return `Сверка завершена: совпадает ${totals.match}, применено автоматически ${totals.applied}, расхождений ${discrepancies}${criticalPart}${resolvedPart}`;
+}
+
+/**
+ * Суть записи журнала о расхождении, которое сверка поставила в очередь: критическое — словом,
+ * затем суть записи с риска.
+ */
+export function discrepancyFoundSummary(item: { critical: boolean; summary: string }): string {
+  return `${item.critical ? 'Критическое расхождение' : 'Расхождение'} по сверке: ${item.summary}`;
 }

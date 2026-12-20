@@ -60,6 +60,17 @@ export const personSchema = z.object({
 });
 export type Person = z.infer<typeof personSchema>;
 
+/**
+ * Ссылка на запуск сверки (ADR-0014): какой запуск и кто его начал. Её несут сведения и записи
+ * журнала, которые изменила сверка, и записи очереди, которые она поставила.
+ */
+export const reconciliationRunRefSchema = z.object({
+  id: z.string(),
+  startedBy: personSchema,
+  startedAt: isoDateTimeSchema,
+});
+export type ReconciliationRunRef = z.infer<typeof reconciliationRunRefSchema>;
+
 /** Поля сортировки «Всех заданий». Статусы сортируются в порядке {@link TASK_STATUSES}. */
 export const OPERATOR_TASK_SORT_FIELDS = ['number', 'updatedAt', 'amount', 'status'] as const;
 export type OperatorTaskSortField = (typeof OPERATOR_TASK_SORT_FIELDS)[number];
@@ -177,6 +188,8 @@ export const openQueueRecordSchema = z.object({
   /** Полное описание: что случилось и почему это риск. */
   description: z.string(),
   createdAt: isoDateTimeSchema,
+  /** Запуск сверки, который нашёл расхождение; у других записей — `null`. */
+  reconciliationRun: reconciliationRunRefSchema.nullable(),
 });
 export type OpenQueueRecord = z.infer<typeof openQueueRecordSchema>;
 
@@ -303,6 +316,8 @@ export const infoJournalEntrySchema = z.object({
   verdictLabel: z.string(),
   /** Исходный вид: состояние операции или сообщение, как их прислал исполнитель. */
   raw: z.json(),
+  /** Сведения получены сверкой: её запуск и кто его начал; иначе — `null`. */
+  reconciliationRun: reconciliationRunRefSchema.nullable(),
 });
 
 /** Исходный вид сведений: JSON как прислал исполнитель. */
@@ -332,6 +347,8 @@ export const actionJournalEntrySchema = z.object({
   text: z.array(textPartSchema),
   /** Причина или комментарий. */
   reason: z.string().nullable(),
+  /** Действие Системы по итогам сверки: её запуск и кто его начал; иначе — `null`. */
+  reconciliationRun: reconciliationRunRefSchema.nullable(),
 });
 
 /** Запись журнала обмена. */

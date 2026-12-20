@@ -3,24 +3,50 @@ import type {
   ReconciledTaskSnapshot,
   ReconciliationMismatch,
 } from '@obmen/contracts';
-import { cn } from 'cn';
-import type { ReactNode } from 'react';
+import { CircleAlertIcon } from 'lucide-react';
+import { type ReactNode, useRef } from 'react';
 import { Link } from 'react-router';
+import { OPERATOR_ACTION_ICONS, ResolveForm } from '@/entities/operator-action';
 import { operatorTaskPath } from '@/shared/config/routes';
-import { formatDateTime, formatTaskNumber } from '@/shared/lib/format';
-import { buttonVariants } from '@/shared/ui/button';
+import { formatDateTime, formatPreciseDateTime, formatTaskNumber } from '@/shared/lib/format';
+import { Alert, AlertTitle } from '@/shared/ui/alert';
+import { Button, buttonVariants } from '@/shared/ui/button';
+
+const ResolveIcon = OPERATOR_ACTION_ICONS.resolve;
+
+interface MismatchDetailsProps {
+  id: string;
+  mismatch: ReconciliationMismatch;
+  /** Открыта форма комментария. */
+  resolving: boolean;
+  /** Разбор отправляется. */
+  pending: boolean;
+  /** Почему последний разбор не выполнен; `null` — отказа нет. */
+  refusal: string | null;
+  onStartResolve: () => void;
+  onResolve: (comment: string) => void;
+  onCancel: () => void;
+}
 
 /**
  * Раскрытая строка: что случилось и чем грозит, обе стороны так, как их увидела сверка, ключ
- * операции и переход в карточку задания.
+ * операции, разбор и переход в карточку задания. Неразобранное расхождение отмечается
+ * разобранным прямо здесь — комментарий вводится на месте, как у записи очереди в карточке
+ * (вариант C этапа 6). После «Отмены» фокус возвращается на кнопку.
  */
 export function MismatchDetails({
   id,
   mismatch,
-}: {
-  id: string;
-  mismatch: ReconciliationMismatch;
-}) {
+  resolving,
+  pending,
+  refusal,
+  onStartResolve,
+  onResolve,
+  onCancel,
+}: MismatchDetailsProps) {
+  const returnFocus = useRef(false);
+  const { record } = mismatch;
+  const open = record !== null && record.resolution === null;
   return (
     <div id={id} className="flex flex-col gap-3 py-1">
       <p className="max-w-prose whitespace-normal">{mismatch.description}</p>
@@ -45,14 +71,65 @@ export function MismatchDetails({
         <Field term="Ключ операции">
           <span className="font-mono text-xs break-all">{mismatch.operationKey}</span>
         </Field>
+        {record !== null &&
+          (record.resolution === null ? (
+            <Field term="Разбор">не разобрано, в очереди оператора</Field>
+          ) : (
+            <>
+              <Field
+                term={mismatch.category === 'already_resolved' ? 'Разобрано ранее' : 'Разобрал'}
+              >
+                {record.resolution.by.name}, {formatPreciseDateTime(record.resolution.at)}
+              </Field>
+              <Field term="Комментарий">
+                <span className="whitespace-pre-wrap">{record.resolution.comment}</span>
+              </Field>
+            </>
+          ))}
       </dl>
-      {mismatch.taskNumber !== null && (
-        <Link
-          to={operatorTaskPath(mismatch.taskNumber)}
-          className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'self-start')}
-        >
-          Карточка задания {formatTaskNumber(mismatch.taskNumber)}
-        </Link>
+      {open && resolving ? (
+        <div className="max-w-xl">
+          <ResolveForm
+            pending={pending}
+            onSubmit={onResolve}
+            onCancel={() => {
+              returnFocus.current = true;
+              onCancel();
+            }}
+          />
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {open && (
+            <Button
+              ref={(button) => {
+                if (button === null || !returnFocus.current) return;
+                returnFocus.current = false;
+                button.focus();
+              }}
+              variant="outline"
+              size="sm"
+              onClick={onStartResolve}
+            >
+              <ResolveIcon data-icon="inline-start" aria-hidden />
+              Отметить разобранным…
+            </Button>
+          )}
+          {mismatch.taskNumber !== null && (
+            <Link
+              to={operatorTaskPath(mismatch.taskNumber)}
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            >
+              Карточка задания {formatTaskNumber(mismatch.taskNumber)}
+            </Link>
+          )}
+        </div>
+      )}
+      {refusal !== null && (
+        <Alert variant="destructive" className="max-w-xl">
+          <CircleAlertIcon />
+          <AlertTitle className="whitespace-normal">{refusal}</AlertTitle>
+        </Alert>
       )}
     </div>
   );

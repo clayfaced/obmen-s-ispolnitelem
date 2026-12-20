@@ -1,6 +1,12 @@
 import { z } from 'zod';
-import { requiredMomentSchema, withPeriodOrder } from './lists.js';
-import { personSchema, TECH_STATES } from './operator-tasks.js';
+import {
+  listPageSchema,
+  pageParamSchema,
+  pageSizeParamSchema,
+  requiredMomentSchema,
+  withPeriodOrder,
+} from './lists.js';
+import { personSchema, resolutionSchema, TECH_STATES } from './operator-tasks.js';
 import { isoDateTimeSchema, taskStatusSchema } from './tasks.js';
 
 /**
@@ -18,6 +24,7 @@ export const RECONCILIATION_CATEGORIES = [
   'receipt_missing',
   'unknown_operation',
   'executed_twice',
+  'already_resolved',
 ] as const;
 export type ReconciliationCategory = (typeof RECONCILIATION_CATEGORIES)[number];
 
@@ -30,6 +37,7 @@ export const RECONCILIATION_CATEGORY_LABELS: Record<ReconciliationCategory, stri
   receipt_missing: 'Квитанция есть, операции нет',
   unknown_operation: 'Операции нет у нас',
   executed_twice: 'Исполнено больше одного раза',
+  already_resolved: 'Уже разобрано',
 };
 
 /** Критические категории: возможна двойная выплата. */
@@ -140,6 +148,17 @@ export const reconciliationMismatchSchema = z.object({
   ours: reconciledTaskSnapshotSchema.nullable(),
   /** Операция у исполнителя; `null` — у исполнителя её нет. */
   theirs: executorOperationSnapshotSchema.nullable(),
+  /**
+   * Запись очереди расхождения и её разбор: кто, когда, с каким комментарием отметил её
+   * разобранной (`resolution: null` — ещё в очереди). У «уже разобрано» — та запись, которую
+   * разобрали раньше. У применённых сведений и несовпадений до появления записей — `null`.
+   */
+  record: z.object({ id: z.string(), resolution: resolutionSchema.nullable() }).nullable(),
+  /**
+   * Версия карточки задания сейчас: разбор со страницы запуска отправляет её, и он отвергается,
+   * если задание изменилось с тех пор, как оператор его увидел (ADR-0013). Без задания — `null`.
+   */
+  taskVersion: z.number().int().nullable(),
 });
 export type ReconciliationMismatch = z.infer<typeof reconciliationMismatchSchema>;
 
@@ -168,3 +187,28 @@ export const reconciliationRunSchema = z.object({
   mismatches: z.array(reconciliationMismatchSchema),
 });
 export type ReconciliationRun = z.infer<typeof reconciliationRunSchema>;
+
+/** Параметры `GET /api/operator/reconciliations`: страница с 1 и размер — 25, 50 или 100. */
+export const reconciliationRunListQuerySchema = z.object({
+  page: pageParamSchema,
+  size: pageSizeParamSchema,
+});
+export type ReconciliationRunListQuery = z.output<typeof reconciliationRunListQuerySchema>;
+
+/**
+ * Запуск в истории сверки (ADR-0014): кто, когда, за какой период, итоги — и сколько найденных
+ * им расхождений ещё не разобрано.
+ */
+export const reconciliationRunSummarySchema = reconciliationRunSchema
+  .omit({ mismatches: true })
+  .extend({
+    /** Расхождения запуска, которые он поставил в очередь или застал в ней. */
+    discrepancies: z.number().int(),
+    /** Из них ещё не разобраны. */
+    unresolved: z.number().int(),
+  });
+export type ReconciliationRunSummary = z.infer<typeof reconciliationRunSummarySchema>;
+
+/** Ответ `GET /api/operator/reconciliations`: запуски, новые первыми, и их общее число. */
+export const reconciliationRunListSchema = listPageSchema(reconciliationRunSummarySchema);
+export type ReconciliationRunList = z.infer<typeof reconciliationRunListSchema>;

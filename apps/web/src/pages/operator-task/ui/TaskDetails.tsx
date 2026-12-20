@@ -5,6 +5,7 @@ import { formatAmount, formatDateTime, formatTaskNumber } from '@/shared/lib/for
 import { Badge } from '@/shared/ui/badge';
 import { Detail, DetailList } from '@/shared/ui/details';
 import { Moment } from '@/shared/ui/moment';
+import { RunRef } from './RunRef';
 
 /**
  * «Что происходит»: что система сделает сама, с какого момента исполнитель недоступен,
@@ -46,7 +47,10 @@ export function StateDetails({ task, fetchedAt }: { task: OperatorTaskCard; fetc
         </Detail>
       )}
       {task.infoSourceLabel !== null && (
-        <Detail term="Источник сведений">{task.infoSourceLabel}</Detail>
+        <Detail term="Источник сведений">
+          {task.infoSourceLabel}
+          <AppliedByRun task={task} />
+        </Detail>
       )}
       {task.closure !== null && (
         <Detail term="Закрытие">
@@ -56,6 +60,21 @@ export function StateDetails({ task, fetchedAt }: { task: OperatorTaskCard; fetc
         </Detail>
       )}
     </DetailList>
+  );
+}
+
+/** Последние применённые сведения получила сверка: её запуск и кто его начал (ADR-0014). */
+function AppliedByRun({ task }: { task: OperatorTaskCard }) {
+  if (task.infoSource !== 'reconciliation') return null;
+  const applied = task.journal.findLast(
+    (entry) => entry.type === 'info' && entry.verdict === 'applied',
+  );
+  if (applied?.type !== 'info' || applied.reconciliationRun === null) return null;
+  return (
+    <>
+      {' · '}
+      <RunRef run={applied.reconciliationRun} />
+    </>
   );
 }
 

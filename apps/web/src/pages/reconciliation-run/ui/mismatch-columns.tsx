@@ -1,6 +1,6 @@
 import type { ReconciliationMismatch } from '@obmen/contracts';
 import { cn } from 'cn';
-import { ChevronRightIcon } from 'lucide-react';
+import { CheckIcon, ChevronRightIcon } from 'lucide-react';
 import { createContext, use } from 'react';
 import { formatTaskNumber } from '@/shared/lib/format';
 import { Badge } from '@/shared/ui/badge';
@@ -102,10 +102,21 @@ export const mismatchColumns = column.columns([
     enableSorting: false,
     cell: ({ row }) => {
       const mismatch = row.original;
+      // Разобранное — тише: в очереди его уже нет, решение принято.
+      const resolved = mismatch.record?.resolution != null;
       return (
-        <span className="line-clamp-2 whitespace-normal">
+        <span className={cn('line-clamp-2 whitespace-normal', resolved && 'text-muted-foreground')}>
+          {resolved && (
+            <>
+              <CheckIcon className="mr-1 inline size-4 align-text-bottom" aria-hidden />
+              <span className="sr-only">Разобрано. </span>
+            </>
+          )}
           {mismatch.critical && (
-            <Badge variant="destructive" className="mr-1.5 align-text-bottom">
+            <Badge
+              variant={resolved ? 'outline' : 'destructive'}
+              className="mr-1.5 align-text-bottom"
+            >
               Критично
             </Badge>
           )}

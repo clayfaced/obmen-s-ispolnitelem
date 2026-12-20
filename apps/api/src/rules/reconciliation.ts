@@ -15,6 +15,7 @@ export const RECONCILIATION_CATEGORIES = [
   'receipt_missing',
   'unknown_operation',
   'executed_twice',
+  'already_resolved',
 ] as const;
 export type ReconciliationCategory = (typeof RECONCILIATION_CATEGORIES)[number];
 
@@ -26,6 +27,7 @@ export const RECONCILIATION_CATEGORY_LABELS: Record<ReconciliationCategory, stri
   receipt_missing: 'Квитанция есть, операции нет',
   unknown_operation: 'Операции нет у нас',
   executed_twice: 'Исполнено больше одного раза',
+  already_resolved: 'Уже разобрано',
 };
 
 /** Категории, которые сверка не исправляет: их разбирает оператор. */
@@ -36,6 +38,7 @@ export const DISCREPANCY_CATEGORIES = [
   'unknown_operation',
   'executed_twice',
 ] as const satisfies readonly ReconciliationCategory[];
+export type DiscrepancyCategory = (typeof DISCREPANCY_CATEGORIES)[number];
 
 /** Операция исполнителя, как её видит сверка: состояние сведениями и счётчик исполнений. */
 export interface ExecutorOperation {
@@ -51,6 +54,13 @@ export interface ReconciliationItem {
   category: Exclude<ReconciliationCategory, 'match'>;
   /** Критическое расхождение: возможна двойная выплата. */
   critical: boolean;
+  /**
+   * Отпечаток содержания расхождения: категория и факты обеих сторон, без времени и номеров
+   * сообщений. Повторная сверка находит по нему запись очереди с тем же содержанием: уже
+   * разобранную она заново не поднимает (ADR-0009). У применённых сведений — `null`: записи
+   * очереди у них нет.
+   */
+  fingerprint: string | null;
   /** Суть одной строкой, с риска — как у записи очереди. */
   summary: string;
   description: string;
@@ -63,13 +73,55 @@ export interface TaskReconciliation {
   items: ReconciliationItem[];
 }
 
+/**
+ * Расхождение. Отпечаток — категория и факты сторон (`ours`, `theirs`): одно и то же
+ * расхождение при повторной сверке даёт тот же отпечаток, изменившееся — другой.
+ */
 function discrepancy(
-  category: ReconciliationItem['category'],
+  category: DiscrepancyCategory,
+  facts: { ours?: string; theirs: string },
   summary: string,
   description: string,
 ): ReconciliationItem {
   const critical = category === 'rejected_executed' || category === 'executed_twice';
-  return { category, critical, summary, description };
+  const sides = facts.ours === undefined ? [] : [`ours=${facts.ours}`];
+  const fingerprint = [category, ...sides, `theirs=${facts.theirs}`].join('|');
+  return { category, critical, fingerprint, summary, description };
+}
+
+/** Что известно у исполнителя: принята, исполнена с документом, отклонена с кодом или нет операции. */
+function theirFact(info: ExecutorInfo | null): string {
+  if (info === null) return 'none';
+  switch (info.kind) {
+    case 'receipt':
+      return 'receipt';
+    case 'result':
+      return `result:${info.paymentDocument}`;
+    case 'rejection':
+      return `rejection:${info.reasonCode}`;
+  }
+}
+
+/** Что известно у нас: последние применённые сведения. */
+function ourFact(task: TaskRules): string {
+  switch (task.infoKind) {
+    case 'none':
+    case 'receipt':
+      return task.infoKind;
+    case 'result':
+      return `result:${task.paymentDocument}`;
+    case 'rejection':
+      return `rejection:${task.rejectionCode}`;
+  }
+}
+
+/**
+ * Расхождение, которое оператор уже отметил разобранным, а его содержание (отпечаток)
+ * не изменилось: повторная сверка только считает его — записи очереди нет (спецификация,
+ * «Сверка»). Критичности нет: решение по нему уже принято.
+ */
+export function alreadyResolved(item: ReconciliationItem): ReconciliationItem {
+  return { ...item, category: 'already_resolved', critical: false };
 }
 
 /** «2 раза», «5 раз», «22 раза». */
@@ -88,6 +140,7 @@ function executedTwice(operation: ExecutorOperation): ReconciliationItem[] {
   return [
     discrepancy(
       'executed_twice',
+      { theirs: `executed×${operation.executionCount}` },
       summaryOf('Двойная выплата', `исполнено ${times(operation.executionCount)}`),
       `Исполнитель исполнил операцию ${times(operation.executionCount)}: выплата прошла больше одного раза${lastDocument}`,
     ),
@@ -122,6 +175,7 @@ function appliedItem(
   return {
     category: 'applied',
     critical: false,
+    fingerprint: null,
     summary: summaryOf('Получено сверкой', fact),
     description: `${description}: ${status}${afterClose}`,
   };
@@ -131,9 +185,11 @@ function appliedItem(
 function doneMismatch(task: TaskRules, operation: ExecutorOperation | null): ReconciliationItem {
   const ours = `У нас «Выполнено» (документ ${task.paymentDocument})`;
   const info = operation?.info;
+  const facts = { ours: ourFact(task), theirs: theirFact(info ?? null) };
   if (info === undefined) {
     return discrepancy(
       'done_mismatch',
+      facts,
       summaryOf('Выплата под сомнением', 'у исполнителя операции нет'),
       `${ours}, а у исполнителя такой операции нет`,
     );
@@ -142,18 +198,21 @@ function doneMismatch(task: TaskRules, operation: ExecutorOperation | null): Rec
     case 'receipt':
       return discrepancy(
         'done_mismatch',
+        facts,
         summaryOf('Выплата под сомнением', 'у исполнителя не исполнена'),
         `${ours}, а у исполнителя операция принята и не исполнена`,
       );
     case 'rejection':
       return discrepancy(
         'done_mismatch',
+        facts,
         summaryOf('Выплата под сомнением', `у исполнителя отказ: ${info.reasonText}`),
         `${ours}, а исполнитель отказал: ${info.reasonText}`,
       );
     case 'result':
       return discrepancy(
         'done_mismatch',
+        facts,
         summaryOf(
           'Итог под сомнением',
           `документы ${task.paymentDocument} и ${info.paymentDocument}`,
@@ -184,6 +243,7 @@ export function reconcileTask(
         items: [
           discrepancy(
             'receipt_missing',
+            { ours: ourFact(task), theirs: theirFact(null) },
             summaryOf('Выплаты не будет', 'у исполнителя операции нет'),
             'Исполнитель присылал квитанцию, но такой операции у него нет: результата не будет',
           ),
@@ -206,6 +266,7 @@ export function reconcileTask(
       task.infoKind === 'rejection' && info.kind === 'result'
         ? discrepancy(
             'rejected_executed',
+            { ours: ourFact(task), theirs: theirFact(info) },
             summaryOf(DOUBLE_PAYMENT, `исполнено, документ ${info.paymentDocument}`),
             `У нас «Отклонено» (${task.rejectionText}), а исполнитель операцию исполнил (документ ${info.paymentDocument}). Инициатор мог создать исправленное задание: выплата пройдёт дважды`,
           )
@@ -222,21 +283,25 @@ export function reconcileTask(
 export function reconcileOperation(operation: ExecutorOperation): ReconciliationItem[] {
   const { info } = operation;
   const lead = 'У исполнителя есть операция, которой нет ни у одного нашего задания';
+  const facts = { theirs: theirFact(info) };
   const item =
     info.kind === 'result'
       ? discrepancy(
           'unknown_operation',
+          facts,
           summaryOf('Выплата без задания', `документ ${info.paymentDocument}`),
           `${lead}: исполнена, документ ${info.paymentDocument}`,
         )
       : info.kind === 'rejection'
         ? discrepancy(
             'unknown_operation',
+            facts,
             summaryOf('Операции нет у нас', 'отклонена исполнителем'),
             `${lead}: отклонена (${info.reasonText})`,
           )
         : discrepancy(
             'unknown_operation',
+            facts,
             summaryOf('Операции нет у нас', 'принята исполнителем'),
             `${lead}: принята и ещё может быть исполнена`,
           );
