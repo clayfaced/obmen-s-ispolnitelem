@@ -24,7 +24,8 @@ export function versionAfter(task: LockedTask, decision: Decision): number {
  *   и время последнего изменения;
  * - новые записи очереди;
  * - события хронологии инициатора — в журнал действий от имени `actorId` (`null` — «Система»):
- *   суть без времени в `summary`, строка с моментами времени — в `details.text`.
+ *   суть без времени в `summary`, строка с моментами времени — в `details.text`, причина
+ *   закрытия — в `reason`.
  *
  * Возвращает версию карточки после решения.
  */
@@ -70,6 +71,7 @@ export async function writeDecision(
       taskNumber: task.number,
       taskVersion: version,
       summary: event.summary,
+      reason: event.reason ?? null,
       details: timelineDetails(event.text),
     });
   }
