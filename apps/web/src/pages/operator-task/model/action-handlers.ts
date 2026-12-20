@@ -37,10 +37,10 @@ export interface ConsiderDoneDialog {
 }
 
 export interface CardActionHandlers {
-  task: Partial<Record<TaskAction, ActionHandler>>;
+  task: Record<TaskAction, ActionHandler>;
   /** «Отметить разобранным» запись очереди с комментарием. */
   resolve: ActionHandler<[recordId: string, comment: string]>;
-  considerDone?: ConsiderDoneDialog;
+  considerDone: ConsiderDoneDialog;
   /** Итог последнего действия; `null` — показывать нечего. */
   outcome: CardActionOutcome | null;
   dismissOutcome: () => void;
@@ -58,8 +58,7 @@ export interface CardActionOptions {
 const DONE_VISIBLE_MS = 6_000;
 
 /**
- * Действия карточки, которые интерфейс умеет выполнять. Кнопка рисуется только у действия
- * с ручкой; доступность и причину недоступности карточка берёт из `actions` ответа API.
+ * Действия карточки. Доступность и причину недоступности карточка берёт из `actions` ответа API.
  * Действие отправляет версию карточки, которую видит оператор (ADR-0013). Пока одно действие
  * идёт, другие не запускаются.
  */

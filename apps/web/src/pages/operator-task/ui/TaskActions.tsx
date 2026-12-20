@@ -18,8 +18,7 @@ type TaskActionAvailability = OperatorActionAvailability & { action: TaskAction 
  * «Действия» — все действия над заданием из ответа API, кроме «Отметить разобранным»: оно
  * у записи очереди. Главное по техническому состоянию — первым и основным стилем, «Считать
  * выполненным…» — последним, за разделителем (F25), и спрашивает причину в диалоге. Недоступное —
- * неактивная кнопка с причиной в подсказке. Рисуются только действия с ручкой. Под кнопками —
- * итог последнего действия.
+ * неактивная кнопка с причиной в подсказке. Под кнопками — итог последнего действия.
  */
 export function TaskActions({
   task,
@@ -29,21 +28,17 @@ export function TaskActions({
   handlers: CardActionHandlers;
 }) {
   const headingId = useId();
-  const connected = task.actions.filter(
-    (action): action is TaskActionAvailability =>
-      action.action !== 'resolve' && handlers.task[action.action] !== undefined,
+  const taskActions = task.actions.filter(
+    (action): action is TaskActionAvailability => action.action !== 'resolve',
   );
-  if (connected.length === 0) return null;
-
   const primary = primaryActionOf(task.techState);
-  const ordinary = connected
+  const ordinary = taskActions
     .filter((action) => action.action !== 'consider_done')
     .sort((a, b) => Number(b.action === primary) - Number(a.action === primary));
-  const closing = connected.find((action) => action.action === 'consider_done');
+  const closing = taskActions.find((action) => action.action === 'consider_done');
 
   const button = (availability: TaskActionAvailability) => {
     const handler = handlers.task[availability.action];
-    if (handler === undefined) return null;
     const Icon = handler.pending ? Loader2Icon : OPERATOR_ACTION_ICONS[availability.action];
     return (
       <ActionButton
@@ -77,9 +72,7 @@ export function TaskActions({
           {button(closing)}
         </>
       )}
-      {handlers.considerDone !== undefined && (
-        <ConsiderDoneDialog taskNumber={task.number} dialog={handlers.considerDone} />
-      )}
+      <ConsiderDoneDialog taskNumber={task.number} dialog={handlers.considerDone} />
       <ActionOutcome outcome={handlers.outcome} onDismiss={handlers.dismissOutcome} />
     </section>
   );

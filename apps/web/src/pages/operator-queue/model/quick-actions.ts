@@ -1,17 +1,10 @@
 import type { OperatorAction, QueueTask } from '@obmen/contracts';
 import { useEffect, useRef, useState } from 'react';
-import {
-  type RoutedTaskAction,
-  type TaskActionResult,
-  useTaskAction,
-} from '@/features/operator-action';
+import { type TaskActionResult, useTaskAction } from '@/features/operator-action';
 import { formatTaskNumber } from '@/shared/lib/format';
 
 /** Действие прямо в строке очереди (решение этапа 6): только у причин, которые уходят сами. */
 export type QuickAction = Extract<OperatorAction, 'retry_now' | 'query_state'>;
-
-/** Быстрые действия, у которых в интерфейсе есть маршрут: только у них кнопка рисуется. */
-const ROUTED: ReadonlyArray<QuickAction & RoutedTaskAction> = ['retry_now', 'query_state'];
 
 /** Что с быстрым действием по заданию строки: запрос идёт или итог на несколько секунд (F8). */
 export type QuickActionState =
@@ -19,7 +12,7 @@ export type QuickActionState =
 
 export interface QuickActions {
   /** Запуск действия по заданию строки: версию карточки берёт из строки (ADR-0013). */
-  run: Partial<Record<QuickAction, (task: QueueTask) => void>>;
+  run: Record<QuickAction, (task: QueueTask) => void>;
   stateOf: (taskNumber: number) => QuickActionState | undefined;
   /** Последний итог для экранного диктора: «№ 1024: попытка уйдёт сразу». */
   announcement: string;
@@ -67,7 +60,7 @@ export function useQuickActions(): QuickActions {
       return next;
     });
 
-  const runner = (action: QuickAction & RoutedTaskAction) => (task: QueueTask) => {
+  const start = (action: QuickAction, task: QueueTask) => {
     if (pending.current.has(task.number)) return;
     pending.current.add(task.number);
     clearTimeout(timers.current.get(task.number));
@@ -90,7 +83,10 @@ export function useQuickActions(): QuickActions {
   };
 
   return {
-    run: Object.fromEntries(ROUTED.map((action) => [action, runner(action)])),
+    run: {
+      retry_now: (task) => start('retry_now', task),
+      query_state: (task) => start('query_state', task),
+    },
     stateOf: (taskNumber) => states.get(taskNumber),
     announcement,
   };

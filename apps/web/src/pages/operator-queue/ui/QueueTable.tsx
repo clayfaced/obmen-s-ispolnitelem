@@ -450,8 +450,8 @@ function RiskSummary({
 
 /**
  * Быстрое действие у причин, которые уходят сами (F9, F27): лёгкая кнопка с доступностью
- * от API. Рисуется, только когда у действия есть маршрут. Итог — второй строкой на несколько
- * секунд (F8), и у строки, которая уже ушла из очереди: кнопки у неё нет, итог остаётся.
+ * от API. Итог — второй строкой на несколько секунд (F8), и у строки, которая уже ушла
+ * из очереди: кнопки у неё нет, итог остаётся.
  */
 function QuickActionCell({
   row,
@@ -466,7 +466,6 @@ function QuickActionCell({
   if (quickAction === null || task === null) return null;
   if (quickAction.action !== 'retry_now' && quickAction.action !== 'query_state') return null;
   const run = quickActions.run[quickAction.action];
-  if (run === undefined) return null;
   const state = quickActions.stateOf(task.number);
   const pending = state?.phase === 'pending';
   const Icon = pending ? Loader2Icon : OPERATOR_ACTION_ICONS[quickAction.action];

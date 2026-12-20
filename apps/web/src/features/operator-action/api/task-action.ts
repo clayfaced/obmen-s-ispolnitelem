@@ -21,18 +21,18 @@ import {
 import { ACTION_DONE_TEXT } from '../model/action-done';
 
 /**
- * Маршрут каждого действия над заданием, которое интерфейс умеет выполнять:
- * `POST /api/operator/tasks/{number}/<маршрут>`. Новое действие — строка здесь и текст итога
- * в `ACTION_DONE_TEXT`; итог «Запросить состояние» присылает сервер.
+ * Маршрут каждого действия над заданием: `POST /api/operator/tasks/{number}/<маршрут>`.
+ * «Отметить разобранным» — действие над записью очереди, его маршрут — в `useResolveRecord`.
+ * Текст итога — в `ACTION_DONE_TEXT`; итог «Запросить состояние» присылает сервер.
  */
 const TASK_ACTION_ROUTES = {
   retry_now: 'retry-now',
   query_state: 'query-state',
   consider_done: 'consider-done',
   resume: 'resume',
-} as const satisfies Partial<Record<OperatorAction, string>>;
+} as const satisfies Record<Exclude<OperatorAction, 'resolve'>, string>;
 
-/** Действие над заданием, у которого в интерфейсе есть маршрут. */
+/** Действие над заданием (кроме разбора записи очереди): у каждого свой маршрут. */
 export type RoutedTaskAction = keyof typeof TASK_ACTION_ROUTES;
 
 /**
