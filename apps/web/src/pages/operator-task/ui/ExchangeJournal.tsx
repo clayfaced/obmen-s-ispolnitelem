@@ -70,17 +70,17 @@ const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
   { value: 'status_query', label: 'Запросы состояния' },
   { value: 'info', label: 'Сведения' },
   { value: 'message', label: 'Сообщения' },
-  // Не «Действия»: так называется колонка кнопок справа (F43). Записи этого вида — значимые
+  // Не «Действия»: так называется колонка кнопок справа. Записи этого вида — значимые
   // изменения задания из журнала действий: людей и Системы.
   { value: 'action', label: 'Изменения' },
 ];
 
 /**
- * Журнал обмена — центр карточки (вариант C этапа 6): попытки, запросы состояния, сведения
+ * Журнал обмена — центр карточки: попытки, запросы состояния, сведения
  * исполнителя, неразобранные сообщения и действия одной хронологией, новые сверху. Однообразные
- * записи подряд свёрнуты в серию с подписью по содержанию (F20, F21); при выбранном виде записей
- * свёртки нет (F22). Запись раскрывается: подписанные поля, время в поясе браузера, исходный вид —
- * у сведений и сообщений исполнителя (F23).
+ * записи подряд свёрнуты в серию с подписью по содержанию; при выбранном виде записей
+ * свёртки нет. Запись раскрывается: подписанные поля, время в поясе браузера, исходный вид —
+ * у сведений и сообщений исполнителя.
  */
 export function ExchangeJournal({
   entries,
@@ -199,7 +199,7 @@ export function ExchangeJournal({
   );
 }
 
-/** Строка журнала — плотная, как строка таблицы: 13 px, табличные цифры (DESIGN.md). */
+/** Строка журнала — плотная, как строка таблицы: 13 px, табличные цифры. */
 const ROW_GRID =
   'type-table grid w-full grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-3 gap-y-0.5 px-3 py-1.5 text-left sm:grid-cols-[1rem_8.5rem_minmax(0,1fr)]';
 
@@ -208,7 +208,7 @@ const ROW_FOCUS = 'outline-none focus-visible:bg-muted focus-visible:focus-strip
 
 /**
  * Серия: одна строка с подписью по содержанию; раскрывается в свои записи. У раскрытой серии
- * строка прилипает к верху окна, пока видны её записи: свернуть длинную серию можно и снизу (F39).
+ * строка прилипает к верху окна, пока видны её записи: свернуть длинную серию можно и снизу.
  */
 function SeriesRow({ line }: { line: Extract<JournalLine, { kind: 'series' }> }) {
   const [open, setOpen] = useState(false);
@@ -343,7 +343,7 @@ function EventTime({ iso, bare = false }: { iso: string; bare?: boolean }) {
   );
 }
 
-/** Суть записи одной строкой. У сведений видна суть итога: документ или текст отказа (F24). */
+/** Суть записи одной строкой. У сведений видна суть итога: документ или текст отказа. */
 function EntrySummary({ entry }: { entry: JournalEntry }) {
   switch (entry.type) {
     case 'attempt':
@@ -385,7 +385,7 @@ function EntrySummary({ entry }: { entry: JournalEntry }) {
             {actorName(entry.actor)}:
           </span>{' '}
           {formatTextParts(entry.text)}
-          {/* Причина, которой ещё нет в самом тексте (F40). */}
+          {/* Причина, которой ещё нет в самом тексте. */}
           {entry.reason !== null && !formatTextParts(entry.text).includes(entry.reason) && (
             <Muted>«{entry.reason}»</Muted>
           )}
@@ -423,7 +423,7 @@ function Muted({ children }: { children: ReactNode }) {
   return <span className="text-muted-foreground"> · {children}</span>;
 }
 
-/** Раскрытая запись: поля по-русски, время в поясе браузера (F23). */
+/** Раскрытая запись: поля по-русски, время в поясе браузера. */
 function EntryDetails({ entry }: { entry: JournalEntry }) {
   switch (entry.type) {
     case 'attempt':

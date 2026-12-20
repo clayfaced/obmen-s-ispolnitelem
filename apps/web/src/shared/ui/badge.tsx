@@ -4,7 +4,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from 'cn';
 
 /**
- * Плашки по DESIGN.md (Components → Плашки статусов): тонированная плашка 20 px, скругление
+ * Плашки: тонированная плашка 20 px, скругление
  * 6 px, подпись 12/500 цветом чернил исхода. Варианты по смыслу:
  * - `success` — «Выполнено»; `destructive` — «Отклонено» и другое красное;
  * - `secondary` — «Закрыто без подтверждения» (серая);

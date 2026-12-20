@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Пары «текст — фон» и «рамка — фон» темы по DESIGN.md (WCAG 2.2 AA): текст не ниже 4,5:1,
+ * Пары «текст — фон» и «рамка — фон» темы (WCAG 2.2 AA): текст не ниже 4,5:1,
  * рамки полей и значки исхода — не ниже 3:1. Значения берутся из `:root` файла темы.
  */
 const css = readFileSync(new URL('./index.css', import.meta.url), 'utf8');
@@ -62,7 +62,7 @@ const color = (name: string): Rgb => {
 };
 const white: Rgb = [1, 1, 1];
 
-describe('Тема по DESIGN.md', () => {
+describe('Контраст темы', () => {
   it('нейтральных значений shadcn и тёмной темы нет', () => {
     expect(css).not.toMatch(/oklch\(0\.922 0 0\)/);
     expect(css).not.toMatch(/\.dark\b|@custom-variant dark/);

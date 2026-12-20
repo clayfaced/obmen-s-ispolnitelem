@@ -63,7 +63,7 @@ export const myTasksColumns = column.columns([
     meta: { width: 'w-72', className: WIDE_ONLY },
     cell: ({ row }) => <TaskStatus task={row.original} />,
   }),
-  // Фильтр «Период создания» отбирает по этой дате — она видна в строке (F46). Сортировки по ней
+  // Фильтр «Период создания» отбирает по этой дате — она видна в строке. Сортировки по ней
   // нет: номер растёт вместе с ней, сортировка по номеру даёт тот же порядок.
   column.accessor('createdAt', {
     id: 'createdAt',

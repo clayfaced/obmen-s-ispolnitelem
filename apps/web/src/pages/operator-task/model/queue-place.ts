@@ -1,7 +1,7 @@
 import type { OperatorQueue, QueueReason } from '@obmen/contracts';
 import { QUEUE_REASON_META, QUEUE_REASON_ORDER } from '@/entities/queue-reason';
 
-/** Причина, которая уходит сама, и с какого момента задание в ней (строка причины, F19). */
+/** Причина, которая уходит сама, и с какого момента задание в ней (строка причины). */
 export interface StateReasonPlace {
   reason: QueueReason;
   label: string;
@@ -11,7 +11,7 @@ export interface StateReasonPlace {
 /** Где задание в очереди: причины, которые уходят сами, и следующее задание той же причины. */
 export interface QueuePlace {
   stateReasons: StateReasonPlace[];
-  /** «Следующее: № …» (F15); `null` — следующего нет. */
+  /** «Следующее: № …»; `null` — следующего нет. */
   next: { number: number; reason: QueueReason } | null;
 }
 
