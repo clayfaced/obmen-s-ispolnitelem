@@ -22,6 +22,7 @@ export const routes = {
     /** Карточка задания: адрес — {@link operatorTaskPath}. */
     task: '/operator/tasks/:number',
     unparsedMessages: '/operator/unparsed-messages',
+    audit: '/operator/audit',
   },
 } as const;
 
