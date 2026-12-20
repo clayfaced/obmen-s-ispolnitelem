@@ -6,6 +6,7 @@ import { ru } from 'zod/locales';
 z.config(ru());
 
 export * from './api-error.js';
+export * from './audit.js';
 export * from './auth.js';
 export * from './completion-report.js';
 export * from './health.js';

@@ -1,4 +1,11 @@
-import type { QueueReason, TaskStatus, TechState, VERDICTS } from '@obmen/contracts';
+import type {
+  AuditAction,
+  AuditObject,
+  QueueReason,
+  TaskStatus,
+  TechState,
+  VERDICTS,
+} from '@obmen/contracts';
 import type {
   QueueReason as RulesQueueReason,
   Status,
@@ -6,6 +13,8 @@ import type {
   Verdict,
 } from '../rules/index.js';
 import type {
+  AuditAction as DbAuditAction,
+  AuditObject as DbAuditObject,
   InfoVerdict as DbVerdict,
   TaskStatus as DbTaskStatus,
   TechState as DbTechState,
@@ -25,5 +34,8 @@ const sameEnums: [
   SameValues<RulesQueueReason, QueueReason>,
   SameValues<Verdict, DbVerdict>,
   SameValues<Verdict, (typeof VERDICTS)[number]>,
-] = [true, true, true, true, true, true, true];
+  // Новый вид действия в БД — строка с подписью в `AUDIT_ACTION_LABELS` контрактов.
+  SameValues<DbAuditAction, AuditAction>,
+  SameValues<DbAuditObject, AuditObject>,
+] = [true, true, true, true, true, true, true, true, true];
 void sameEnums;
