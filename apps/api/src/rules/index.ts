@@ -11,6 +11,7 @@ export { applyInfo, judgeInfo, type InfoDecision, type InfoEvent } from './info.
 export {
   applyAttemptOutcome,
   applyStatusQueryOutcome,
+  dropNextAction,
   dueAction,
   isFinalNotFound,
   startAttempt,

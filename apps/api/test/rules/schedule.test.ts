@@ -4,6 +4,7 @@ import {
   applyInfo,
   applyStatusQueryOutcome,
   createTask,
+  dropNextAction,
   dueAction,
   startAttempt,
   statusOf,
@@ -59,6 +60,14 @@ describe('следующее действие вытекает из технич
     ['отказ получен', { ...createTask(at(0)), infoKind: 'rejection' as const }, null],
   ])('%s → %s', (_name, task, action) => {
     expect(dueAction(task)).toBe(action);
+  });
+
+  it('срок наступил, а действия по техническому состоянию нет: срок снимается, версия не меняется', () => {
+    const stale = { ...createTask(at(0)), formatStopped: true, nextActionAt: at(1) };
+    const decision = dropNextAction(stale, ctx(at(2)));
+    expect(decision.patch).toEqual({ nextActionAt: null });
+    expect(decision.versionChanged).toBe(false);
+    expect(() => dropNextAction(createTask(at(0)), ctx(at(2)))).toThrow();
   });
 });
 

@@ -37,6 +37,18 @@ function nextQueryInterval(task: TaskRules, thresholds: RuleThresholds): number 
     : Math.min(task.statusQueryIntervalSeconds * 2, thresholds.statusQueryIntervalMaxSeconds);
 }
 
+/**
+ * Срок следующего действия наступил, а действия по техническому состоянию нет: срок снимается,
+ * чтобы фоновый процесс не выбирал задание снова. Версию карточки не меняет. Если действие
+ * положено, бросает исключение.
+ */
+export function dropNextAction(task: TaskRules, ctx: RuleContext): Decision {
+  if (dueAction(task) !== null) {
+    throw new Error(`Срок не снимается: положено действие «${dueAction(task)}»`);
+  }
+  return decide(task, { ...task, nextActionAt: null }, ctx.now);
+}
+
 // ---------------------------------------------------------------- попытка
 
 export interface AttemptStart extends Decision {

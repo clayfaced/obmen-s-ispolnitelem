@@ -10,6 +10,7 @@ import {
   applyStatusQueryOutcome,
   type AttemptOutcome,
   type AttemptTrigger,
+  dropNextAction,
   dueAction,
   type RuleContext,
   startAttempt,
@@ -143,7 +144,8 @@ export class DeliveryService {
         };
         await this.markAbandonedAttempts(trx, task, now);
 
-        const action = dueAction(taskRulesFromRow(row));
+        const rules = taskRulesFromRow(row);
+        const action = dueAction(rules);
         if (action === 'attempt') {
           captured.push(await this.captureAttempt(trx, row, task, ctx, lease));
         } else if (action === 'status_query') {
@@ -160,13 +162,7 @@ export class DeliveryService {
             startedAt: now,
           });
         } else {
-          // Срок есть, а действия по техническому состоянию нет: срок снимается, чтобы задание
-          // не выбиралось снова.
-          await trx
-            .updateTable('tasks')
-            .set({ next_action_at: null })
-            .where('number', '=', task.number)
-            .execute();
+          await writeDecision(trx, task, dropNextAction(rules, ctx), { now, actorId: null });
           this.logger.warn(
             { taskNumber: task.number, operationKey: task.operationKey },
             'Срок следующего действия снят: по техническому состоянию действий нет',
