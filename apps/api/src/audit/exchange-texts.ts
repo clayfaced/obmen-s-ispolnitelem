@@ -3,6 +3,7 @@ import type {
   AttemptTrigger,
   ExecutorMessageSource,
   MessageParseResult,
+  QueueRecordKind,
 } from '../db/schema.generated.js';
 import {
   type ExecutorInfo,
@@ -152,3 +153,10 @@ export function queryStateResultText(
       return 'Ответ исполнителя не разобран — он среди неразобранных сообщений';
   }
 }
+
+/** «Противоречивые сведения отмечены разобранными»: суть записи журнала о разборе записи очереди. */
+export const QUEUE_RECORD_RESOLVED_SUMMARIES: Record<QueueRecordKind, string> = {
+  contradiction: 'Противоречивые сведения отмечены разобранными',
+  after_close: 'Сведения после закрытия отмечены разобранными',
+  discrepancy: 'Расхождение по сверке отмечено разобранным',
+};

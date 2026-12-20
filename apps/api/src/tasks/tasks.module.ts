@@ -13,10 +13,13 @@ import {
   OperatorInitiatorsController,
   OperatorTasksController,
 } from './operator-tasks.controller.js';
+import { QueueRecordsController } from './queue-records.controller.js';
+import { QueueRecordsService } from './queue-records.service.js';
 
 /**
  * Задания: создание, карточка, список «Мои задания» и счётчик инициатора; «Все задания»
- * и карточка оператора, действия оператора над заданием; отчёт о выполнении.
+ * и карточка оператора, действия оператора над заданием и разбор записей очереди; отчёт
+ * о выполнении.
  */
 @Module({
   // Клиент исполнителя: «Запросить состояние» зовёт исполнителя прямо в запросе оператора.
@@ -27,6 +30,7 @@ import {
     OperatorTasksController,
     OperatorInitiatorsController,
     CompletionReportController,
+    QueueRecordsController,
   ],
   providers: [
     InitiatorTasksService,
@@ -35,6 +39,7 @@ import {
     OperatorTaskCardService,
     OperatorTaskActionsService,
     CompletionReportService,
+    QueueRecordsService,
   ],
 })
 export class TasksModule {}
