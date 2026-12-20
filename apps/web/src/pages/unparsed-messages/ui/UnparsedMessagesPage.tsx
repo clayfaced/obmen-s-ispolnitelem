@@ -1,7 +1,7 @@
 import type { UnparsedMessage, UnparsedMessageList, UnparsedMessageState } from '@obmen/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleAlertIcon, CircleCheckIcon, MailCheckIcon } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { ApiError, operatorCountersQuery, pollingUnless } from '@/shared/api';
 import { formatEventTime } from '@/shared/lib/format';
 import { useSearchState } from '@/shared/lib/use-search-state';
@@ -57,6 +57,13 @@ export function UnparsedMessagesPage() {
   // Сообщение, к которому пишут комментарий: форма открыта в его раскрытой строке.
   const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  // Итог разбора: после него строка сворачивается, а в «Не разобраны» и вовсе уходит, — фокус
+  // с исчезнувшей кнопки формы переходит на итог, диктор его прочтёт.
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  const announce = (next: Notice) => {
+    setNotice(next);
+    noticeRef.current?.focus();
+  };
   const queryClient = useQueryClient();
 
   const counters = useQuery(operatorCountersQuery);
@@ -75,13 +82,13 @@ export function UnparsedMessagesPage() {
       resolveUnparsedMessage(id, comment),
     onSuccess: (message) => {
       closeRow();
-      setNotice({ kind: 'resolved', message });
+      announce({ kind: 'resolved', message });
     },
     onError: (error) => {
       // Уже разобрал другой оператор: показать, кто, и перечитать список.
       if (error instanceof ApiError && error.code === 'action_unavailable') {
         closeRow();
-        setNotice({ kind: 'refused', text: error.message });
+        announce({ kind: 'refused', text: error.message });
       }
     },
     onSettled: () =>
@@ -125,7 +132,12 @@ export function UnparsedMessagesPage() {
           failed={messages.isRefetchError}
           error={messages.error}
         />
-        <p role="status" className="flex items-center gap-1.5 text-sm sm:ml-auto">
+        <p
+          ref={noticeRef}
+          role="status"
+          tabIndex={-1}
+          className="flex items-center gap-1.5 text-sm outline-none sm:ml-auto"
+        >
           {notice !== null && <NoticeText notice={notice} />}
         </p>
       </div>

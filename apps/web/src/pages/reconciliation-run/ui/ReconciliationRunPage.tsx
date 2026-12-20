@@ -154,6 +154,8 @@ function RunView({
     if (outcome.ok) {
       onResolvingChange(null);
       setRefusal(null);
+      // Кнопка формы, на которой был фокус, исчезает: фокус — на строку, она остаётся раскрытой.
+      expansion.focusToggle(mismatch.id);
     } else {
       setRefusal({ id: mismatch.id, message: outcome.message });
     }

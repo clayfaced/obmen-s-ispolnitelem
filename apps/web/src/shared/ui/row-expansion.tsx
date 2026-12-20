@@ -11,6 +11,13 @@ export interface RowExpansion {
   collapse: () => void;
   /** Идентификатор блока подробностей строки — для `aria-controls`. */
   detailsIdOf: (id: string) => string;
+  /** Идентификатор кнопки раскрытия строки ({@link RowDisclosure}). */
+  toggleIdOf: (id: string) => string;
+  /**
+   * Вернуть фокус на кнопку раскрытия строки, если строка на экране: например, после разбора
+   * из раскрытой строки, когда кнопка формы, на которой был фокус, исчезла.
+   */
+  focusToggle: (id: string) => void;
 }
 
 interface RowExpansionOptions {
@@ -48,15 +55,17 @@ export function useRowExpansion({
     [scope, onToggle],
   );
 
-  return useMemo(
-    () => ({
+  return useMemo(() => {
+    const toggleIdOf = (id: string) => `${prefix}-toggle-${id}`;
+    return {
       openId,
       toggle,
       collapse: () => setOpen(null),
       detailsIdOf: (id: string) => `${prefix}-${id}`,
-    }),
-    [openId, toggle, prefix],
-  );
+      toggleIdOf,
+      focusToggle: (id: string) => document.getElementById(toggleIdOf(id))?.focus(),
+    };
+  }, [openId, toggle, prefix]);
 }
 
 const NO_EXPANSION: RowExpansion = {
@@ -64,6 +73,8 @@ const NO_EXPANSION: RowExpansion = {
   toggle: () => undefined,
   collapse: () => undefined,
   detailsIdOf: () => '',
+  toggleIdOf: () => '',
+  focusToggle: () => undefined,
 };
 
 /**
@@ -80,11 +91,12 @@ export const RowExpansionContext = createContext<RowExpansion>(NO_EXPANSION);
  * поворачивается за 150 мс, при `prefers-reduced-motion` — сразу.
  */
 export function RowDisclosure({ rowId, children }: { rowId: string; children: ReactNode }) {
-  const { openId, toggle, detailsIdOf } = use(RowExpansionContext);
+  const { openId, toggle, detailsIdOf, toggleIdOf } = use(RowExpansionContext);
   const expanded = rowId === openId;
   return (
     <button
       type="button"
+      id={toggleIdOf(rowId) || undefined}
       aria-expanded={expanded}
       aria-controls={expanded ? detailsIdOf(rowId) : undefined}
       onClick={() => toggle(rowId)}
