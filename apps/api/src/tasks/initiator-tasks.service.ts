@@ -309,7 +309,7 @@ async function refuseIfSimilar(
   throw new ApiError(
     409,
     'similar_task_exists',
-    `За последние ${SIMILAR_TASK_WINDOW_MINUTES} минут вы уже создали задание № ${similar.number} этому получателю на ту же сумму. Если это другое поручение, отметьте «Это отдельное задание».`,
+    `За последние ${SIMILAR_TASK_WINDOW_MINUTES} минут вы уже создали задание № ${similar.number} этому получателю на ту же сумму. Если это другая выплата, отметьте «Это отдельное задание».`,
     details,
   );
 }
