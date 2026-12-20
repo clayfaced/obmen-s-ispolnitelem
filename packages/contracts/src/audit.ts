@@ -10,7 +10,7 @@ import {
   withPeriodOrder,
 } from './lists.js';
 import { personSchema } from './operator-tasks.js';
-import { isoDateTimeSchema, MAX_TASK_NUMBER } from './tasks.js';
+import { isoDateTimeSchema, MAX_INTEGER_COLUMN } from './tasks.js';
 
 /**
  * Журнал действий (ADR-0014): все значимые изменения по всем объектам — кто, когда, что и почему.
@@ -67,7 +67,7 @@ export const auditActorParamSchema = z.union(
       .number({ error: ACTOR_MESSAGE })
       .int(ACTOR_MESSAGE)
       .min(1, ACTOR_MESSAGE)
-      .max(MAX_TASK_NUMBER, ACTOR_MESSAGE),
+      .max(MAX_INTEGER_COLUMN, ACTOR_MESSAGE),
   ],
   { error: ACTOR_MESSAGE },
 );

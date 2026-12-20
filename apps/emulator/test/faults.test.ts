@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { expectResponseInContract } from './support/contract.js';
+import type { ConsoleOperationDetails as ConsoleDetails } from '../src/console/console.controller.js';
 import { createEmulatorApp } from '../src/emulator-app.js';
 import { attemptBody, startTestEmulator, type TestEmulator } from './support/emulator.js';
 import { http } from './support/http.js';
@@ -12,33 +13,6 @@ import { UNTIL } from './support/wait.js';
 
 const ATTEMPTS = '/v1/operations/{operationKey}/attempts';
 const STATE = '/v1/operations/{operationKey}';
-
-/** Операция на пульте эмулятора. */
-interface ConsoleDetails {
-  state: string;
-  executionCount: number;
-  registeredAt: string;
-  executeAt: string | null;
-  lastMessageNumber: number;
-  result: { paymentDocumentNumber: string; executedAt: string } | null;
-  messages: {
-    messageNumber: number;
-    kind: string;
-    body: unknown;
-    sendAt: string;
-    sendCount: number;
-    deliveredAt: string | null;
-    faults: string[];
-  }[];
-  attempts: {
-    attemptId: string;
-    attemptNumber: number;
-    expiresAt: string;
-    receivedAt: string;
-    outcome: string;
-    faults: string[];
-  }[];
-}
 
 describe('Сбои эмулятора', () => {
   let receiver: MessageReceiver;

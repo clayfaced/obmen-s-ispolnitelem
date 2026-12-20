@@ -1,6 +1,6 @@
-import { operatorQueueSchema, type OperatorTaskCard } from '@obmen/contracts';
+import { operatorQueueSchema } from '@obmen/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { emulatorConsole } from './support/emulator-console.js';
+import { attemptsOf } from './support/card-journal.js';
 import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
 import { http } from './support/http.js';
 import { UNTIL } from './support/wait.js';
@@ -49,15 +49,18 @@ describe('Исполнитель недоступен', () => {
   });
 
   it('недоступность на N запросов: автоповторы с паузой, растущей удвоением до потолка; после порога — «Долго не доставляется» и «Оператор в курсе»; квитанция убирает задание из очереди, операция исполнена один раз', async () => {
-    const emulator = emulatorConsole(stand.executorUrl);
     // Ключ операции появляется при создании задания, а фоновый процесс берёт задание сразу.
     // Пока сбой для ключа не включён, исполнитель недоступен для всех: сбой для ключа срабатывает
     // раньше общего, поэтому серия — одна-две попытки до него и ещё N.
-    const everyone = await emulator.enableFault({ kind: 'unavailable' });
+    const everyone = await stand.emulatorConsole.enableFault({ kind: 'unavailable' });
     const created = await stand.createTask();
     const key = await stand.operationKey(created.number);
-    await emulator.enableFault({ kind: 'unavailable', operationKey: key, count: UNAVAILABLE_FOR });
-    await emulator.disableFault(everyone);
+    await stand.emulatorConsole.enableFault({
+      kind: 'unavailable',
+      operationKey: key,
+      count: UNAVAILABLE_FOR,
+    });
+    await stand.emulatorConsole.disableFault(everyone);
 
     // Первый сбой: началась серия, следующая попытка — по паузе.
     const failing = await vi.waitFor(async () => {
@@ -168,9 +171,6 @@ describe('Исполнитель недоступен', () => {
 });
 
 /** Попытки задания из журнала обмена карточки оператора, старые первыми. */
-function attemptsOf(card: OperatorTaskCard) {
-  return card.journal.flatMap((entry) => (entry.type === 'attempt' ? [entry] : []));
-}
 
 /** Момент через `seconds` секунд после `iso` — в том виде, в каком его отдаёт API. */
 function secondsAfter(iso: string, seconds: number): string {

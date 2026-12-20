@@ -7,6 +7,7 @@ import {
   initiatorCountersSchema,
   initiatorTaskCardSchema,
   initiatorTaskListSchema,
+  MISMATCH_CATEGORIES,
   operatorCountersSchema,
   operatorQueueSchema,
   operatorTaskCardSchema,
@@ -40,14 +41,10 @@ import { UNTIL } from './support/wait.js';
 
 const EXECUTOR_TOKEN = 'test-executor-token';
 const BLOCKED_RECIPIENTS = 'RCP-018,RCP-024';
-/** Расхождения сверки (спецификация, «Сверка»): их разбирает оператор. */
-const DISCREPANCIES = [
-  'done_mismatch',
-  'rejected_executed',
-  'receipt_missing',
-  'unknown_operation',
-  'executed_twice',
-] as const;
+/** Расхождения сверки (спецификация, «Сверка»): несовпадения, которые разбирает оператор. */
+const DISCREPANCIES: readonly string[] = MISMATCH_CATEGORIES.filter(
+  (category) => category !== 'applied' && category !== 'already_resolved',
+);
 const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * Начало ключа операции для поиска на пульте. Ключ — UUIDv7: первые 6 знаков — время создания
@@ -195,7 +192,7 @@ describe('Демо-данные', () => {
   };
 
   const isDiscrepancy = (mismatch: ReconciliationMismatch) =>
-    (DISCREPANCIES as readonly string[]).includes(mismatch.category);
+    DISCREPANCIES.includes(mismatch.category);
 
   beforeAll(async () => {
     [appDb, emulatorDb, emulatorPort] = await Promise.all([

@@ -172,7 +172,7 @@ export class ReconciliationService {
       period.from,
       addSeconds(period.to, attemptTtlSeconds + attemptTtlMarginSeconds),
     );
-    const operations = new Map(listed.map((item) => [item.operationKey, known(item)]));
+    const operations = new Map(listed.map((item) => [item.operationKey, listedOperation(item)]));
 
     const tasks = await this.db
       .selectFrom('tasks')
@@ -209,7 +209,7 @@ export class ReconciliationService {
       }
       // «У исполнителя операции нет» — только после запроса по ключу: операция могла
       // зарегистрироваться позже расширенного периода или пока шла сверка.
-      if (operation === null) operation = await this.confirm(row.operation_key);
+      if (operation === null) operation = await this.queryOperation(row.operation_key);
       count(await this.reconcileOne(runId, row.number, operation));
     }
 
@@ -332,12 +332,12 @@ export class ReconciliationService {
         settled.push({ item, recordId: null, created: false });
         continue;
       }
-      const known = await this.knownRecord(trx, target.operationKey, fingerprint);
-      if (known !== undefined) {
-        const resolved = known.resolved_at !== null;
+      const record = await this.knownRecord(trx, target.operationKey, fingerprint);
+      if (record !== undefined) {
+        const resolved = record.resolved_at !== null;
         settled.push({
           item: resolved ? alreadyResolved(item) : item,
-          recordId: known.id,
+          recordId: record.id,
           created: false,
         });
         continue;
@@ -426,7 +426,7 @@ export class ReconciliationService {
   }
 
   /** Операция по ключу запросом состояния: `null` — исполнитель её не знает. */
-  private async confirm(operationKey: string): Promise<KnownOperation | null> {
+  private async queryOperation(operationKey: string): Promise<KnownOperation | null> {
     const reply = await this.executor.queryState(operationKey);
     switch (reply.outcome.kind) {
       case 'not_found':
@@ -455,8 +455,8 @@ export class ReconciliationService {
       .select('operation_key')
       .where('operation_key', 'in', keys)
       .execute();
-    const known = new Set(ours.map((row) => row.operation_key.toLowerCase()));
-    return keys.filter((key) => !known.has(key));
+    const ourKeys = new Set(ours.map((row) => row.operation_key.toLowerCase()));
+    return keys.filter((key) => !ourKeys.has(key));
   }
 
   private async saveMismatches(
@@ -512,7 +512,7 @@ export class ReconciliationService {
 }
 
 /** Операция из списка: счётчик исполнений — из списка. */
-function known(item: PeriodOperation): KnownOperation {
+function listedOperation(item: PeriodOperation): KnownOperation {
   return {
     operation: { info: item.info, executionCount: item.executionCount },
     snapshot: operationSnapshot(item.info, item.raw, item.executionCount),

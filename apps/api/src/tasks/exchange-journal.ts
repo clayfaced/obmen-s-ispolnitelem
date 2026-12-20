@@ -11,6 +11,7 @@ import {
 import { INFO_SOURCE_LABELS, VERDICT_LABELS } from '../rules/index.js';
 import { RUN_REF_COLUMNS, runRefOf } from './reconciliation-run-ref.js';
 import { timelineText } from '../audit/timeline-text.js';
+import { resolutionOf } from '../db/resolution.js';
 
 type ActionJournalEntry = Extract<JournalEntry, { type: 'action' }>;
 
@@ -127,14 +128,7 @@ export async function loadExchangeJournal(
         parseResult: message.parse_result,
         parseResultLabel: UNPARSED_LABELS[message.parse_result],
         body: message.body,
-        resolution:
-          message.resolved_at !== null && message.resolver_id !== null
-            ? {
-                by: { id: message.resolver_id, name: message.resolver_name ?? '' },
-                at: message.resolved_at.toISOString(),
-                comment: message.resolution_comment ?? '',
-              }
-            : null,
+        resolution: resolutionOf(message),
       });
     }
   }

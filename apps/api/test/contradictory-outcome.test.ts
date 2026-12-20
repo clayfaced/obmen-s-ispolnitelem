@@ -4,7 +4,6 @@ import {
   queueRecordResolutionSchema,
 } from '@obmen/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { emulatorConsole } from './support/emulator-console.js';
 import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
 import { http } from './support/http.js';
 import { UNTIL } from './support/wait.js';
@@ -41,7 +40,7 @@ describe('Противоречивые сведения', () => {
   it('после результата исполнитель сообщил отказ: задание остаётся «Выполнено» с первым итогом, запись «Противоречивые сведения» в очереди, разбор с комментарием снимает её, операция исполнена один раз', async () => {
     const created = await stand.createTask();
     const key = await stand.operationKey(created.number);
-    await emulatorConsole(stand.executorUrl).enableFault({
+    await stand.emulatorConsole.enableFault({
       kind: 'contradictory_outcome',
       operationKey: key,
       count: 1,

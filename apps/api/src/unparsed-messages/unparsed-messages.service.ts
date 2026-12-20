@@ -19,6 +19,7 @@ import type { DB } from '../db/schema.generated.js';
 import { ApiError } from '../http/api-error.js';
 import { alreadyResolvedRefusal } from '../rules/index.js';
 import { pageOf } from '../tasks/task-list-query.js';
+import { resolutionOf } from '../db/resolution.js';
 
 /**
  * Неразобранные сообщения (ADR-0007, ADR-0014, ADR-0018): входящие сообщения, ответы на попытку
@@ -169,13 +170,6 @@ function toUnparsedMessage(row: UnparsedRow): UnparsedMessage {
     body: row.body,
     operationKey: row.operation_key,
     taskNumber: row.task_number,
-    resolution:
-      row.resolved_at === null || row.resolver_id === null
-        ? null
-        : {
-            by: { id: row.resolver_id, name: row.resolver_name ?? '' },
-            at: row.resolved_at.toISOString(),
-            comment: row.resolution_comment ?? '',
-          },
+    resolution: resolutionOf(row),
   };
 }

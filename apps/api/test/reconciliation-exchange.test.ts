@@ -4,15 +4,10 @@ import {
   operatorQueueSchema,
   type ReconciliationCategory,
   type ReconciliationRun,
-  reconciliationRunSchema,
   type TaskStatus,
 } from '@obmen/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import {
-  type EmulatorConsole,
-  emulatorConsole,
-  type ImportedOperation,
-} from './support/emulator-console.js';
+import type { ImportedOperation } from './support/emulator-console.js';
 import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
 import { http } from './support/http.js';
 import { DEMO_LOGINS } from './support/session.js';
@@ -34,7 +29,6 @@ interface Seeded {
  */
 describe('Сверка с исполнителем по всем категориям', () => {
   let stand: ExchangeStand;
-  let emulator: EmulatorConsole;
   let periodFrom: string;
   let seeded = 0;
   /** Задания и операции проверки по случаям. */
@@ -60,7 +54,6 @@ describe('Сверка с исполнителем по всем категор�
       workers: 0,
       env: { FIRST_STATUS_QUERY_AFTER_SECONDS: '600' },
     });
-    emulator = emulatorConsole(stand.executorUrl);
     periodFrom = new Date(Date.now() - 1000).toISOString();
 
     const live = async () => {
@@ -73,15 +66,23 @@ describe('Сверка с исполнителем по всем категор�
     cases.executedTwice = await live();
     for (const { key } of [cases.lostResult, cases.closedLostResult]) {
       // Квитанция и результат уходят без порядка (ADR-0006): испорчены оба.
-      await emulator.enableFault({ kind: 'garbled_message', operationKey: key, count: 2 });
+      await stand.emulatorConsole.enableFault({
+        kind: 'garbled_message',
+        operationKey: key,
+        count: 2,
+      });
     }
     // Ответы на попытки теряются, сообщения испорчены — приложение повторяет попытку, а
     // исполнитель без защиты от повторов исполняет уже исполненную операцию ещё раз. Повтор
     // до исполнения операцию не исполняет: ответы теряются, пока счётчик не станет 2.
     const twice = cases.executedTwice.key;
-    await emulator.enableFault({ kind: 'response_lost', operationKey: twice });
-    await emulator.enableFault({ kind: 'garbled_message', operationKey: twice });
-    await emulator.enableFault({ kind: 'no_idempotency', operationKey: twice, count: 1 });
+    await stand.emulatorConsole.enableFault({ kind: 'response_lost', operationKey: twice });
+    await stand.emulatorConsole.enableFault({ kind: 'garbled_message', operationKey: twice });
+    await stand.emulatorConsole.enableFault({
+      kind: 'no_idempotency',
+      operationKey: twice,
+      count: 1,
+    });
 
     cases.rejectedExecuted = await seed('rejected');
     cases.doneWithoutOperation = await seed('done');
@@ -89,7 +90,7 @@ describe('Сверка с исполнителем по всем категор�
     cases.receiptWithoutOperation = await seed('accepted');
     cases.closedWithoutOperation = await seed('closed');
     foreignKey = randomUUID();
-    await emulator.importOperations([
+    await stand.emulatorConsole.importOperations([
       operation(cases.rejectedExecuted.key, 'executed'),
       operation(cases.doneNotExecuted.key, 'accepted'),
       operation(foreignKey, 'executed'),
@@ -108,7 +109,7 @@ describe('Сверка с исполнителем по всем категор�
       }
       expect((await stand.emulatorOperation(twice))?.executionCount).toBe(2);
     }, UNTIL);
-    await emulator.disableFaults();
+    await stand.emulatorConsole.disableFaults();
     // Следующий повтор получает ответ: приложение знает квитанцию или уже результат.
     await vi.waitFor(async () => {
       expect(['accepted', 'done']).toContain(
@@ -117,11 +118,9 @@ describe('Сверка с исполнителем по всем категор�
     }, UNTIL);
 
     // Оператор закрыл задание, не дождавшись результата.
-    const closing = await stand.operatorCard(cases.closedLostResult.number);
-    const closed = await http(stand.api.app)
-      .post(`/api/operator/tasks/${closing.number}/consider-done`)
-      .set('Cookie', stand.operator)
-      .send({ version: closing.version, reason: 'Выплату подтвердили по телефону' });
+    const closed = await stand.operatorAction(cases.closedLostResult.number, 'consider-done', {
+      reason: 'Выплату подтвердили по телефону',
+    });
     expect(closed.status).toBe(200);
 
     run = await reconcile();
@@ -164,14 +163,8 @@ describe('Сверка с исполнителем по всем категор�
       : { ...common, state, executeAt: null };
   }
 
-  async function reconcile(): Promise<ReconciliationRun> {
-    const response = await http(stand.api.app)
-      .post('/api/operator/reconciliations')
-      .set('Cookie', stand.operator)
-      .send({ from: periodFrom, to: new Date(Date.now() + 1000).toISOString() });
-    expect(response.status, JSON.stringify(response.body)).toBe(201);
-    return reconciliationRunSchema.parse(response.body);
-  }
+  const reconcile = () =>
+    stand.reconcile({ from: periodFrom, to: new Date(Date.now() + 1000).toISOString() });
 
   const categoriesOf = (target: ReconciliationRun, key: string) =>
     target.mismatches.filter((m) => m.operationKey === key).map((m) => [m.category, m.critical]);
@@ -340,7 +333,7 @@ describe('Сверка с исполнителем по всем категор�
     expect(categoriesOf(await reconcile(), key)).toEqual([['already_resolved', false]]);
 
     // Операция появилась у исполнителя — отклонённой.
-    await emulator.importOperations([rejectedOperation(key)]);
+    await stand.emulatorConsole.importOperations([rejectedOperation(key)]);
     const changed = await reconcile();
 
     expect(categoriesOf(changed, key)).toEqual([['done_mismatch', false]]);

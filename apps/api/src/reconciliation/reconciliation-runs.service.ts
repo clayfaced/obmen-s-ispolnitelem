@@ -8,7 +8,6 @@ import {
   type ReconciliationRunList,
   type ReconciliationRunListQuery,
   type ReconciliationState,
-  TASK_STATUS_LABELS,
   TECH_STATE_LABELS,
 } from '@obmen/contracts';
 import { type ExpressionBuilder, type Kysely, type Selectable, sql } from 'kysely';
@@ -16,9 +15,10 @@ import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
 import type { DB, ReconciliationRuns } from '../db/schema.generated.js';
 import { ApiError } from '../http/api-error.js';
-import { DISCREPANCY_CATEGORIES } from '../rules/index.js';
+import { DISCREPANCY_CATEGORIES, STATUS_LABELS } from '../rules/index.js';
 import { pageOf } from '../tasks/task-list-query.js';
 import type { StoredExecutorOperation, StoredTaskSnapshot } from './reconciliation-snapshots.js';
+import { resolutionOf } from '../db/resolution.js';
 
 /** Строка запуска с автором и признаком «прерван». */
 type RunRow = Pick<
@@ -131,7 +131,7 @@ export class ReconciliationRunsService {
                   ? null
                   : {
                       ...ours,
-                      statusLabel: TASK_STATUS_LABELS[ours.status],
+                      statusLabel: STATUS_LABELS[ours.status],
                       techStateLabel: TECH_STATE_LABELS[ours.techState],
                     },
               theirs:
@@ -143,14 +143,7 @@ export class ReconciliationRunsService {
                   ? null
                   : {
                       id: row.queue_record_id,
-                      resolution:
-                        row.resolved_at === null || row.resolver_id === null
-                          ? null
-                          : {
-                              by: { id: row.resolver_id, name: row.resolver_name ?? '' },
-                              at: row.resolved_at.toISOString(),
-                              comment: row.resolution_comment ?? '',
-                            },
+                      resolution: resolutionOf(row),
                     },
               taskVersion: row.task_version,
             };

@@ -95,13 +95,9 @@ describe('Расхождения сверки в очереди и истори�
   }
 
   async function reconcile(period: { from: string; to: string }): Promise<ReconciliationRun> {
-    const response = await http(stand.api.app)
-      .post(RUNS)
-      .set('Cookie', stand.operator)
-      .send({ from: period.from, to: period.to });
-    expect(response.status, JSON.stringify(response.body)).toBe(201);
+    const run = await stand.reconcile({ from: period.from, to: period.to });
     started++;
-    return reconciliationRunSchema.parse(response.body);
+    return run;
   }
 
   async function readRun(id: string): Promise<ReconciliationRun> {

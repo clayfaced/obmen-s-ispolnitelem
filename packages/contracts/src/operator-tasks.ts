@@ -12,7 +12,13 @@ import {
   withPeriodOrder,
 } from './lists.js';
 import { recipientSchema } from './recipients.js';
-import { isoDateTimeSchema, MAX_TASK_NUMBER, TASK_STATUSES, taskStatusSchema } from './tasks.js';
+import {
+  isoDateTimeSchema,
+  MAX_INTEGER_COLUMN,
+  MAX_TASK_NUMBER,
+  TASK_STATUSES,
+  taskStatusSchema,
+} from './tasks.js';
 
 /**
  * Семь технических состояний под пятью статусами (ADR-0016). Их видит только оператор.
@@ -101,7 +107,7 @@ export const operatorTaskListQuerySchema = withPeriodOrder(
       .number({ error: 'Инициатор — номер учётной записи' })
       .int('Инициатор — номер учётной записи')
       .min(1, 'Инициатор — номер учётной записи')
-      .max(MAX_TASK_NUMBER, 'Инициатор — номер учётной записи')
+      .max(MAX_INTEGER_COLUMN, 'Инициатор — номер учётной записи')
       .optional(),
     recipient: searchParamSchema,
     status: enumListParamSchema(
@@ -430,8 +436,7 @@ export const operatorTaskActionRequestSchema = z.object({
     .number({ error: VERSION_MESSAGE })
     .int(VERSION_MESSAGE)
     .min(1, VERSION_MESSAGE)
-    // Столбец `integer`, как у номера задания.
-    .max(MAX_TASK_NUMBER, VERSION_MESSAGE),
+    .max(MAX_INTEGER_COLUMN, VERSION_MESSAGE),
 });
 export type OperatorTaskActionRequest = z.infer<typeof operatorTaskActionRequestSchema>;
 

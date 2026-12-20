@@ -1,6 +1,7 @@
 import type {
   AuditAction,
   AuditObject,
+  CriticalMismatchCategory,
   QueueReason,
   ReconciliationCategory,
   TaskStatus,
@@ -8,6 +9,7 @@ import type {
   VERDICTS,
 } from '@obmen/contracts';
 import type {
+  CriticalDiscrepancyCategory,
   QueueReason as RulesQueueReason,
   ReconciliationCategory as RulesReconciliationCategory,
   Status,
@@ -42,5 +44,7 @@ const sameEnums: [
   SameValues<DbAuditObject, AuditObject>,
   SameValues<RulesReconciliationCategory, DbReconciliationCategory>,
   SameValues<RulesReconciliationCategory, ReconciliationCategory>,
-] = [true, true, true, true, true, true, true, true, true, true, true];
+  // Критичность расхождения решает ядро; интерфейс отмечает те же категории в итогах.
+  SameValues<CriticalDiscrepancyCategory, CriticalMismatchCategory>,
+] = [true, true, true, true, true, true, true, true, true, true, true, true];
 void sameEnums;

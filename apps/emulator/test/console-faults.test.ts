@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { ConsoleFault } from '../src/console/faults.controller.js';
 import { startTestEmulator, type TestEmulator } from './support/emulator.js';
 import { isoTime, someText } from './support/matchers.js';
 
 interface FaultsList {
-  items: { id: number; kind: string; operationKey: string | null; remaining: number | null }[];
+  items: ConsoleFault[];
 }
 
 describe('API пульта: включение и выключение сбоев', () => {

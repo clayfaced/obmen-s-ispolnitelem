@@ -76,12 +76,7 @@ describe('Журнал действий', () => {
 
   /** Действие оператора над заданием через свой маршрут, с версией карточки как сейчас. */
   async function operatorAction(number: number, route: string, body: object = {}) {
-    const { version } = await stand.operatorCard(number);
-    const response = await http(stand.api.app)
-      .post(`/api/operator/tasks/${number}/${route}`)
-      .set('Cookie', stand.operator)
-      .send({ version, ...body });
-    expect(response.status, route).toBe(200);
+    expect((await stand.operatorAction(number, route, body)).status, route).toBe(200);
   }
 
   beforeAll(async () => {

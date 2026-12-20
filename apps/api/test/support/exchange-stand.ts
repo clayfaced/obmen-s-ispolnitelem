@@ -11,10 +11,17 @@ import {
   type OperatorTaskCard,
   operatorTaskCardSchema,
   recipientListSchema,
+  type ReconciliationRun,
+  reconciliationRunSchema,
+  type StartReconciliationRequest,
 } from '@obmen/contracts';
 import type { Response } from 'supertest';
 import { createDatabase, type Database } from '../../src/db/database.js';
-import { emulatorConsole, type EmulatorOperation } from './emulator-console.js';
+import {
+  type EmulatorConsole,
+  emulatorConsole,
+  type EmulatorOperation,
+} from './emulator-console.js';
 import { http } from './http.js';
 import { type RunningEntrypoint, startEntrypoint } from './run-entrypoint.js';
 import { DEMO_LOGINS, signIn } from './session.js';
@@ -84,6 +91,8 @@ export interface ExchangeStand {
   startWorker(env?: Record<string, string>): Promise<RunningEntrypoint>;
   startEmulator(): Promise<void>;
   stopEmulator(): Promise<void>;
+  /** Пульт эмулятора стенда: сбои, операции, импорт. */
+  emulatorConsole: EmulatorConsole;
   /** Операция на пульте эмулятора; `null` — эмулятор её не получал. */
   emulatorOperation(operationKey: string): Promise<EmulatorOperation | null>;
   /** Cookie сессии демо-инициатора. */
@@ -105,6 +114,8 @@ export interface ExchangeStand {
    * как отдаёт API.
    */
   audit(params?: Record<string, string>): Promise<AuditEntry[]>;
+  /** Сверка за период от демо-оператора: ждёт `201` и отдаёт запуск. */
+  reconcile(period: StartReconciliationRequest): Promise<ReconciliationRun>;
   /** Ключ операции задания: инициатор его не видит, проверке он нужен для пульта эмулятора. */
   operationKey(number: number): Promise<string>;
   /** Сообщение исполнителя так, как его шлёт исполнитель: JSON с его токеном. Ждёт `204`. */
@@ -205,6 +216,7 @@ export async function startExchangeStand(
       startWorker,
       startEmulator: startEmulatorNow,
       stopEmulator,
+      emulatorConsole: emulatorConsole(executorUrl),
       emulatorOperation: (operationKey) => emulatorConsole(executorUrl).operation(operationKey),
       initiator,
       operator,
@@ -254,6 +266,18 @@ export async function startExchangeStand(
           items.push(...result.items);
           if (items.length >= result.total || result.items.length === 0) return items;
         }
+      },
+      async reconcile(period) {
+        const response = await http(api.app)
+          .post('/api/operator/reconciliations')
+          .set('Cookie', operator)
+          .send(period);
+        if (response.status !== 201) {
+          throw new Error(
+            `Сверка не запущена: ${response.status} ${JSON.stringify(response.body)}`,
+          );
+        }
+        return reconciliationRunSchema.parse(response.body);
       },
       async operationKey(number) {
         return (await operatorCard(number)).operationKey;

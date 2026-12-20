@@ -14,8 +14,11 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   closed: 'Закрыто без подтверждения',
 };
 
+/** Наибольшее значение столбца `integer` PostgreSQL: номер учётной записи, версия карточки. */
+export const MAX_INTEGER_COLUMN = 2_147_483_647;
+
 /** Наибольший номер задания: столбец `integer`. */
-export const MAX_TASK_NUMBER = 2_147_483_647;
+export const MAX_TASK_NUMBER = MAX_INTEGER_COLUMN;
 
 /** Момент времени в ответах API: ISO 8601 в UTC. Интерфейс показывает его в поясе браузера. */
 export const isoDateTimeSchema = z.iso.datetime({ offset: true });
