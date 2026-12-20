@@ -15,6 +15,7 @@ import {
   amountKopecksSchema,
   amountRublesSchema,
   isoDateTimeSchema,
+  MAX_TASK_NUMBER,
   purposeSchema,
   TASK_STATUSES,
   taskStatusSchema,
@@ -32,6 +33,9 @@ const recipientIdSchema = z
  *   тот же ключ с тем же содержанием даёт уже созданное задание, с другим — `409`.
  * - `separateTask` — отметка «Это отдельное задание»: без неё похожее задание за 10 минут
  *   даёт `409 similar_task_exists`.
+ * - `replacesNumber` — «Создать исправленное» (ADR-0011): номер своего задания «Отклонено»,
+ *   которое ещё не заменено. Чужое и несуществующее — `404`, иное — `422 action_unavailable`.
+ *   Заменяемое задание похожим не считается.
  */
 export const createTaskRequestSchema = z.object({
   submissionKey: z.uuid('Ключ отправки — UUID'),
@@ -39,6 +43,13 @@ export const createTaskRequestSchema = z.object({
   amountKopecks: amountKopecksSchema,
   purpose: purposeSchema,
   separateTask: z.boolean().default(false),
+  replacesNumber: z
+    .number()
+    .int('Номер задания — целое число')
+    .min(1, 'Номер задания — целое число от 1')
+    .max(MAX_TASK_NUMBER, 'Такого номера задания нет')
+    .nullable()
+    .default(null),
 });
 export type CreateTaskRequest = z.input<typeof createTaskRequestSchema>;
 
@@ -72,6 +83,13 @@ export type SimilarTaskDetails = z.infer<typeof similarTaskDetailsSchema>;
 /** `details` ошибки `409 submission_key_reused`: задание, уже созданное по этой форме. */
 export const submissionKeyReusedDetailsSchema = z.object({ task: taskRefSchema });
 export type SubmissionKeyReusedDetails = z.infer<typeof submissionKeyReusedDetailsSchema>;
+
+/**
+ * `details` ошибки `422 action_unavailable` при второй замене: исправленное задание, которое
+ * уже заменило отклонённое (ADR-0011).
+ */
+export const alreadyReplacedDetailsSchema = z.object({ replacedBy: taskRefSchema });
+export type AlreadyReplacedDetails = z.infer<typeof alreadyReplacedDetailsSchema>;
 
 /**
  * Часть пояснения: строка или момент времени. Время интерфейс показывает в поясе браузера,

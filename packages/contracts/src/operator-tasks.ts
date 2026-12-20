@@ -12,7 +12,7 @@ import {
   withPeriodOrder,
 } from './lists.js';
 import { recipientSchema } from './recipients.js';
-import { isoDateTimeSchema, TASK_STATUSES, taskStatusSchema } from './tasks.js';
+import { isoDateTimeSchema, MAX_TASK_NUMBER, TASK_STATUSES, taskStatusSchema } from './tasks.js';
 
 /**
  * Семь технических состояний под пятью статусами (ADR-0016). Их видит только оператор.
@@ -40,9 +40,6 @@ export const TECH_STATE_LABELS: Record<TechState, string> = {
   closed_without_receipt: 'Снято с контроля, квитанции нет',
   closed_with_receipt: 'Снято с контроля, есть квитанция',
 };
-
-/** Наибольший номер задания: столбец `integer`. */
-export const MAX_TASK_NUMBER = 2_147_483_647;
 
 const TASK_NUMBER_MESSAGE = 'Номер задания — целое число от 1';
 
