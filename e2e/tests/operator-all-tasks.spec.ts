@@ -1,18 +1,29 @@
-import { expect, test } from '@playwright/test';
-import { mironov } from '../support/accounts.js';
+import { lebedev, mironov } from '../support/accounts.js';
+import { expect, test } from '../support/fixtures.js';
+import { acceptedTask } from '../support/scenario-tasks.js';
 import { section, signIn } from '../support/ui.js';
 
 /**
- * «Все задания» с клавиатуры — по образцу очереди (вариант C этапа 6): у таблицы одна остановка
- * Tab, j/k и стрелки выбирают строку, Enter открывает карточку задания. Строки — демо-данные.
+ * «Все задания» с клавиатуры, как очередь: у таблицы одна остановка Tab, j/k и стрелки выбирают
+ * строку, Enter открывает карточку задания. Три строки сценарий создаёт сам: список начинается
+ * с недавно изменённых заданий.
  */
-test('оператор открывает задание из «Всех заданий» с клавиатуры', async ({ page }) => {
+test('оператор открывает задание из «Всех заданий» с клавиатуры', async ({
+  page,
+  emulator,
+  apiAs,
+}) => {
+  const initiator = await apiAs(lebedev);
+  for (const row of [1, 2, 3]) {
+    await acceptedTask(initiator, emulator, `строка ${row} всех заданий`);
+  }
+
   await signIn(page, mironov);
   await section(page, 'Все задания').click();
 
   const table = page.getByRole('table', { name: 'Все задания' });
   const rows = table.getByRole('row');
-  // Первая строка — заголовок; строк заданий на первой странице больше двух.
+  // Первая строка — заголовок, за ней не меньше трёх строк заданий.
   await expect(rows.nth(3)).toBeVisible();
   const linkOf = (index: number) => rows.nth(index).getByRole('link');
 

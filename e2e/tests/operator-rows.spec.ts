@@ -1,41 +1,93 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
-import { mironov } from '../support/accounts.js';
+import type { Locator, Page } from '@playwright/test';
+import { lebedev, mironov } from '../support/accounts.js';
+import { expect, test } from '../support/fixtures.js';
+import { acceptedTask, enableBeforeExecution, taskWithFault } from '../support/scenario-tasks.js';
+import { answeredWithinMs, doneWithinMs } from '../support/stand.js';
 import { section, signIn } from '../support/ui.js';
 
 /**
  * Строки журнала действий, неразобранных сообщений и несовпадений сверки раскрываются кнопкой
- * в первой ячейке. Строки берутся из демо-данных: в них есть записи журнала, сообщения
- * и запуски сверки с расхождениями.
+ * в первой ячейке. Строку каждый сценарий готовит сам: создание задания пишет запись в журнал
+ * действий, испорченное сообщение исполнителя становится неразобранным, сверка за момент создания
+ * задания, о выплате по которому мы не знаем, находит несовпадение.
  */
 test.describe('оператор раскрывает строку таблицы с клавиатуры', () => {
-  test.beforeEach(async ({ page }) => {
-    await signIn(page, mironov);
-  });
+  test('журнал действий', async ({ page, emulator, apiAs }) => {
+    await acceptedTask(await apiAs(lebedev), emulator, 'строка журнала действий');
 
-  test('журнал действий', async ({ page }) => {
+    await signIn(page, mironov);
     await section(page, 'Журнал действий').click();
     await expectEnterKeepsFocus(page, page.getByRole('table', { name: 'Журнал действий' }));
   });
 
-  test('неразобранные сообщения', async ({ page }) => {
-    await section(page, 'Неразобранные сообщения').click();
-    await page
-      .getByRole('navigation', { name: 'Фильтр сообщений' })
-      .getByRole('link', { name: 'Все', exact: true })
-      .click();
-    await expectEnterKeepsFocus(
-      page,
-      page.getByRole('table', { name: 'Неразобранные сообщения: Все' }),
+  test('неразобранные сообщения', async ({ page, emulator, apiAs }) => {
+    const rules = await emulator.rules();
+    const messageTimeout = doneWithinMs(rules.executionDelaySeconds);
+    test.setTimeout(messageTimeout + 60_000);
+    const operator = await apiAs(mironov);
+    // Одно сообщение исполнителя после исполнения уходит испорченным: приложение его не разберёт.
+    const task = await taskWithFault(
+      { initiator: await apiAs(lebedev), operator, emulator },
+      'неразобранное сообщение',
+      { kind: 'garbled_message', count: 1 },
     );
+    await expect
+      .poll(async () => (await operator.unparsedMessagesOf(task.number)).length, {
+        timeout: messageTimeout,
+      })
+      .toBeGreaterThan(0);
+
+    try {
+      await signIn(page, mironov);
+      await section(page, 'Неразобранные сообщения').click();
+      await page
+        .getByRole('navigation', { name: 'Фильтр сообщений' })
+        .getByRole('link', { name: 'Все', exact: true })
+        .click();
+      await expectEnterKeepsFocus(
+        page,
+        page.getByRole('table', { name: 'Неразобранные сообщения: Все' }),
+      );
+    } finally {
+      // Своё сообщение сценарий разбирает сам: счётчик неразобранного на стенде не растёт.
+      for (const message of await operator.unparsedMessagesOf(task.number)) {
+        if (message.resolution === null) {
+          await operator.resolveUnparsedMessage(message.id, 'Сквозная проверка: испорчено сбоем');
+        }
+      }
+    }
   });
 
-  test('запуск сверки', async ({ page }) => {
-    const response = await page.request.get('/api/operator/reconciliations?size=100');
-    await expect(response).toBeOK();
-    const { items } = (await response.json()) as { items: { id: string; discrepancies: number }[] };
-    const run = items.find((item) => item.discrepancies > 0);
-    if (run === undefined) throw new Error('В демо-данных нет запуска сверки с расхождениями');
+  test('запуск сверки', async ({ page, emulator, apiAs }) => {
+    const rules = await emulator.rules();
+    test.setTimeout(doneWithinMs(rules.executionDelaySeconds) + 60_000);
+    const operator = await apiAs(mironov);
+    const task = await acceptedTask(await apiAs(lebedev), emulator, 'несовпадение сверки');
+    const { operationKey } = await operator.operatorTask(task.number);
 
+    // После квитанции исполнитель для этой операции недоступен: результат не придёт ни
+    // сообщением, ни ответом на запрос состояния. Исполнит он её всё равно — это узнает сверка.
+    await expect
+      .poll(async () => (await operator.operatorTask(task.number)).status, {
+        timeout: answeredWithinMs(),
+      })
+      .toBe('accepted');
+    await enableBeforeExecution(emulator, operationKey, { kind: 'unavailable' });
+    await expect
+      .poll(async () => (await emulator.operation(operationKey))?.state, {
+        timeout: doneWithinMs(rules.executionDelaySeconds),
+      })
+      .toBe('executed');
+
+    // Период — миллисекунда вокруг создания задания: сверка не трогает задания соседних сценариев.
+    const createdAt = Date.parse(task.createdAt);
+    const run = await operator.reconcile({
+      from: new Date(createdAt - 1).toISOString(),
+      to: new Date(createdAt + 1).toISOString(),
+    });
+    expect(run.mismatches.map((mismatch) => mismatch.taskNumber)).toContain(task.number);
+
+    await signIn(page, mironov);
     await page.goto(`/operator/reconciliation/${run.id}`);
     await expectEnterKeepsFocus(page, page.getByRole('table', { name: 'Несовпадения сверки' }));
   });
