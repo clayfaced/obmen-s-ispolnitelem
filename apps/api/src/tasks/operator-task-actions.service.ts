@@ -1,13 +1,25 @@
-import { Inject, Injectable } from '@nestjs/common';
-import type { OperatorTaskCard } from '@obmen/contracts';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import type { OperatorTaskCard, QueryStateResult } from '@obmen/contracts';
 import type { Kysely } from 'kysely';
 import { appendAudit } from '../audit/audit-log.js';
-import { retryNowSummary } from '../audit/exchange-texts.js';
+import {
+  queryStateResultText,
+  retryNowSummary,
+  STATUS_QUERY_OUTCOME_LABELS,
+} from '../audit/exchange-texts.js';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
 import type { AuditAction, DB, Json } from '../db/schema.generated.js';
+import { ExecutorClient } from '../exchange/executor-client.js';
+import { logExchangeOutcome, recordStatusQuery } from '../exchange/status-query-outcome.js';
 import { ApiError } from '../http/api-error.js';
-import { applyOperatorAction, type OperatorAction, type TaskRules } from '../rules/index.js';
+import {
+  applyOperatorAction,
+  checkOperatorAction,
+  type OperatorAction,
+  type OperatorActionKind,
+  type TaskRules,
+} from '../rules/index.js';
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
 import { OperatorTaskCardService } from './operator-task-card.service.js';
@@ -42,10 +54,13 @@ export interface ActionRequest {
  */
 @Injectable()
 export class OperatorTaskActionsService {
+  private readonly logger = new Logger('Действия оператора');
+
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     @Inject(SETTINGS) private readonly settings: Settings,
     private readonly cards: OperatorTaskCardService,
+    private readonly executor: ExecutorClient,
   ) {}
 
   /**
@@ -108,6 +123,91 @@ export class OperatorTaskActionsService {
     // Свежая карточка читается после транзакции: блокировка уже снята.
     if (changed) throw await this.cards.taskChanged(number, version);
     return this.cards.card(number);
+  }
+
+  /**
+   * «Запросить состояние» (ADR-0009, ADR-0016): исполнитель отвечает прямо в запросе, найденные
+   * сведения применяются по общим правилам. Вызов исполнителя не идёт под блокировкой
+   * (ADR-0020), поэтому общий порядок разделён на три шага:
+   *
+   * 1. проверки {@link perform} — 404, 409, 422 — короткой транзакцией, задание не меняется;
+   * 2. вызов исполнителя вне транзакции с таймаутом клиента (10 с);
+   * 3. ответ записывается короткой транзакцией под `FOR UPDATE`, как ответ на автоматический
+   *    запрос, но с оператором как автором и без сдвига расписания. Версию здесь не сверяют:
+   *    оператор не решает за исполнителя, сведения применяются, что бы ни случилось за время
+   *    вызова.
+   *
+   * Аренду фонового процесса запрос не трогает: одновременный автоматический запрос запишет свой
+   * исход, а одинаковые сведения того из двух, кто записывает вторым, — точный повтор (ADR-0006).
+   * Ответ — новая карточка и итог запроса.
+   */
+  async queryState(number: number, request: ActionRequest): Promise<QueryStateResult> {
+    const { operationKey } = await this.check(number, request, 'query_state');
+
+    const startedAt = new Date();
+    const reply = await this.executor.queryState(operationKey);
+    const now = new Date();
+    const recorded = await this.db.transaction().execute(async (trx) => {
+      const target = await this.lock(trx, number, now);
+      return recordStatusQuery(
+        trx,
+        target,
+        { operatorId: request.operatorId, startedAt, reply },
+        { now, thresholds: this.settings.thresholds },
+      );
+    });
+
+    logExchangeOutcome(
+      this.logger,
+      reply,
+      {
+        taskNumber: number,
+        operationKey,
+        operatorId: request.operatorId,
+        statusQueryId: recorded.statusQueryId,
+        outcome: recorded.outcome,
+        verdict: recorded.received?.verdict ?? null,
+        httpStatus: reply.httpStatus,
+        detail: reply.detail,
+        durationMs: now.getTime() - startedAt.getTime(),
+      },
+      `Запрос состояния оператора: ${STATUS_QUERY_OUTCOME_LABELS[recorded.outcome]}`,
+    );
+    return {
+      card: await this.cards.card(number),
+      query: {
+        outcome: recorded.outcome,
+        text: queryStateResultText(recorded.outcome, recorded.received),
+      },
+    };
+  }
+
+  /**
+   * Проверки общего порядка без изменения задания — для действия, которое потом зовёт
+   * исполнителя: задание под `FOR UPDATE` (нет — `404`), версия (`409 task_changed`),
+   * доступность по ядру (`422 action_unavailable`). Возвращает задание, как оно было под
+   * блокировкой.
+   */
+  private async check(
+    number: number,
+    { version }: ActionRequest,
+    action: OperatorActionKind,
+  ): Promise<LockedTask> {
+    const now = new Date();
+    const task = await this.db.transaction().execute(async (trx) => {
+      const target = await this.lock(trx, number, now);
+      if (target.task.version !== version) return null;
+      const availability = checkOperatorAction(target.rules, action, {
+        hasOpenQueueRecords: await this.hasOpenQueueRecords(trx, number),
+      });
+      if (!availability.available) {
+        throw new ApiError(422, 'action_unavailable', availability.reason);
+      }
+      return target.task;
+    });
+    // Свежая карточка читается после транзакции: блокировка уже снята.
+    if (task === null) throw await this.cards.taskChanged(number, version);
+    return task;
   }
 
   private async lock(trx: Kysely<DB>, number: number, now: Date): Promise<ActionTarget> {

@@ -7,6 +7,7 @@ import {
   type OperatorTaskList,
   type OperatorTaskListQuery,
   operatorTaskListQuerySchema,
+  type QueryStateResult,
   type SessionUser,
 } from '@obmen/contracts';
 import { CurrentUser, ForRole } from '../auth/access.js';
@@ -56,6 +57,17 @@ export class OperatorTasksController {
     @CurrentUser() user: SessionUser,
   ): Promise<OperatorTaskCard> {
     return this.actions.retryNow(number, { operatorId: user.id, version: body.version });
+  }
+
+  /** «Запросить состояние»: исполнитель отвечает прямо в запросе; ответ — карточка и итог запроса. */
+  @Post(':number/query-state')
+  @HttpCode(200)
+  queryState(
+    @TaskNumberParam() number: number,
+    @ZodBody(operatorTaskActionRequestSchema) body: OperatorTaskActionRequest,
+    @CurrentUser() user: SessionUser,
+  ): Promise<QueryStateResult> {
+    return this.actions.queryState(number, { operatorId: user.id, version: body.version });
   }
 }
 

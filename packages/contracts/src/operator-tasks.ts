@@ -427,3 +427,16 @@ export const taskChangedDetailsSchema = z.object({
   changes: z.array(actionJournalEntrySchema),
 });
 export type TaskChangedDetails = z.infer<typeof taskChangedDetailsSchema>;
+
+/**
+ * Ответ `POST /api/operator/tasks/{number}/query-state`: новая карточка и итог запроса —
+ * исход, как его записал журнал обмена, и что ответил исполнитель, одной строкой для оператора.
+ */
+export const queryStateResultSchema = z.object({
+  card: operatorTaskCardSchema,
+  query: z.object({
+    outcome: z.enum(STATUS_QUERY_OUTCOMES),
+    text: z.string(),
+  }),
+});
+export type QueryStateResult = z.infer<typeof queryStateResultSchema>;
