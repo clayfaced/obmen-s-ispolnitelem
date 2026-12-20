@@ -129,7 +129,9 @@ function EntryBody({ entry }: { entry: JournalEntry }) {
             {entry.result !== null && (
               <>
                 <Fact term="Платёжный документ">{entry.result.paymentDocument}</Fact>
-                <Fact term="Исполнено">{formatPreciseDateTime(entry.result.executedAt)}</Fact>
+                <Fact term="Время исполнения">
+                  {formatPreciseDateTime(entry.result.executedAt)}
+                </Fact>
               </>
             )}
             {entry.rejection !== null && (

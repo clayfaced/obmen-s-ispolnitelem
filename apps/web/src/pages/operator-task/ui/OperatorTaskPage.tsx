@@ -111,10 +111,14 @@ function TaskCard({
               </Detail>
             )}
             {task.result !== null && (
-              <Detail term="Результат">
-                платёжный документ {task.result.paymentDocument}, исполнено{' '}
-                <Moment at={task.result.executedAt} />
-              </Detail>
+              <>
+                <Detail term="Результат">платёжный документ {task.result.paymentDocument}</Detail>
+                <Detail term="Время исполнения">
+                  <time dateTime={task.result.executedAt}>
+                    {formatDateTime(task.result.executedAt)}
+                  </time>
+                </Detail>
+              </>
             )}
             {task.rejection !== null && (
               <Detail term="Отказ">
@@ -125,7 +129,7 @@ function TaskCard({
               <Detail term="Сведения">{task.infoSourceLabel}</Detail>
             )}
             {task.closure !== null && (
-              <Detail term="Закрыто">
+              <Detail term="Закрытие">
                 <Moment at={task.closure.closedAt} />
                 {task.closure.closedBy !== null && `, ${task.closure.closedBy.name}`}. Причина: «
                 {task.closure.reason}»
