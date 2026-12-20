@@ -8,8 +8,9 @@ import { initiatorTaskPath } from '@/shared/config/routes';
 import { formatAmount } from '@/shared/lib/format';
 import { useSearchState } from '@/shared/lib/use-search-state';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
-import { Button } from '@/shared/ui/button';
+import { ActionButton } from '@/shared/ui/action-button';
 import { Empty, EmptyHeader, EmptyTitle } from '@/shared/ui/empty';
+import { Freshness } from '@/shared/ui/freshness';
 import { PeriodPicker } from '@/shared/ui/period-picker';
 import {
   ServerTable,
@@ -18,7 +19,6 @@ import {
   useServerTablePages,
 } from '@/shared/ui/server-table';
 import { Skeleton } from '@/shared/ui/skeleton';
-import { StaleDataNotice } from '@/shared/ui/stale-data-notice';
 import { completionReportQuery } from '../api/completion-report';
 import { completionReportCsv, completionReportFileName, downloadCsv } from '../model/report-csv';
 import { completionReportSearchCodec, toApiQuery } from '../model/report-search';
@@ -58,6 +58,13 @@ export function CompletionReportPage() {
 
   // Пока грузится отчёт за новый период, на экране прежний: выгружать его под новым именем нельзя.
   const ready = report.data !== undefined && !report.isPlaceholderData;
+  const downloadUnavailable = report.isLoadingError
+    ? 'Отчёт не загрузился'
+    : !ready
+      ? 'Отчёт загружается'
+      : items.length === 0
+        ? 'За этот период выгружать нечего'
+        : null;
 
   function download() {
     if (report.data === undefined) return;
@@ -67,10 +74,12 @@ export function CompletionReportPage() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <h1 className="text-xl font-semibold">Отчёт о выполнении</h1>
-        {report.isRefetchError && (
-          <StaleDataNotice error={report.error} updatedAt={report.dataUpdatedAt} />
-        )}
+        <h1 className="type-page-title font-semibold">Отчёт о выполнении</h1>
+        <Freshness
+          updatedAt={report.dataUpdatedAt}
+          failed={report.isRefetchError}
+          error={report.error}
+        />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -85,10 +94,12 @@ export function CompletionReportPage() {
             }}
           />
         </div>
-        <Button variant="outline" disabled={!ready || items.length === 0} onClick={download}>
+        {/* Главное действие отчёта — справа в ряду фильтров. Недоступная кнопка остаётся
+            на месте и в порядке Tab, причина — в подсказке (DESIGN.md, «Кнопки»). */}
+        <ActionButton unavailableReason={downloadUnavailable} onClick={download}>
           <DownloadIcon data-icon="inline-start" />
           Скачать CSV
-        </Button>
+        </ActionButton>
       </div>
 
       {report.isLoadingError ? (
@@ -96,20 +107,22 @@ export function CompletionReportPage() {
       ) : (
         <>
           <ReportTotal total={report.data?.total} pending={report.isPlaceholderData} />
-          <ServerTable
-            table={table}
-            label="Отчёт о выполнении"
-            loading={report.isPending}
-            pending={report.isPlaceholderData}
-            onRowClick={(row) => void navigate(initiatorTaskPath(row.number))}
-            empty={
-              <Empty>
-                <EmptyHeader>
-                  <EmptyTitle>За этот период выполненных заданий нет</EmptyTitle>
-                </EmptyHeader>
-              </Empty>
-            }
-          />
+          <div className="rounded-lg border">
+            <ServerTable
+              table={table}
+              label="Отчёт о выполнении"
+              loading={report.isPending}
+              pending={report.isPlaceholderData}
+              onRowClick={(row) => void navigate(initiatorTaskPath(row.number))}
+              empty={
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyTitle>За этот период выполненных заданий нет</EmptyTitle>
+                  </EmptyHeader>
+                </Empty>
+              }
+            />
+          </div>
           {total !== undefined && total > 0 && (
             <ServerTablePagination table={table} total={total} />
           )}
@@ -158,7 +171,7 @@ function TotalValue({ term, children }: { term: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
       <dt className="text-sm text-muted-foreground">{term}</dt>
-      <dd className="text-2xl font-semibold tabular-nums">{children}</dd>
+      <dd className="type-card-title font-semibold">{children}</dd>
     </div>
   );
 }
