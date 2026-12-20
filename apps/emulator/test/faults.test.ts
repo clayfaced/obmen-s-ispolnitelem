@@ -1,9 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { expectResponseInContract } from './support/contract.js';
+import { createEmulatorApp } from '../src/emulator-app.js';
 import { attemptBody, startTestEmulator, type TestEmulator } from './support/emulator.js';
+import { http } from './support/http.js';
 import { someText } from './support/matchers.js';
 import { type MessageReceiver, startMessageReceiver } from './support/message-receiver.js';
+import { TEST_TOKEN, testSettings } from './support/settings.js';
+import { createTestDatabase } from './support/test-database.js';
 import { UNTIL } from './support/wait.js';
 
 const ATTEMPTS = '/v1/operations/{operationKey}/attempts';
@@ -29,6 +33,7 @@ interface ConsoleDetails {
   attempts: {
     attemptId: string;
     attemptNumber: number;
+    expiresAt: string;
     receivedAt: string;
     outcome: string;
     faults: string[];
@@ -67,6 +72,13 @@ describe('Сбои эмулятора', () => {
     expect(response.status).toBe(201);
     return response.body as { id: number };
   };
+
+  /** Ответ на запрос или «нет ответа», если соединение разорвано. */
+  const answerOf = (request: PromiseLike<{ status: number }>) =>
+    Promise.resolve(request).then(
+      (response) => response.status,
+      () => 'нет ответа' as const,
+    );
 
   const activeFaults = async () =>
     ((await emulator.console('/faults')).body as { items: unknown[] }).items;
@@ -181,5 +193,139 @@ describe('Сбои эмулятора', () => {
         outcome: 'receipt',
       });
     });
+  });
+
+  describe('потеря ответа после исполнения', () => {
+    it('на N попыток для одного ключа: операция регистрируется, соединение рвётся без ответа; повтор получает ответ', async () => {
+      const key = randomUUID();
+      await enable({ kind: 'response_lost', operationKey: key, count: 1 });
+
+      const lost = await answerOf(emulator.attempt(key, attemptBody({ attemptNumber: 1 })));
+      const other = await emulator.attempt(randomUUID(), attemptBody());
+
+      expect(lost).toBe('нет ответа');
+      expect(other.body).toMatchObject({ outcome: 'receipt' });
+      expect((await emulator.state(key)).status).toBe(200);
+
+      const repeat = await emulator.attempt(key, attemptBody({ attemptNumber: 2 }));
+
+      expect(repeat.body).toMatchObject({ outcome: 'receipt' });
+      expect(
+        (await details(key)).attempts.map((a) => [a.attemptNumber, a.outcome, a.faults]),
+      ).toEqual([
+        [1, 'registered', ['response_lost']],
+        [2, 'known_state', []],
+      ]);
+    });
+
+    it('до выключения для всех операций: каждая попытка остаётся без ответа', async () => {
+      const keys = [randomUUID(), randomUUID()];
+      const fault = await enable({ kind: 'response_lost' });
+
+      for (const key of keys) {
+        expect(await answerOf(emulator.attempt(key, attemptBody()))).toBe('нет ответа');
+        expect((await emulator.state(key)).status).toBe(200);
+      }
+
+      await emulator.consoleDelete(`/faults/${fault.id}`);
+
+      expect(
+        (await emulator.attempt(keys[0]!, attemptBody({ attemptNumber: 2 }))).body,
+      ).toMatchObject({ outcome: 'receipt' });
+    });
+  });
+
+  describe('задержка попытки', () => {
+    it('на N попыток для одного ключа: попытка удерживается, затем проверяется её срок действия', async () => {
+      const key = randomUUID();
+      await enable({ kind: 'attempt_delay', operationKey: key, count: 1, delaySeconds: 4 });
+      // Срок с запасом на сам запрос: незадержанная попытка успевает, задержанная — нет.
+      const expiresAt = () => new Date(Date.now() + 2_500).toISOString();
+
+      const startedAt = Date.now();
+      const [held, other] = await Promise.all([
+        emulator.attempt(key, attemptBody({ attemptNumber: 1, expiresAt: expiresAt() })),
+        emulator.attempt(randomUUID(), attemptBody({ expiresAt: expiresAt() })),
+      ]);
+
+      expect(held.body).toEqual({ outcome: 'attempt_expired' });
+      expect(Date.now() - startedAt).toBeGreaterThanOrEqual(4_000);
+      expect(other.body).toMatchObject({ outcome: 'receipt' });
+      expect((await emulator.state(key)).status).toBe(404);
+
+      const next = await emulator.attempt(key, attemptBody({ attemptNumber: 2 }));
+
+      expect(next.body).toMatchObject({ outcome: 'receipt' });
+      const [first, second] = (await details(key)).attempts;
+      expect([first, second].map((a) => [a!.attemptNumber, a!.outcome, a!.faults])).toEqual([
+        [1, 'attempt_expired', ['attempt_delay']],
+        [2, 'registered', []],
+      ]);
+      // В журнале — время прихода: попытка пришла в срок и просрочилась, пока её держали.
+      expect(Date.parse(first!.receivedAt)).toBeLessThan(Date.parse(first!.expiresAt));
+    });
+
+    it('до выключения для всех операций: каждая попытка удерживается и регистрируется, если срок не истёк', async () => {
+      const keys = [randomUUID(), randomUUID()];
+      const fault = await enable({ kind: 'attempt_delay', delaySeconds: 1 });
+
+      const startedAt = Date.now();
+      const answers = await Promise.all(keys.map((key) => emulator.attempt(key, attemptBody())));
+
+      expect(Date.now() - startedAt).toBeGreaterThanOrEqual(1_000);
+      expect(answers.map((a) => (a.body as { outcome: string }).outcome)).toEqual([
+        'receipt',
+        'receipt',
+      ]);
+      for (const key of keys) {
+        expect((await details(key)).attempts).toEqual([
+          expect.objectContaining({ outcome: 'registered', faults: ['attempt_delay'] }),
+        ]);
+      }
+
+      await emulator.consoleDelete(`/faults/${fault.id}`);
+      const key = randomUUID();
+      await emulator.attempt(key, attemptBody());
+
+      expect((await details(key)).attempts).toEqual([
+        expect.objectContaining({ outcome: 'registered', faults: [] }),
+      ]);
+    });
+  });
+});
+
+describe('Остановка эмулятора во время задержки попытки', () => {
+  it('задержанная попытка остаётся без ответа и без регистрации, остановка не ждёт конца задержки', async () => {
+    const testDb = await createTestDatabase();
+    const settings = testSettings({ DATABASE_URL: testDb.url });
+    const running = await createEmulatorApp(settings);
+    await running.init();
+    await http(running)
+      .post('/console/api/faults')
+      .send({ kind: 'attempt_delay', count: 1, delaySeconds: 600 });
+    const attempt = Promise.resolve(
+      http(running)
+        .post(`/v1/operations/${randomUUID()}/attempts`)
+        .set('Authorization', `Bearer ${TEST_TOKEN}`)
+        .send(attemptBody()),
+    ).then(
+      (response) => response.status,
+      () => 'нет ответа' as const,
+    );
+    // Сбой исчерпан: попытка его взяла и ждёт.
+    await expect
+      .poll(async () => (await http(running).get('/console/api/faults')).body, UNTIL)
+      .toEqual({ items: [] });
+
+    const startedAt = Date.now();
+    await running.close();
+
+    expect(Date.now() - startedAt).toBeLessThan(30_000);
+    expect(await attempt).toBe('нет ответа');
+    const restarted = await createEmulatorApp(settings);
+    await restarted.init();
+    expect((await http(restarted).get('/console/api/operations')).body).toMatchObject({ total: 0 });
+    await restarted.close();
+    await testDb.drop();
   });
 });

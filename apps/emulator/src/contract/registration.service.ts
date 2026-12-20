@@ -11,8 +11,9 @@ import {
 } from '../operations/operation-view.js';
 import { checkPayout } from '../operations/rules.js';
 import { RulesService } from '../operations/rules.service.js';
+import { AttemptHolds } from './attempt-holds.js';
 import type { AttemptRequest } from './attempt-request.js';
-import { ContractError } from './contract-error.js';
+import { ConnectionDropped, ContractError } from './contract-error.js';
 
 /** Ответ на попытку (контракт, часть 1). */
 export type AttemptResponse =
@@ -32,6 +33,7 @@ export class RegistrationService {
     @Inject(DATABASE) private readonly db: Database,
     private readonly rules: RulesService,
     private readonly faults: FaultsService,
+    private readonly holds: AttemptHolds,
   ) {}
 
   /** Разобранная попытка: сначала сбои пульта, затем регистрация. */
@@ -56,22 +58,43 @@ export class RegistrationService {
       throw ContractError.format('Запрос не разобран: на пульте эмулятора включена ошибка формата');
     }
 
-    return this.register(journal);
+    // Сбой «задержка попытки»: попытка ждёт, затем проверяется как обычно, в том числе её срок.
+    const hold = await this.faults.take('attempt_delay', operationKey);
+    if (hold) {
+      journal.faults.push('attempt_delay');
+      if (!(await this.holds.hold((hold.delay_seconds ?? 0) * 1_000))) {
+        throw new ConnectionDropped('эмулятор остановлен, пока попытка была задержана');
+      }
+    }
+
+    const { response, responseLost } = await this.register(journal);
+    if (responseLost) {
+      throw new ConnectionDropped('на пульте эмулятора включена потеря ответа');
+    }
+    return response;
   }
 
-  private async register(journal: Journal): Promise<AttemptResponse> {
+  /**
+   * Регистрация по порядку ADR-0018: известный ключ, срок действия, правила содержания.
+   * `responseLost` — сработал сбой «потеря ответа»: исход зафиксирован, а ответа не будет.
+   */
+  private async register(
+    journal: Journal,
+  ): Promise<{ response: AttemptResponse; responseLost: boolean }> {
     const { operationKey, attempt } = journal;
     const now = new Date();
     const expiresAt = new Date(attempt.expiresAt);
 
-    const { response, outcome } = await this.db.transaction().execute(async (trx) => {
+    const { response, outcome, responseLost } = await this.db.transaction().execute(async (trx) => {
+      const responseLost = (await this.faults.take('response_lost', operationKey, trx)) !== null;
+      if (responseLost) journal.faults.push('response_lost');
       const answer = async (row: OperationRow, outcome: AttemptOutcome) => {
         await trx.insertInto('received_attempts').values(journalRow(journal, outcome)).execute();
         const response: AttemptResponse = {
           outcome: row.state === 'rejected' ? 'rejected' : 'receipt',
           operation: toOperationState(row),
         };
-        return { response, outcome };
+        return { response, outcome, responseLost };
       };
       const knownOperation = () =>
         trx
@@ -92,7 +115,7 @@ export class RegistrationService {
           .values(journalRow(journal, 'attempt_expired'))
           .execute();
         const expired: AttemptResponse = { outcome: 'attempt_expired' };
-        return { response: expired, outcome: 'attempt_expired' as const };
+        return { response: expired, outcome: 'attempt_expired' as const, responseLost };
       }
 
       const rules = await this.rules.read(trx);
@@ -131,7 +154,7 @@ export class RegistrationService {
       return answer(inserted, rejection ? 'rejected' : 'registered');
     });
     this.log(journal, outcome);
-    return response;
+    return { response, responseLost };
   }
 
   private log(journal: Journal, outcome: AttemptOutcome): void {

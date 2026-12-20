@@ -29,6 +29,17 @@ export class ContractError extends HttpException {
   }
 }
 
+/**
+ * Запрос остаётся без ответа: соединение рвётся. Так срабатывают сбои пульта «потеря ответа»
+ * и задержка попытки, которую прервала остановка эмулятора.
+ */
+export class ConnectionDropped extends Error {
+  constructor(readonly reason: string) {
+    super(reason);
+    this.name = 'ConnectionDropped';
+  }
+}
+
 /** Пути контракта с исполнителем. Остальные ошибки оформляет NestJS. */
 export const CONTRACT_PREFIX = '/v1/';
 
@@ -45,6 +56,14 @@ export class ContractExceptionFilter extends BaseExceptionFilter implements Exce
     const request = http.getRequest<Request>();
     if (!request.path.startsWith(CONTRACT_PREFIX)) {
       super.catch(exception, host);
+      return;
+    }
+    if (exception instanceof ConnectionDropped) {
+      this.logger.warn(
+        { path: request.path, reason: exception.reason },
+        'Соединение разорвано без ответа',
+      );
+      request.socket.destroy();
       return;
     }
     const response = http.getResponse<Response>();
