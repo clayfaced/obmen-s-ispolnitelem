@@ -79,15 +79,28 @@ export const operatorTasksColumns = column.columns([
       );
     },
   }),
+  // Фильтр «Период создания» отбирает по этой дате — она видна в строке, как в «Моих заданиях»
+  // (F46). Сортировки по ней нет: номер растёт вместе с ней.
+  column.accessor('createdAt', {
+    id: 'createdAt',
+    header: 'Создано',
+    enableSorting: false,
+    meta: { width: 'w-40', className: 'hidden xl:table-cell' },
+    cell: ({ getValue }) => <ShortDateTime iso={getValue()} />,
+  }),
   column.accessor('updatedAt', {
     id: 'updatedAt' satisfies OperatorTaskSortField,
     header: 'Изменено',
     sortDescFirst: true,
     meta: { width: 'w-40', className: 'hidden md:table-cell' },
-    cell: ({ getValue }) => (
-      <time dateTime={getValue()} title={formatDateTime(getValue())}>
-        {formatShortDateTime(getValue())}
-      </time>
-    ),
+    cell: ({ getValue }) => <ShortDateTime iso={getValue()} />,
   }),
 ]);
+
+function ShortDateTime({ iso }: { iso: string }) {
+  return (
+    <time dateTime={iso} title={formatDateTime(iso)}>
+      {formatShortDateTime(iso)}
+    </time>
+  );
+}
