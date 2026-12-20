@@ -16,7 +16,7 @@ type ActionButtonProps = Omit<
  * и на цветном фоне.
  */
 const FOCUS_RING =
-  'focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground';
+  'focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-foreground';
 
 /**
  * Неактивность — цветом текста и пунктирной рамкой, а не прозрачностью всей кнопки:

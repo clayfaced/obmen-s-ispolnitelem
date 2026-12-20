@@ -30,7 +30,9 @@ export function OperatorTaskPage() {
   const location = useLocation();
 
   // Карточка открывается сверху, в том числе по «Следующее: № …».
-  useLayoutEffect(() => window.scrollTo(0, 0), [number]);
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [number]);
 
   if (number === null || (task.error instanceof ApiError && task.error.code === 'not_found')) {
     return <TaskNotFound backTo={routes.operator.queue} backLabel="В очередь" />;

@@ -101,7 +101,7 @@ export function OperatorQueuePage() {
         />
       </div>
 
-      <div className="grid gap-4 min-[1101px]:grid-cols-[15rem_minmax(0,1fr)] min-[1101px]:items-start min-[1101px]:gap-6">
+      <div className="grid gap-4 xl:grid-cols-[15rem_minmax(0,1fr)] xl:items-start xl:gap-6">
         <ReasonRail
           queue={queue.data}
           total={counters.data?.queue}

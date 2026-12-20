@@ -16,14 +16,17 @@ interface HintProps {
  * Подсказка у элемента (PRODUCT.md, «Accessibility & Inclusion»): открывается при наведении
  * и по фокусу с клавиатуры, закрывается по Esc и не пропадает, пока указатель над ней.
  * Тот же текст всегда лежит в разметке скрытым и связан с элементом через `aria-describedby`:
- * экранный диктор прочтёт его как описание, даже когда подсказка закрыта.
+ * экранный диктор прочтёт его как описание, даже когда подсказка закрыта. Задержка открытия —
+ * общая, у `TooltipProvider` в оболочке приложения; следующая подсказка открывается сразу.
  */
 export function Hint({ hint, children, side }: HintProps) {
   const id = useId();
   return (
     <Tooltip>
       <TooltipTrigger render={children} aria-describedby={id} />
-      <TooltipContent side={side}>{hint}</TooltipContent>
+      <TooltipContent side={side} className="text-sm">
+        {hint}
+      </TooltipContent>
       <span id={id} hidden>
         {hint}
       </span>

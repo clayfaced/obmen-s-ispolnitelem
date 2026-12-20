@@ -5,7 +5,7 @@ import { OPERATOR_ACTION_ICONS } from '@/entities/operator-action';
 import { ActionButton } from '@/shared/ui/action-button';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
-import { Hint } from '@/shared/ui/hint';
+import { IconHint } from '@/shared/ui/icon-hint';
 import { Moment } from '@/shared/ui/moment';
 import type { CardActionHandlers } from '../model/action-handlers';
 import { entriesOfRecord } from '../model/journal-lines';
@@ -30,10 +30,10 @@ export function AttentionBlock({
   return (
     <section
       aria-labelledby={headingId}
-      className="flex flex-col gap-3 rounded-lg border border-destructive/40 p-3"
+      className="flex flex-col gap-3 rounded-lg border border-warning/50 bg-warning/5 p-3"
     >
       <h2 id={headingId} className="flex items-center gap-2 font-semibold">
-        <TriangleAlertIcon className="size-4 text-destructive" aria-hidden />
+        <TriangleAlertIcon className="size-4 text-warning" aria-hidden />
         Требует разбора
       </h2>
       <ul className="flex flex-col gap-3">
@@ -85,11 +85,7 @@ function AttentionRecord({
         <span>{record.kindLabel}</span>
         <span aria-hidden>·</span>
         <Moment at={record.createdAt} />
-        <Hint hint={record.description}>
-          <Button variant="ghost" size="icon-xs" aria-label="Подробнее">
-            <InfoIcon />
-          </Button>
-        </Hint>
+        <IconHint icon={InfoIcon} label="Подробнее" hint={record.description} />
       </p>
       {journalKeys.length > 0 && (
         <Button

@@ -146,7 +146,7 @@ const ROW_GRID =
   'grid w-full grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-3 gap-y-0.5 px-3 py-2 text-left text-sm sm:grid-cols-[1rem_8.5rem_minmax(0,1fr)]';
 
 const ROW_FOCUS =
-  'outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground';
+  'outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-foreground';
 
 /** Серия: одна строка с подписью по содержанию; раскрывается в свои записи. */
 function SeriesRow({ line }: { line: Extract<JournalLine, { kind: 'series' }> }) {
@@ -310,7 +310,10 @@ function EntrySummary({ entry }: { entry: JournalEntry }) {
             {actorName(entry.actor)}:
           </span>{' '}
           {formatTextParts(entry.text)}
-          {entry.reason !== null && <Muted>«{entry.reason}»</Muted>}
+          {/* Причина, которой ещё нет в самом тексте (F40). */}
+          {entry.reason !== null && !formatTextParts(entry.text).includes(entry.reason) && (
+            <Muted>«{entry.reason}»</Muted>
+          )}
         </>
       );
   }
@@ -318,10 +321,10 @@ function EntrySummary({ entry }: { entry: JournalEntry }) {
 
 type InfoEntry = Extract<JournalEntry, { type: 'info' }>;
 
-/** «, документ 104113» или «: получатель заблокирован». */
+/** «, документ 104113» или « — получатель заблокирован». */
 function outcomeGist(entry: InfoEntry): string {
   if (entry.result !== null) return `, документ ${entry.result.paymentDocument}`;
-  if (entry.rejection !== null) return `: ${entry.rejection.text}`;
+  if (entry.rejection !== null) return ` — ${entry.rejection.text}`;
   return '';
 }
 

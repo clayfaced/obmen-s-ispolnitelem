@@ -84,7 +84,7 @@ export function TaskHeader({
             <Hint key={reason.reason} hint={meta.hint}>
               <span
                 tabIndex={0}
-                className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2 py-0.5 outline-none focus-visible:outline-2 focus-visible:outline-foreground"
+                className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2 py-0.5 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-foreground"
               >
                 <Icon className="size-4 shrink-0" aria-hidden />
                 <span className="font-medium">{reason.label}</span>

@@ -23,7 +23,7 @@ const ALL_HINT =
 /**
  * Колонка причин слева: «Все», причины двумя группами — «Снимает оператор» и «Уходят сами» —
  * с числом, внизу — неразобранные сообщения. Причина — ссылка на ту же очередь с фильтром:
- * поиск и сортировка сохраняются. До 1100 px колонка сворачивается в строку над таблицей:
+ * поиск и сортировка сохраняются. Уже 1280 px колонка сворачивается в строку над таблицей:
  * у причин остаются иконка и число, название — у выбранной и в подсказке.
  */
 export function ReasonRail({ queue, total, unparsedMessages, search }: ReasonRailProps) {
@@ -35,7 +35,7 @@ export function ReasonRail({ queue, total, unparsedMessages, search }: ReasonRai
   return (
     <nav
       aria-label="Причины очереди"
-      className="flex flex-wrap items-center gap-1 text-sm min-[1101px]:flex-col min-[1101px]:flex-nowrap min-[1101px]:items-stretch min-[1101px]:gap-4"
+      className="flex flex-wrap items-center gap-1 text-sm xl:flex-col xl:flex-nowrap xl:items-stretch xl:gap-4"
     >
       <RailLink
         icon={LayersIcon}
@@ -49,11 +49,11 @@ export function ReasonRail({ queue, total, unparsedMessages, search }: ReasonRai
         <section
           key={group.leaving}
           aria-labelledby={`queue-rail-${group.leaving}`}
-          className="flex flex-wrap items-center gap-1 max-[1100px]:border-l max-[1100px]:pl-1 min-[1101px]:flex-col min-[1101px]:items-stretch min-[1101px]:gap-0.5"
+          className="flex flex-wrap items-center gap-1 max-xl:border-l max-xl:pl-1 xl:flex-col xl:items-stretch xl:gap-0.5"
         >
           <h2
             id={`queue-rail-${group.leaving}`}
-            className="px-2 pb-1 text-xs text-muted-foreground max-[1100px]:sr-only"
+            className="px-2 pb-1 text-xs text-muted-foreground max-xl:sr-only"
           >
             {group.label}
           </h2>
@@ -70,11 +70,11 @@ export function ReasonRail({ queue, total, unparsedMessages, search }: ReasonRai
           ))}
         </section>
       ))}
-      <Separator className="max-[1100px]:hidden" />
+      <Separator className="max-xl:hidden" />
       {/* Своей страницы у неразобранных сообщений пока нет: здесь только их число. */}
-      <p className="flex items-center gap-2 px-2 py-1.5 text-muted-foreground max-[1100px]:border-l max-[1100px]:pl-3">
+      <p className="flex items-center gap-2 px-2 py-1.5 text-muted-foreground max-xl:border-l max-xl:pl-3">
         <MailWarningIcon className="size-4 shrink-0" aria-hidden />
-        <span className="max-[1100px]:sr-only">Неразобранные сообщения</span>
+        <span className="max-xl:sr-only">Неразобранные сообщения</span>
         <Count value={unparsedMessages} />
       </p>
     </nav>
@@ -102,7 +102,7 @@ function RailLink({
       side="right"
       hint={
         <span>
-          <span className="font-medium min-[1101px]:hidden">{label}. </span>
+          <span className="font-medium xl:hidden">{label}. </span>
           {hint}
         </span>
       }
@@ -111,13 +111,13 @@ function RailLink({
         to={to}
         aria-current={active ? 'true' : undefined}
         className={cn(
-          'flex items-center gap-2 rounded-md px-2 py-1.5 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground',
+          'flex items-center gap-2 rounded-md px-2 py-1.5 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-foreground',
           active ? 'bg-muted font-medium' : 'hover:bg-muted/60',
           empty && 'text-muted-foreground',
         )}
       >
         <Icon className="size-4 shrink-0" aria-hidden />
-        <span className={cn('truncate', !active && 'max-[1100px]:sr-only')}>{label}</span>
+        <span className={cn('truncate', !active && 'max-xl:sr-only')}>{label}</span>
         <Count value={count} />
       </Link>
     </Hint>

@@ -19,7 +19,7 @@ import { roleNavigation } from './role-navigation';
 const PAGE_GRID = 'mx-auto w-full max-w-screen-2xl px-4 sm:px-6';
 
 /** Подсказки после первой открываются без задержки: так их можно смотреть подряд. */
-const TOOLTIP_DELAY_MS = 400;
+const TOOLTIP_DELAY_MS = 200;
 
 /**
  * Раскладка страниц роли: шапка с навигацией роли и выходом, под ней — страница.
@@ -45,12 +45,15 @@ export function AppShell({ user, onSignOut }: { user: SessionUser; onSignOut: ()
               'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 py-2 md:min-h-14 md:grid-cols-[auto_minmax(0,1fr)_auto]',
             )}
           >
-            <Link to={homePathFor(user.role)} className="truncate font-semibold">
+            <Link
+              to={homePathFor(user.role)}
+              className="col-start-1 row-start-1 truncate font-semibold"
+            >
               Обмен с исполнителем
             </Link>
             <nav
               aria-label="Разделы"
-              className="col-span-2 row-start-2 -ml-2.5 flex flex-wrap items-center gap-1 md:col-span-1 md:row-start-1 md:ml-0"
+              className="col-span-2 col-start-1 row-start-2 -ml-2.5 flex flex-wrap items-center gap-1 md:col-span-1 md:col-start-2 md:row-start-1 md:ml-0"
             >
               {/* Ссылка с видом кнопки: Button с render добавил бы ссылке role="button". */}
               {roleNavigation[user.role].map(({ to, label, icon: Icon, counter: Counter }) => (

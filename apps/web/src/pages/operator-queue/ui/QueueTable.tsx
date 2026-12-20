@@ -69,14 +69,17 @@ const columns = column.columns([
   column.display({ id: 'action', header: 'Действие' }),
 ]);
 
-/** Ширина и выравнивание столбцов; до 1100 px «В очереди» уходит в строку причины (F30). */
+/**
+ * Ширина и выравнивание столбцов. Уже 1280 px «В очереди» уходит в строку причины, а таблица
+ * не уже 48rem — дальше она прокручивается, и столбец получателя не схлопывается (F30).
+ */
 const COLUMN_CLASS: Record<string, string> = {
-  number: 'w-24',
-  recipient: 'min-w-48',
-  amount: 'w-32 text-right',
+  number: 'w-22',
+  recipient: '',
+  amount: 'w-30 text-right',
   status: 'w-48',
-  age: 'w-32 text-right max-[1100px]:hidden',
-  action: 'w-72',
+  age: 'w-28 text-right max-xl:hidden',
+  action: 'w-60',
 };
 
 /** Статусы, у которых больше одного технического состояния: только у них оно что-то добавляет. */
@@ -160,7 +163,7 @@ export function QueueTable({
 
   return (
     <div onPointerEnter={onHold} onPointerLeave={onRelease} className="rounded-lg border">
-      <Table aria-label={label} aria-describedby={captionId} className="table-fixed">
+      <Table aria-label={label} aria-describedby={captionId} className="min-w-[48rem] table-fixed">
         <TableHeader>
           {table.getHeaderGroups().map((group) => (
             <TableRow key={group.id} className="bg-muted/40 hover:bg-muted/40">
@@ -203,12 +206,13 @@ export function QueueTable({
                   if (isOwnClick(event)) onOpen(row);
                 }}
                 className={cn(
-                  'align-top outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground',
+                  // Рамка у строки таблицы не рисуется: выбранная строка — фоном и полосой слева.
+                  'group/row align-top outline-none focus-visible:bg-muted',
                   row.item.task !== null && 'cursor-pointer',
                   row.departed && 'text-muted-foreground opacity-60',
                 )}
               >
-                <TableCell className="py-2.5 font-medium tabular-nums">
+                <TableCell className="py-2.5 font-medium tabular-nums group-focus-visible/row:shadow-[inset_3px_0_0_var(--color-foreground)]">
                   {row.item.task === null ? (
                     <span className="text-xs font-normal text-muted-foreground">нет задания</span>
                   ) : (
@@ -232,7 +236,7 @@ export function QueueTable({
                 <TableCell className="py-2.5 whitespace-normal">
                   <StatusCell row={row} />
                 </TableCell>
-                <TableCell className="py-2.5 text-right whitespace-nowrap tabular-nums max-[1100px]:hidden">
+                <TableCell className="py-2.5 text-right whitespace-nowrap tabular-nums max-xl:hidden">
                   <QueueAge since={row.item.since} now={now} />
                 </TableCell>
                 <TableCell className="py-2 whitespace-normal">
@@ -289,7 +293,7 @@ function RecipientCell({
             {row.reasonLabel}
           </span>
         )}
-        <span className="tabular-nums min-[1101px]:hidden">
+        <span className="tabular-nums xl:hidden">
           {showReason && '· '}
           <QueueAge since={row.item.since} now={now} />
         </span>
@@ -374,7 +378,8 @@ function RiskSummary({
                     className="mt-0.5 size-4 shrink-0 text-destructive"
                     aria-hidden
                   />
-                  <span className="min-w-0">
+                  {/* Риск — в начале сводки, поэтому обрезается только хвост факта (F2). */}
+                  <span className="line-clamp-2 min-w-0">
                     {record.critical && (
                       <Badge variant="destructive" className="mr-1.5 align-text-bottom">
                         Критично
