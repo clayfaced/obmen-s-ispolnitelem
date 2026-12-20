@@ -9,9 +9,10 @@ import type { CardActionOutcome } from '../model/action-handlers';
 const APPEAR = 'transition-opacity duration-200 ease-out starting:opacity-0';
 
 /**
- * Итог последнего действия под кнопками (ADR-0013, F8): «сделано» — строкой на несколько секунд;
- * «Задание изменилось» — что изменилось, пока оператор решал (карточка уже свежая); отказ —
- * объяснение. Отказ и «Задание изменилось» остаются, пока оператор их не закроет.
+ * Итог последнего действия под кнопками (ADR-0013, F8): «сделано» — строкой на несколько секунд
+ * (исполнитель не ответил на запрос состояния — та же строка со знаком внимания); «Задание
+ * изменилось» — что изменилось, пока оператор решал (карточка уже свежая); отказ — объяснение.
+ * Отказ и «Задание изменилось» остаются, пока оператор их не закроет.
  */
 export function ActionOutcome({
   outcome,
@@ -34,8 +35,19 @@ export function ActionOutcome({
         {outcome?.kind === 'done' ? outcome.text : ''}
       </p>
       {outcome?.kind === 'done' && (
-        <p aria-hidden className={cn('flex items-center gap-1.5 text-muted-foreground', APPEAR)}>
-          <CheckIcon className="size-4 shrink-0" />
+        <p
+          aria-hidden
+          className={cn(
+            'flex items-center gap-1.5',
+            outcome.ok ? 'text-muted-foreground' : 'text-destructive',
+            APPEAR,
+          )}
+        >
+          {outcome.ok ? (
+            <CheckIcon className="size-4 shrink-0" />
+          ) : (
+            <CircleAlertIcon className="size-4 shrink-0" />
+          )}
           {outcome.text}
         </p>
       )}

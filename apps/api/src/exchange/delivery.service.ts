@@ -6,14 +6,12 @@ import {
   ATTEMPT_OUTCOME_LABELS,
   attemptSummary,
   STATUS_QUERY_OUTCOME_LABELS,
-  statusQuerySummary,
 } from '../audit/exchange-texts.js';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
 import type { DB } from '../db/schema.generated.js';
 import {
   applyAttemptOutcome,
-  applyStatusQueryOutcome,
   type AttemptOutcome,
   type AttemptTrigger,
   dropNextAction,
@@ -28,6 +26,7 @@ import { TASK_RULES_COLUMNS, taskRulesFromRow, type TaskRulesRow } from '../task
 import { type LockedTask, versionAfter, writeDecision } from '../tasks/write-decision.js';
 import { type AttemptRequest, ExecutorClient, type ExecutorReply } from './executor-client.js';
 import { receivedInfo, saveInfo } from './executor-info.js';
+import { logExchangeOutcome, recordStatusQuery } from './status-query-outcome.js';
 
 interface ExchangeBase {
   taskNumber: number;
@@ -301,7 +300,8 @@ export class DeliveryService {
     });
 
     if (verdict === undefined) return;
-    this.logOutcome(
+    logExchangeOutcome(
+      this.logger,
       reply,
       {
         ...exchangeFields(exchange),
@@ -320,92 +320,27 @@ export class DeliveryService {
     reply: ExecutorReply<StatusQueryOutcome>,
   ): Promise<void> {
     const now = new Date();
-    const { outcome } = reply;
-    const info = outcome.kind === 'info_received' ? outcome.info : null;
-
     const finished = await this.db.transaction().execute(async (trx) => {
       const locked = await this.lockTask(trx, exchange, now);
       if (locked === null) return undefined;
-      const { task, rules } = locked;
-
-      const received = info === null ? [] : await receivedInfo(trx, task.number, info.seq);
-      const decision = applyStatusQueryOutcome(
-        rules,
-        { outcome, received, initiatedBy: 'system' },
+      return recordStatusQuery(
+        trx,
+        locked,
+        { operatorId: null, startedAt: exchange.startedAt, reply },
         this.ruleContext(now),
+        { lease_expires_at: null },
       );
-
-      const query = await trx
-        .insertInto('status_queries')
-        .values({
-          task_number: task.number,
-          initiated_by: 'system',
-          started_at: exchange.startedAt,
-          finished_at: now,
-          outcome: decision.recordedOutcome,
-          failure_detail: reply.detail,
-        })
-        .returning('id')
-        .executeTakeFirstOrThrow();
-      if (info !== null && decision.verdict !== null) {
-        await saveInfo(trx, {
-          taskNumber: task.number,
-          origin: { source: 'status_query', statusQueryId: query.id },
-          info,
-          raw: reply.rawInfo,
-          receivedAt: now,
-          verdict: decision.verdict,
-        });
-      }
-      if (reply.unparsedBody !== null) {
-        await trx
-          .insertInto('executor_messages')
-          .values({
-            source: 'status_query_response',
-            received_at: now,
-            body: reply.unparsedBody,
-            operation_key: task.operationKey,
-            task_number: task.number,
-            parse_result: 'unparsed',
-            status_query_id: query.id,
-          })
-          .execute();
-      }
-
-      await appendAudit(trx, {
-        at: now,
-        actorId: null,
-        action: 'status_query',
-        object: 'task',
-        taskNumber: task.number,
-        taskVersion: versionAfter(task, decision),
-        summary: statusQuerySummary(decision.recordedOutcome, decision.verdict),
-        details: {
-          statusQueryId: query.id,
-          outcome: decision.recordedOutcome,
-          verdict: decision.verdict,
-          httpStatus: reply.httpStatus,
-          detail: reply.detail,
-        },
-      });
-      await writeDecision(trx, task, decision, {
-        now,
-        actorId: null,
-        extra: { lease_expires_at: null },
-      });
-      return {
-        statusQueryId: query.id,
-        outcome: decision.recordedOutcome,
-        verdict: decision.verdict,
-      };
     });
 
     if (finished === undefined) return;
-    this.logOutcome(
+    logExchangeOutcome(
+      this.logger,
       reply,
       {
         ...exchangeFields(exchange),
-        ...finished,
+        statusQueryId: finished.statusQueryId,
+        outcome: finished.outcome,
+        verdict: finished.received?.verdict ?? null,
         httpStatus: reply.httpStatus,
         detail: reply.detail,
         durationMs: now.getTime() - exchange.startedAt.getTime(),
@@ -513,17 +448,6 @@ export class DeliveryService {
 
   private ruleContext(now: Date): RuleContext {
     return { now, thresholds: this.settings.thresholds };
-  }
-
-  /** Сбой связи и непонятный ответ — warn; ответ, которого нет в контракте, — error. */
-  private logOutcome(reply: ExecutorReply<{ kind: string }>, fields: LogFields, message: string) {
-    if (reply.misconfigured) {
-      this.logger.error(fields, `${message}: ответ не по контракту, проверьте настройки обмена`);
-    } else if (reply.detail !== null) {
-      this.logger.warn(fields, message);
-    } else {
-      this.logger.log(fields, message);
-    }
   }
 }
 

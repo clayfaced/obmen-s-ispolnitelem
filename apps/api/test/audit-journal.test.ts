@@ -152,6 +152,8 @@ describe('Журнал действий', () => {
 
     const d = await stand.createTask();
     await operatorAction(d.number, 'retry-now');
+    // Запрос состояния оператора: исполнитель (заглушка) отвечает «принята».
+    await operatorAction(d.number, 'query-state');
 
     const e = await stand.createTask();
     const reason = 'Выплачено другим путём';
@@ -225,7 +227,15 @@ describe('Журнал действий', () => {
         },
       ],
       attempt: [{ actor: null, object: 'task', taskNumber: a.number }],
-      status_query: [{ actor: null, object: 'task', taskNumber: a.number }],
+      status_query: [
+        { actor: null, object: 'task', taskNumber: a.number },
+        {
+          actor: operator,
+          object: 'task',
+          taskNumber: d.number,
+          text: ['Запрос состояния: сведения получены — применено'],
+        },
+      ],
       message: [
         {
           actor: null,

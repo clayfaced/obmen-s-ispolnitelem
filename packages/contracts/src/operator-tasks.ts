@@ -429,6 +429,19 @@ export const taskChangedDetailsSchema = z.object({
 export type TaskChangedDetails = z.infer<typeof taskChangedDetailsSchema>;
 
 /**
+ * Ответ `POST /api/operator/tasks/{number}/query-state`: новая карточка и итог запроса —
+ * исход, как его записал журнал обмена, и что ответил исполнитель, одной строкой для оператора.
+ */
+export const queryStateResultSchema = z.object({
+  card: operatorTaskCardSchema,
+  query: z.object({
+    outcome: z.enum(STATUS_QUERY_OUTCOMES),
+    text: z.string(),
+  }),
+});
+export type QueryStateResult = z.infer<typeof queryStateResultSchema>;
+
+/**
  * Причина «Считать выполненным» (ADR-0008): обязательна, после обрезки пробелов не пустая,
  * не длиннее {@link COMMENT_MAX_LENGTH} символов — то же правило, что у комментария.
  */

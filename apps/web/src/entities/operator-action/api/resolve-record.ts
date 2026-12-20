@@ -17,7 +17,8 @@ export interface ResolveRecordRequest {
 
 /**
  * «Отметить разобранным» запись очереди на задании: `POST /api/operator/queue-records/{id}/resolve`
- * с версией карточки и комментарием. Кэш и итог — общим порядком действия над заданием.
+ * с версией карточки и комментарием. Кэш и итог — общим порядком действия над заданием; строка
+ * итога — «Отмечено разобранным: <вид записи>».
  */
 export function useResolveRecord(): (request: ResolveRecordRequest) => Promise<TaskActionResult> {
   const settle = useSettleTaskAction();
@@ -34,7 +35,11 @@ export function useResolveRecord(): (request: ResolveRecordRequest) => Promise<T
     (request) =>
       settle(
         request.number,
-        mutateAsync(request).then(({ card }) => card),
+        mutateAsync(request).then(({ card, record }) => ({
+          card,
+          text: `Отмечено разобранным: ${record.kindLabel}`,
+          ok: true,
+        })),
       ),
     [mutateAsync, settle],
   );
