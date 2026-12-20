@@ -7,3 +7,5 @@ package-lock.json
 **/schema.generated.ts
 # Документы (ADR, глоссарий, README) пишутся и форматируются вручную.
 *.md
+# Локальные файлы инструментов разработки, в git не попадают.
+.impeccable/
