@@ -34,6 +34,17 @@ export function initiatorTaskPath(number: number): string {
   return `${routes.initiator.tasks}/${number}`;
 }
 
+/** Параметр формы «Новое задание»: номер отклонённого задания, которое заменит исправленное. */
+export const REPLACES_PARAM = 'replaces';
+
+/**
+ * «Создать исправленное» (ADR-0011): форма нового задания, заполненная данными отклонённого,
+ * — «/initiator/new-task?replaces=4165».
+ */
+export function correctedTaskPath(replacedNumber: number): string {
+  return `${routes.initiator.newTask}?${REPLACES_PARAM}=${replacedNumber}`;
+}
+
 /** Карточка задания оператора: «/operator/tasks/1024». */
 export function operatorTaskPath(number: number): string {
   return `${routes.operator.tasks}/${number}`;

@@ -1,6 +1,7 @@
 import { randomUUIDv7 } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
+  type AlreadyReplacedDetails,
   type createTaskRequestSchema,
   type InitiatorFact,
   type InitiatorTaskCard,
@@ -14,12 +15,18 @@ import {
 import { type Kysely, sql } from 'kysely';
 import type { z } from 'zod';
 import { appendAudit } from '../audit/audit-log.js';
+import { replacedSummary } from '../audit/exchange-texts.js';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
 import type { AuditAction, DB } from '../db/schema.generated.js';
 import { ApiError } from '../http/api-error.js';
 import { recipientOf } from '../recipients/recipient-row.js';
-import { createTask, type InitiatorFact as RuleFact, initiatorView } from '../rules/index.js';
+import {
+  createTask,
+  type InitiatorFact as RuleFact,
+  initiatorView,
+  STATUS_LABELS,
+} from '../rules/index.js';
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
 import { TASK_RULES_COLUMNS, taskRulesFromRow, taskRulesToRow } from './task-row.js';
@@ -69,6 +76,9 @@ export class InitiatorTasksService {
    * - Тот же ключ отправки с тем же содержанием — уже созданное задание, `created: false`.
    * - Тот же ключ с другим содержанием — `409 submission_key_reused`.
    * - Похожее задание за 10 минут без отметки «Это отдельное задание» — `409 similar_task_exists`.
+   * - Исправленное задание (`replacesNumber`, ADR-0011) заменяет только своё «Отклонено» без
+   *   замены. Заменённое задание получает запись журнала, его версия не меняется: замена
+   *   не меняет того, на чём оператор основывает решение.
    *
    * Создания одного инициатора идут по очереди: транзакция начинается с блокировки по инициатору.
    * Без неё запрос, не нашедший задание по ключу, мог бы увидеть на проверке похожих уже
@@ -88,6 +98,10 @@ export class InitiatorTasksService {
       if (existing !== undefined) return sameContentOrThrow(existing, command);
 
       await requireRecipient(trx, command.recipientId);
+      const replaced =
+        command.replacesNumber === null
+          ? null
+          : await replaceableTask(trx, initiatorId, command.replacesNumber);
       if (!command.separateTask) {
         await refuseIfSimilar(trx, initiatorId, command, now);
       }
@@ -103,6 +117,7 @@ export class InitiatorTasksService {
           purpose: command.purpose,
           submission_key: command.submissionKey,
           separate_task: command.separateTask,
+          replaces_number: command.replacesNumber,
           created_at: now,
           updated_at: now,
           ...taskRulesToRow(createTask(now)),
@@ -126,12 +141,27 @@ export class InitiatorTasksService {
         taskVersion: inserted.version,
         summary: 'Задание создано',
       });
+      if (replaced !== null) {
+        await appendAudit(trx, {
+          at: now,
+          actorId: initiatorId,
+          action: 'replaced',
+          object: 'task',
+          taskNumber: replaced.number,
+          taskVersion: replaced.version,
+          summary: replacedSummary(inserted.number),
+        });
+      }
       return { created: true as const, number: inserted.number, operationKey };
     });
 
     if (outcome.created) {
       this.logger.log(
-        { taskNumber: outcome.number, operationKey: outcome.operationKey },
+        {
+          taskNumber: outcome.number,
+          operationKey: outcome.operationKey,
+          replacesNumber: command.replacesNumber,
+        },
         'Задание создано',
       );
     }
@@ -242,7 +272,14 @@ function timelineKind(action: AuditAction): TimelineKind {
 function findBySubmissionKey(db: Kysely<DB>, initiatorId: number, submissionKey: string) {
   return db
     .selectFrom('tasks')
-    .select(['number', 'created_at', 'recipient_id', 'amount_kopecks', 'purpose'])
+    .select([
+      'number',
+      'created_at',
+      'recipient_id',
+      'amount_kopecks',
+      'purpose',
+      'replaces_number',
+    ])
     .where('initiator_id', '=', initiatorId)
     .where('submission_key', '=', submissionKey)
     .executeTakeFirst();
@@ -250,13 +287,14 @@ function findBySubmissionKey(db: Kysely<DB>, initiatorId: number, submissionKey:
 
 /** Повторная отправка формы: то же содержание — то же задание, другое — `409`. */
 function sameContentOrThrow(
-  existing: TaskContent & { number: number; created_at: Date },
+  existing: TaskContent & { number: number; created_at: Date; replaces_number: number | null },
   command: CreateTaskCommand,
 ): { created: false; number: number } {
   const same =
     existing.recipient_id === command.recipientId &&
     Number(existing.amount_kopecks) === command.amountKopecks &&
-    existing.purpose === command.purpose;
+    existing.purpose === command.purpose &&
+    existing.replaces_number === command.replacesNumber;
   if (!same) {
     const details: SubmissionKeyReusedDetails = {
       task: { number: existing.number, createdAt: existing.created_at.toISOString() },
@@ -284,7 +322,53 @@ async function requireRecipient(db: Kysely<DB>, recipientId: number): Promise<vo
   throw new ApiError(400, 'validation_error', message, details);
 }
 
-/** Похожее задание: тот же инициатор, получатель и сумма за последние 10 минут (ADR-0003). */
+/**
+ * Задание, которое заменяет исправленное (ADR-0011): своё, «Отклонено» и ещё не заменено.
+ * Чужое и несуществующее — `404`, как карточка; иначе — `422 action_unavailable`.
+ * Вторую замену исключает и блокировка создания по инициатору: заменяемое задание — его же.
+ */
+async function replaceableTask(
+  db: Kysely<DB>,
+  initiatorId: number,
+  number: number,
+): Promise<{ number: number; version: number }> {
+  const task = await db
+    .selectFrom('tasks')
+    .select(['number', 'version', 'status'])
+    .where('number', '=', number)
+    .where('initiator_id', '=', initiatorId)
+    .executeTakeFirst();
+  if (task === undefined) throw ApiError.notFound(`Задание № ${number} не найдено`);
+  if (task.status !== 'rejected') {
+    throw new ApiError(
+      422,
+      'action_unavailable',
+      `Исправленное задание создаётся только вместо отклонённого, а задание № ${number} — «${STATUS_LABELS[task.status]}».`,
+    );
+  }
+  const replacement = await db
+    .selectFrom('tasks')
+    .select(['number', 'created_at'])
+    .where('replaces_number', '=', number)
+    .executeTakeFirst();
+  if (replacement !== undefined) {
+    const details: AlreadyReplacedDetails = {
+      replacedBy: { number: replacement.number, createdAt: replacement.created_at.toISOString() },
+    };
+    throw new ApiError(
+      422,
+      'action_unavailable',
+      `Задание № ${number} уже заменено исправленным заданием № ${replacement.number}.`,
+      details,
+    );
+  }
+  return { number: task.number, version: task.version };
+}
+
+/**
+ * Похожее задание: тот же инициатор, получатель и сумма за последние 10 минут (ADR-0003).
+ * Заменяемое отклонённое задание похожим не считается.
+ */
 async function refuseIfSimilar(
   db: Kysely<DB>,
   initiatorId: number,
@@ -298,6 +382,9 @@ async function refuseIfSimilar(
     .where('recipient_id', '=', command.recipientId)
     .where('amount_kopecks', '=', String(command.amountKopecks))
     .where('created_at', '>', new Date(now.getTime() - SIMILAR_WINDOW_MS))
+    .$if(command.replacesNumber !== null, (qb) =>
+      qb.where('number', '<>', command.replacesNumber ?? 0),
+    )
     .orderBy('created_at', 'desc')
     .limit(1)
     .executeTakeFirst();

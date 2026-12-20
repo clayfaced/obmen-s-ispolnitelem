@@ -1,6 +1,7 @@
 import type { InitiatorFact, InitiatorTaskCard } from '@obmen/contracts';
 import { cn } from 'cn';
 import { InfoIcon, TriangleAlertIcon } from 'lucide-react';
+import { CreateCorrectedLink } from '@/entities/task';
 import {
   formatAmount,
   formatDateTime,
@@ -15,7 +16,7 @@ import { STATUS_VISUAL } from './status-visual';
 /**
  * Блок статуса — начало карточки (вариант A этапа 6): значок и статус крупно, «Ваше действие»,
  * пояснение, предупреждение и факты. Заголовок страницы «№ 4165 · Отклонено» — внутри блока.
- * Кнопка «Создать исправленное» встаёт в конец блока у задания, которое требует действия.
+ * «Создать исправленное» — последним в блоке у задания, которое требует действия (ADR-0011).
  */
 export function StatusBlock({ task, headingId }: { task: InitiatorTaskCard; headingId: string }) {
   const { icon: Icon, tone } = STATUS_VISUAL[task.status];
@@ -86,6 +87,10 @@ export function StatusBlock({ task, headingId }: { task: InitiatorTaskCard; head
             </Detail>
           ))}
         </DetailList>
+      )}
+
+      {task.actionRequired && (
+        <CreateCorrectedLink number={task.number} prominent className="self-start" />
       )}
     </section>
   );
