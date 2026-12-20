@@ -32,6 +32,12 @@ export const RECONCILIATION_CATEGORY_LABELS: Record<ReconciliationCategory, stri
   executed_twice: 'Исполнено больше одного раза',
 };
 
+/** Критические категории: возможна двойная выплата. */
+export const CRITICAL_MISMATCH_CATEGORIES: readonly ReconciliationCategory[] = [
+  'rejected_executed',
+  'executed_twice',
+];
+
 /** Категории несовпадений: всё, кроме «совпадает». */
 export type MismatchCategory = Exclude<ReconciliationCategory, 'match'>;
 export const MISMATCH_CATEGORIES = RECONCILIATION_CATEGORIES.filter(

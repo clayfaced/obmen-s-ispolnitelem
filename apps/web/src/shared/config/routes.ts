@@ -23,6 +23,10 @@ export const routes = {
     task: '/operator/tasks/:number',
     unparsedMessages: '/operator/unparsed-messages',
     audit: '/operator/audit',
+    /** «Сверка»: запуск за период. */
+    reconciliation: '/operator/reconciliation',
+    /** Страница запуска сверки: адрес — {@link reconciliationRunPath}. */
+    reconciliationRun: '/operator/reconciliation/:id',
   },
 } as const;
 
@@ -50,4 +54,9 @@ export function correctedTaskPath(replacedNumber: number): string {
 /** Карточка задания оператора: «/operator/tasks/1024». */
 export function operatorTaskPath(number: number): string {
   return `${routes.operator.tasks}/${number}`;
+}
+
+/** Страница запуска сверки: «/operator/reconciliation/12». */
+export function reconciliationRunPath(id: string): string {
+  return `${routes.operator.reconciliation}/${encodeURIComponent(id)}`;
 }

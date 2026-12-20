@@ -1,6 +1,6 @@
 import { AUDIT_OBJECT_LABELS, type AuditEntry } from '@obmen/contracts';
 import { Link } from 'react-router';
-import { operatorTaskPath, routes } from '@/shared/config/routes';
+import { operatorTaskPath, reconciliationRunPath, routes } from '@/shared/config/routes';
 import { formatTaskNumber } from '@/shared/lib/format';
 
 const LINK = 'font-medium underline-offset-4 hover:underline';
@@ -9,14 +9,21 @@ const LINK = 'font-medium underline-offset-4 hover:underline';
 const UNPARSED_MESSAGES = `${routes.operator.unparsedMessages}?state=all`;
 
 /**
- * Объект записи со ссылкой туда, где его видно: задание — карточка, сообщение исполнителя —
- * «Неразобранные сообщения» и карточка его задания, если оно есть. Новый объект (запуск сверки)
- * получает свою ветку со ссылкой на свою страницу.
+ * Объект записи со ссылкой туда, где его видно: задание — карточка (а если его изменила сверка —
+ * ещё и запуск сверки), сообщение исполнителя — «Неразобранные сообщения» и карточка его
+ * задания, если оно есть, запуск сверки — его страница.
  */
 export function AuditObjectRef({ entry }: { entry: AuditEntry }) {
   switch (entry.object) {
     case 'task':
-      return <TaskLink number={entry.taskNumber} />;
+      return entry.reconciliationRunId === null ? (
+        <TaskLink number={entry.taskNumber} />
+      ) : (
+        <span className="flex flex-wrap items-baseline gap-x-1.5 whitespace-normal">
+          <TaskLink number={entry.taskNumber} />
+          <RunLink id={entry.reconciliationRunId} />
+        </span>
+      );
     case 'executor_message':
       return (
         <span className="flex flex-wrap items-baseline gap-x-1.5 whitespace-normal">
@@ -34,7 +41,7 @@ export function AuditObjectRef({ entry }: { entry: AuditEntry }) {
         </span>
       );
     case 'reconciliation_run':
-      return <span>{AUDIT_OBJECT_LABELS.reconciliation_run}</span>;
+      return <RunLink id={entry.reconciliationRunId} />;
   }
 }
 
@@ -43,6 +50,15 @@ function TaskLink({ number }: { number: number | null }) {
   return (
     <Link to={operatorTaskPath(number)} className={LINK}>
       {formatTaskNumber(number)}
+    </Link>
+  );
+}
+
+function RunLink({ id }: { id: string | null }) {
+  if (id === null) return <span>{AUDIT_OBJECT_LABELS.reconciliation_run}</span>;
+  return (
+    <Link to={reconciliationRunPath(id)} className={LINK}>
+      {AUDIT_OBJECT_LABELS.reconciliation_run}
     </Link>
   );
 }
