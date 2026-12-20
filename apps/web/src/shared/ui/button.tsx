@@ -15,11 +15,12 @@ import { cn } from 'cn';
  * Фокус — синяя рамка и кольцо 3 px синим 50 %; нажатие — сдвиг на 1 px вниз. Неактивная —
  * цвета на 50 % (а не прозрачность всей кнопки, чтобы кольцо фокуса не бледнело): с
  * `focusableWhenDisabled` она остаётся в порядке Tab, причина — в подсказке (`ActionButton`).
- * Курсор (рука, у неактивной — «нельзя») задаёт общее правило в `app/styles/index.css`: события
- * указателя неактивной кнопке нужны, иначе подсказка с причиной не откроется.
+ * Подсветка под указателем у неактивной не меняется (`hover:not-data-disabled:`). Курсор (рука,
+ * у неактивной — «нельзя») задаёт общее правило в `app/styles/index.css`: события указателя
+ * неактивной кнопке нужны, иначе подсказка с причиной не откроется.
  */
 const SECONDARY =
-  'bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--secondary-foreground)_8%)] aria-expanded:bg-[color-mix(in_oklch,var(--secondary),var(--secondary-foreground)_8%)] data-disabled:bg-secondary/50 data-disabled:text-secondary-foreground/50';
+  'bg-secondary text-secondary-foreground hover:not-data-disabled:bg-[color-mix(in_oklch,var(--secondary),var(--secondary-foreground)_8%)] aria-expanded:bg-[color-mix(in_oklch,var(--secondary),var(--secondary-foreground)_8%)] data-disabled:bg-secondary/50 data-disabled:text-secondary-foreground/50';
 
 const buttonVariants = cva(
   "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,translate] duration-150 outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:not-data-disabled:translate-y-px aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -27,18 +28,18 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          'bg-primary text-primary-foreground hover:bg-[color-mix(in_oklch,var(--primary),var(--foreground)_18%)] data-disabled:bg-primary/50',
+          'bg-primary text-primary-foreground hover:not-data-disabled:bg-[color-mix(in_oklch,var(--primary),var(--foreground)_18%)] data-disabled:bg-primary/50',
         secondary: SECONDARY,
         outline: SECONDARY,
         ghost:
-          'text-foreground hover:bg-muted aria-expanded:bg-muted data-disabled:bg-transparent data-disabled:text-foreground/50',
+          'text-foreground hover:not-data-disabled:bg-muted aria-expanded:bg-muted data-disabled:bg-transparent data-disabled:text-foreground/50',
         destructive:
-          'bg-destructive/10 text-destructive-ink hover:bg-destructive/15 data-disabled:bg-destructive/5 data-disabled:text-destructive-ink/50',
-        link: 'text-primary underline-offset-4 hover:underline data-disabled:text-primary/50 data-disabled:no-underline',
+          'bg-destructive/10 text-destructive-ink hover:not-data-disabled:bg-destructive/15 data-disabled:bg-destructive/5 data-disabled:text-destructive-ink/50',
+        link: 'text-primary underline-offset-4 hover:not-data-disabled:underline data-disabled:text-primary/50 data-disabled:no-underline',
         inverse:
-          'bg-shell-foreground/12 text-shell-foreground hover:bg-shell-foreground/20 focus-visible:border-shell-current focus-visible:ring-shell-current/50 data-disabled:text-shell-foreground/50',
+          'bg-shell-foreground/12 text-shell-foreground hover:not-data-disabled:bg-shell-foreground/20 focus-visible:border-shell-current focus-visible:ring-shell-current/50 data-disabled:text-shell-foreground/50',
         field:
-          'border-input bg-card font-normal text-foreground hover:bg-muted aria-expanded:border-ring data-disabled:bg-muted data-disabled:text-foreground/50',
+          'border-input bg-card font-normal text-foreground hover:not-data-disabled:bg-muted aria-expanded:border-ring data-disabled:bg-muted data-disabled:text-foreground/50',
       },
       size: {
         default:
