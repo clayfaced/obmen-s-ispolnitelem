@@ -201,6 +201,37 @@ describe('Импорт операций для демо-данных', () => {
     });
   });
 
+  it('сообщил отказ, а операцию оставил принятой: доставлен только отказ № 1, по контракту операция принята', async () => {
+    const rejection = {
+      code: 'amount_over_limit',
+      message: 'Сумма выше лимита исполнителя',
+    };
+    const imported = {
+      operationKey: randomUUID(),
+      ...payout,
+      registeredAt: minutesAgo(10),
+      state: 'accepted',
+      executeAt: null,
+      reportedRejection: rejection,
+      attempts: [],
+    };
+
+    const response = await emulator.consolePost('/operations/import', { operations: [imported] });
+
+    expect(response.status).toBe(200);
+    const stored = await operation(imported.operationKey);
+    expect(stored).toMatchObject({ state: 'accepted', executionCount: 0, rejection: null });
+    expect(stored.messages).toEqual([
+      expect.objectContaining({ messageNumber: 1, kind: 'rejection', deliveredAt: isoTime }),
+    ]);
+    // По контракту операция принята: так её увидит сверка.
+    expect((await emulator.state(imported.operationKey)).body).toMatchObject({
+      state: 'accepted',
+      lastMessageNumber: 1,
+      rejection: null,
+    });
+  });
+
   it('повторный импорт того же ключа ничего не меняет', async () => {
     const first = executedOperation();
     await emulator.consolePost('/operations/import', { operations: [first] });
