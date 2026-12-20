@@ -4,16 +4,14 @@ import type {
   ReconciliationMismatch,
 } from '@obmen/contracts';
 import { CircleAlertIcon } from 'lucide-react';
-import { type ReactNode, useRef } from 'react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { OPERATOR_ACTION_ICONS, ResolveForm } from '@/features/operator-action';
+import { ResolveInPlace } from '@/features/operator-action';
 import { operatorTaskPath } from '@/shared/config/routes';
 import { formatDateTime, formatPreciseDateTime, formatTaskNumber } from '@/shared/lib/format';
 import { Alert, AlertTitle } from '@/shared/ui/alert';
-import { Button, buttonVariants } from '@/shared/ui/button';
+import { buttonVariants } from '@/shared/ui/button';
 import { Detail, DetailList } from '@/shared/ui/details';
-
-const ResolveIcon = OPERATOR_ACTION_ICONS.resolve;
 
 interface MismatchDetailsProps {
   mismatch: ReconciliationMismatch;
@@ -43,9 +41,9 @@ export function MismatchDetails({
   onResolve,
   onCancel,
 }: MismatchDetailsProps) {
-  const returnFocus = useRef(false);
   const { record } = mismatch;
-  const open = record !== null && record.resolution === null;
+  // Расхождение ещё в очереди оператора: его можно отметить разобранным.
+  const unresolved = record !== null && record.resolution === null;
   return (
     <div className="flex flex-col gap-3 py-1">
       <p className="max-w-prose whitespace-normal">{mismatch.description}</p>
@@ -86,44 +84,26 @@ export function MismatchDetails({
             </>
           ))}
       </DetailList>
-      {open && resolving ? (
-        <div className="max-w-xl">
-          <ResolveForm
+      <div className="flex flex-wrap gap-2">
+        {unresolved && (
+          <ResolveInPlace
+            resolving={resolving}
             pending={pending}
+            formClassName="w-full max-w-xl"
+            onStart={onStartResolve}
             onSubmit={onResolve}
-            onCancel={() => {
-              returnFocus.current = true;
-              onCancel();
-            }}
+            onCancel={onCancel}
           />
-        </div>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          {open && (
-            <Button
-              ref={(button) => {
-                if (button === null || !returnFocus.current) return;
-                returnFocus.current = false;
-                button.focus();
-              }}
-              variant="outline"
-              size="sm"
-              onClick={onStartResolve}
-            >
-              <ResolveIcon data-icon="inline-start" aria-hidden />
-              Отметить разобранным…
-            </Button>
-          )}
-          {mismatch.taskNumber !== null && (
-            <Link
-              to={operatorTaskPath(mismatch.taskNumber)}
-              className={buttonVariants({ variant: 'outline', size: 'sm' })}
-            >
-              Карточка задания {formatTaskNumber(mismatch.taskNumber)}
-            </Link>
-          )}
-        </div>
-      )}
+        )}
+        {!(unresolved && resolving) && mismatch.taskNumber !== null && (
+          <Link
+            to={operatorTaskPath(mismatch.taskNumber)}
+            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+          >
+            Карточка задания {formatTaskNumber(mismatch.taskNumber)}
+          </Link>
+        )}
+      </div>
       {refusal !== null && (
         <Alert variant="destructive" className="max-w-xl">
           <CircleAlertIcon />

@@ -1,8 +1,7 @@
 import type { OpenQueueRecord, OperatorTaskCard } from '@obmen/contracts';
 import { InfoIcon, ListTreeIcon, TriangleAlertIcon } from 'lucide-react';
-import { useId, useRef } from 'react';
-import { OPERATOR_ACTION_ICONS, ResolveForm } from '@/features/operator-action';
-import { ActionButton } from '@/shared/ui/action-button';
+import { useId } from 'react';
+import { ResolveInPlace } from '@/features/operator-action';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { IconHint } from '@/shared/ui/icon-hint';
@@ -79,11 +78,8 @@ function AttentionRecord({
   resolving: ResolvingRecord;
   onShowInJournal: (entryKeys: string[]) => void;
 }) {
-  // Отмена формы возвращает фокус на кнопку, которая её открыла.
-  const returnFocus = useRef(false);
   const journalKeys = entriesOfRecord(record, task.journal);
   const availability = task.actions.find((action) => action.action === 'resolve');
-  const ResolveIcon = OPERATOR_ACTION_ICONS.resolve;
 
   return (
     <>
@@ -121,33 +117,17 @@ function AttentionRecord({
           Показать в журнале
         </Button>
       )}
-      {availability !== undefined &&
-        (resolving.id === record.id ? (
-          <ResolveForm
-            pending={resolve.pending}
-            onSubmit={(comment) => resolve.run(record.id, comment)}
-            onCancel={() => {
-              returnFocus.current = true;
-              resolving.change(null);
-            }}
-          />
-        ) : (
-          <ActionButton
-            ref={(button: HTMLButtonElement | null) => {
-              if (button === null || !returnFocus.current) return;
-              returnFocus.current = false;
-              button.focus();
-            }}
-            variant="outline"
-            size="sm"
-            className="w-fit"
-            unavailableReason={availability.reason}
-            onClick={() => resolving.change(record.id)}
-          >
-            <ResolveIcon data-icon="inline-start" aria-hidden />
-            {availability.label}…
-          </ActionButton>
-        ))}
+      {availability !== undefined && (
+        <ResolveInPlace
+          resolving={resolving.id === record.id}
+          pending={resolve.pending}
+          label={availability.label}
+          unavailableReason={availability.reason}
+          onStart={() => resolving.change(record.id)}
+          onSubmit={(comment) => resolve.run(record.id, comment)}
+          onCancel={() => resolving.change(null)}
+        />
+      )}
     </>
   );
 }

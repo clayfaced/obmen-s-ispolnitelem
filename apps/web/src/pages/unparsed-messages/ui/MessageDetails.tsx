@@ -1,14 +1,10 @@
 import type { UnparsedMessage } from '@obmen/contracts';
-import { useRef } from 'react';
 import { Link } from 'react-router';
-import { OPERATOR_ACTION_ICONS, ResolveForm } from '@/features/operator-action';
+import { ResolveInPlace } from '@/features/operator-action';
 import { operatorTaskPath } from '@/shared/config/routes';
 import { formatPreciseDateTime, formatTaskNumber } from '@/shared/lib/format';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
-import { Button } from '@/shared/ui/button';
 import { Detail, DetailList } from '@/shared/ui/details';
-
-const ResolveIcon = OPERATOR_ACTION_ICONS.resolve;
 
 interface MessageDetailsProps {
   message: UnparsedMessage;
@@ -38,7 +34,6 @@ export function MessageDetails({
   onResolve,
   onCancel,
 }: MessageDetailsProps) {
-  const returnFocus = useRef(false);
   return (
     <div className="grid gap-4 py-1 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <section aria-label="Текст как пришёл" className="min-w-0">
@@ -89,32 +84,15 @@ export function MessageDetails({
           )}
         </DetailList>
 
-        {message.resolution === null &&
-          (resolving ? (
-            <ResolveForm
-              pending={pending}
-              onSubmit={onResolve}
-              onCancel={() => {
-                returnFocus.current = true;
-                onCancel();
-              }}
-            />
-          ) : (
-            <Button
-              ref={(button) => {
-                if (button === null || !returnFocus.current) return;
-                returnFocus.current = false;
-                button.focus();
-              }}
-              variant="outline"
-              size="sm"
-              className="w-fit"
-              onClick={onStartResolve}
-            >
-              <ResolveIcon data-icon="inline-start" aria-hidden />
-              Отметить разобранным…
-            </Button>
-          ))}
+        {message.resolution === null && (
+          <ResolveInPlace
+            resolving={resolving}
+            pending={pending}
+            onStart={onStartResolve}
+            onSubmit={onResolve}
+            onCancel={onCancel}
+          />
+        )}
         {error !== null && <ApiErrorAlert error={error} />}
       </div>
     </div>
