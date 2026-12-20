@@ -58,6 +58,9 @@ describe('Сбои эмулятора', () => {
   afterEach(async () => {
     await emulator.consoleDelete('/faults');
     receiver.respondWith(() => 204);
+    // Исполнения и отправки этой проверки закончены: сбой для всех операций в следующей
+    // проверке срабатывает только на её операциях.
+    await emulator.barrier({ messages: true });
   });
 
   afterAll(async () => {
@@ -491,6 +494,49 @@ describe('Сбои эмулятора', () => {
         await expect.poll(() => numbersReceived(key), UNTIL).toEqual([1, 2, 3]);
       }
       expect(await activeFaults()).toHaveLength(1);
+    });
+  });
+
+  describe('неразбираемое сообщение', () => {
+    it('на N отправок для одного ключа: следующее сообщение уходит испорченным, остальные — как обычно', async () => {
+      const key = randomUUID();
+      const other = randomUUID();
+      await enable({ kind: 'garbled_message', operationKey: key, count: 1 });
+
+      await Promise.all([
+        emulator.attempt(key, attemptBody()),
+        emulator.attempt(other, attemptBody()),
+      ]);
+      await expect
+        .poll(async () => (await details(key)).messages.every((m) => m.deliveredAt), UNTIL)
+        .toBe(true);
+      await expect.poll(() => receiver.forOperation(other).length, UNTIL).toBe(2);
+
+      // Первой ушла квитанция — испорченной: не JSON, но с ключом операции в тексте.
+      const [garbled, ...more] = receiver.garbledFor(key);
+      expect(more).toEqual([]);
+      const receipt = (await details(key)).messages.find((m) => m.messageNumber === 1)!;
+      expect(JSON.stringify(receipt.body).startsWith(garbled!.text)).toBe(true);
+      expect(receipt).toMatchObject({ sendCount: 1, faults: ['garbled_message'] });
+      expect(receiver.forOperation(key).map((m) => m.body.messageNumber)).toEqual([2]);
+      expect(await activeFaults()).toEqual([]);
+    });
+
+    it('до выключения для всех операций: каждое сообщение уходит испорченным', async () => {
+      const key = randomUUID();
+      const fault = await enable({ kind: 'garbled_message' });
+
+      await emulator.attempt(key, attemptBody());
+
+      await expect.poll(() => receiver.garbledFor(key).length, UNTIL).toBe(2);
+      expect(receiver.forOperation(key)).toEqual([]);
+
+      await emulator.consoleDelete(`/faults/${fault.id}`);
+      const next = randomUUID();
+      await emulator.attempt(next, attemptBody());
+
+      await expect.poll(() => receiver.forOperation(next).length, UNTIL).toBe(2);
+      expect(receiver.garbledFor(next)).toEqual([]);
     });
   });
 });
