@@ -1,7 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { OperatorTaskCard } from '@obmen/contracts';
+import type { OperatorTaskCard, TaskChangedDetails } from '@obmen/contracts';
+import type { Transaction } from 'kysely';
+import { taskChangedMessage } from '../audit/exchange-texts.js';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
+import type { DB } from '../db/schema.generated.js';
 import { ApiError } from '../http/api-error.js';
 import { recipientOf } from '../recipients/recipient-row.js';
 import {
@@ -15,7 +18,7 @@ import {
 } from '../rules/index.js';
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
-import { loadExchangeJournal } from './exchange-journal.js';
+import { loadChangesSince, loadExchangeJournal } from './exchange-journal.js';
 import { outcomeOf } from './task-outcome.js';
 import { TASK_RULES_COLUMNS, taskRulesFromRow } from './task-row.js';
 
@@ -33,62 +36,87 @@ export class OperatorTaskCardService {
 
   /** Карточка задания; несуществующее — `404`. */
   async card(number: number, now = new Date()): Promise<OperatorTaskCard> {
-    // Один снимок: версия карточки, записи очереди и журнал согласованы между собой.
-    const snapshot = await this.db
+    const card = await this.snapshot((trx) => this.read(trx, number, now));
+    if (card === undefined) throw ApiError.notFound('Задание не найдено');
+    return card;
+  }
+
+  /**
+   * `409 task_changed` (ADR-0013): «Задание изменилось: …», свежая карточка и что изменилось
+   * после версии клиента — одним снимком. Несуществующее — `404`.
+   */
+  async taskChanged(number: number, version: number, now = new Date()): Promise<ApiError> {
+    const changed = await this.snapshot(async (trx) => {
+      const card = await this.read(trx, number, now);
+      if (card === undefined) return undefined;
+      return { card, ...(await loadChangesSince(trx, number, version)) };
+    });
+    if (changed === undefined) return ApiError.notFound('Задание не найдено');
+    const details: TaskChangedDetails = { card: changed.card, changes: changed.changes };
+    return new ApiError(409, 'task_changed', taskChangedMessage(changed.summaries), details);
+  }
+
+  /** Один снимок: версия карточки, записи очереди и журнал согласованы между собой. */
+  private snapshot<T>(read: (trx: Transaction<DB>) => Promise<T>): Promise<T> {
+    return this.db
       .transaction()
       .setIsolationLevel('repeatable read')
       .setAccessMode('read only')
-      .execute(async (trx) => {
-        const row = await trx
-          .selectFrom('tasks')
-          .innerJoin('recipients', 'recipients.id', 'tasks.recipient_id')
-          .innerJoin('users as initiator', 'initiator.id', 'tasks.initiator_id')
-          .leftJoin('users as closer', 'closer.id', 'tasks.closed_by')
-          .select([
-            'tasks.number',
-            'tasks.operation_key',
-            'tasks.version',
-            'tasks.created_at',
-            'tasks.updated_at',
-            'tasks.amount_kopecks',
-            'tasks.purpose',
-            'tasks.separate_task',
-            'tasks.replaces_number',
-            'tasks.status',
-            'tasks.tech_state',
-            'tasks.lease_expires_at',
-            'initiator.id as initiator_id',
-            'initiator.display_name as initiator_name',
-            'recipients.id as recipient_id',
-            'recipients.code as recipient_code',
-            'recipients.name as recipient_name',
-            'closer.id as closer_id',
-            'closer.display_name as closer_name',
-            ...TASK_RULES_COLUMNS.map((column) => `tasks.${column}` as const),
-          ])
-          .where('tasks.number', '=', number)
-          .executeTakeFirst();
-        if (row === undefined) return undefined;
+      .execute(read);
+  }
 
-        const replacedBy = await trx
-          .selectFrom('tasks')
-          .select('number')
-          .where('replaces_number', '=', number)
-          .executeTakeFirst();
-        const queueRecords = await trx
-          .selectFrom('queue_records')
-          .select(['id', 'kind', 'critical', 'summary', 'description', 'created_at'])
-          .where('task_number', '=', number)
-          .where('resolved_at', 'is', null)
-          .orderBy('created_at')
-          .orderBy('id')
-          .execute();
-        const journal = await loadExchangeJournal(trx, number);
-        return { row, replacedBy, queueRecords, journal };
-      });
-    if (snapshot === undefined) throw ApiError.notFound('Задание не найдено');
+  /** Карточка в транзакции `trx`; несуществующее задание — `undefined`. */
+  private async read(
+    trx: Transaction<DB>,
+    number: number,
+    now: Date,
+  ): Promise<OperatorTaskCard | undefined> {
+    const row = await trx
+      .selectFrom('tasks')
+      .innerJoin('recipients', 'recipients.id', 'tasks.recipient_id')
+      .innerJoin('users as initiator', 'initiator.id', 'tasks.initiator_id')
+      .leftJoin('users as closer', 'closer.id', 'tasks.closed_by')
+      .select([
+        'tasks.number',
+        'tasks.operation_key',
+        'tasks.version',
+        'tasks.created_at',
+        'tasks.updated_at',
+        'tasks.amount_kopecks',
+        'tasks.purpose',
+        'tasks.separate_task',
+        'tasks.replaces_number',
+        'tasks.status',
+        'tasks.tech_state',
+        'tasks.lease_expires_at',
+        'initiator.id as initiator_id',
+        'initiator.display_name as initiator_name',
+        'recipients.id as recipient_id',
+        'recipients.code as recipient_code',
+        'recipients.name as recipient_name',
+        'closer.id as closer_id',
+        'closer.display_name as closer_name',
+        ...TASK_RULES_COLUMNS.map((column) => `tasks.${column}` as const),
+      ])
+      .where('tasks.number', '=', number)
+      .executeTakeFirst();
+    if (row === undefined) return undefined;
 
-    const { row, replacedBy, queueRecords, journal } = snapshot;
+    const replacedBy = await trx
+      .selectFrom('tasks')
+      .select('number')
+      .where('replaces_number', '=', number)
+      .executeTakeFirst();
+    const queueRecords = await trx
+      .selectFrom('queue_records')
+      .select(['id', 'kind', 'critical', 'summary', 'description', 'created_at'])
+      .where('task_number', '=', number)
+      .where('resolved_at', 'is', null)
+      .orderBy('created_at')
+      .orderBy('id')
+      .execute();
+    const journal = await loadExchangeJournal(trx, number);
+
     const rules = taskRulesFromRow(row);
     const due = dueAction(rules);
     const outcome = outcomeOf(rules);

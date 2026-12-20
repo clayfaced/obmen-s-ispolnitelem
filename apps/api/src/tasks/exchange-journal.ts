@@ -11,6 +11,8 @@ import {
 import { INFO_SOURCE_LABELS, VERDICT_LABELS } from '../rules/index.js';
 import { timelineText } from './timeline-text.js';
 
+type ActionJournalEntry = Extract<JournalEntry, { type: 'action' }>;
+
 /**
  * Записи журнала действий о попытке, запросе состояния и входящем сообщении повторяют строки
  * самого обмена: в журнале обмена их показывают строки попыток и запросов, а сообщение —
@@ -98,20 +100,7 @@ export async function loadExchangeJournal(
     .orderBy('m.received_at')
     .orderBy('m.id')
     .execute();
-  const actions = await db
-    .selectFrom('audit_log as a')
-    .leftJoin('users as u', 'u.id', 'a.actor_id')
-    .select([
-      'a.id',
-      'a.at',
-      'a.action',
-      'a.summary',
-      'a.reason',
-      'a.details',
-      'u.id as actor_id',
-      'u.display_name as actor_name',
-    ])
-    .where('a.task_number', '=', taskNumber)
+  const actions = await auditEntries(db, taskNumber)
     .where('a.action', 'not in', SHOWN_AS_EXCHANGE)
     .orderBy('a.at')
     .orderBy('a.id')
@@ -207,22 +196,75 @@ export async function loadExchangeJournal(
     });
   }
 
-  for (const action of actions) {
-    entries.push({
-      type: 'action',
-      at: action.at.toISOString(),
-      id: action.id,
-      action: action.action,
-      actor:
-        action.actor_id === null ? null : { id: action.actor_id, name: action.actor_name ?? '' },
-      text: timelineText(action.summary, action.details),
-      reason: action.reason,
-    });
-  }
+  for (const action of actions) entries.push(actionEntry(action));
 
   // Сортировка устойчива: записи одного вида с одним временем остаются в порядке запроса.
   return entries.sort(
     (a, b) =>
       Date.parse(a.at) - Date.parse(b.at) || SAME_TIME_ORDER[a.type] - SAME_TIME_ORDER[b.type],
   );
+}
+
+/** Записи журнала действий задания с автором. */
+function auditEntries(db: Kysely<DB>, taskNumber: number) {
+  return db
+    .selectFrom('audit_log as a')
+    .leftJoin('users as u', 'u.id', 'a.actor_id')
+    .select([
+      'a.id',
+      'a.at',
+      'a.action',
+      'a.summary',
+      'a.reason',
+      'a.details',
+      'a.task_version',
+      'u.id as actor_id',
+      'u.display_name as actor_name',
+    ])
+    .where('a.task_number', '=', taskNumber);
+}
+
+type AuditRow = Awaited<ReturnType<ReturnType<typeof auditEntries>['execute']>>[number];
+
+function actionEntry(row: AuditRow): ActionJournalEntry {
+  return {
+    type: 'action',
+    at: row.at.toISOString(),
+    id: row.id,
+    action: row.action,
+    actor: row.actor_id === null ? null : { id: row.actor_id, name: row.actor_name ?? '' },
+    text: timelineText(row.summary, row.details),
+    reason: row.reason,
+  };
+}
+
+/**
+ * Что изменилось после версии карточки `version` (ADR-0013): записи журнала действий, которые
+ * подняли версию, старые первыми. Решение, сменившее версию, пишет свои записи одним моментом
+ * с новой версией; записи той же версии позже — автоповторы и запросы без новых сведений — версию
+ * не меняли и в изменения не входят.
+ *
+ * Суть записей без моментов времени (`summaries`) — для текста ошибки. Читать в той же транзакции,
+ * что и карточку: тогда изменения согласованы с ней.
+ */
+export async function loadChangesSince(
+  db: Kysely<DB>,
+  taskNumber: number,
+  version: number,
+): Promise<{ changes: ActionJournalEntry[]; summaries: string[] }> {
+  const rows = await auditEntries(db, taskNumber)
+    .where('a.task_version', '>', version)
+    .orderBy('a.at')
+    .orderBy('a.id')
+    .execute();
+  const raisedAt = new Map<number, number>();
+  for (const row of rows) {
+    if (row.task_version !== null && !raisedAt.has(row.task_version)) {
+      raisedAt.set(row.task_version, row.at.getTime());
+    }
+  }
+  const raised = rows.filter(
+    (row) => row.task_version !== null && raisedAt.get(row.task_version) === row.at.getTime(),
+  );
+  return { changes: raised.map(actionEntry), summaries: raised.map((row) => row.summary) };
 }

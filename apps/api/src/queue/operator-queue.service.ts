@@ -158,6 +158,7 @@ export class OperatorQueueService {
       .where((eb) => this.inStateReason(eb, now))
       .select((eb) => [
         't.number',
+        't.version',
         't.operation_key',
         't.amount_kopecks',
         't.status',
@@ -201,6 +202,7 @@ export class OperatorQueueService {
         operationKey: row.operation_key,
         task: {
           number: row.number,
+          version: row.version,
           recipient: recipientOf(row),
           amountKopecks: Number(row.amount_kopecks),
           status: row.status,
@@ -231,6 +233,7 @@ export class OperatorQueueService {
         'q.description',
         'q.created_at',
         't.number',
+        't.version',
         't.amount_kopecks',
         't.status',
         't.tech_state',
@@ -254,6 +257,7 @@ export class OperatorQueueService {
           operationKey: row.operation_key,
           task:
             row.number === null ||
+            row.version === null ||
             row.amount_kopecks === null ||
             row.status === null ||
             row.tech_state === null ||
@@ -262,6 +266,7 @@ export class OperatorQueueService {
               ? null
               : {
                   number: row.number,
+                  version: row.version,
                   recipient: {
                     id: row.recipient_id,
                     code: row.recipient_code ?? '',

@@ -1,20 +1,28 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, HttpCode, Post } from '@nestjs/common';
 import {
   type InitiatorList,
+  type OperatorTaskActionRequest,
+  operatorTaskActionRequestSchema,
   type OperatorTaskCard,
   type OperatorTaskList,
   type OperatorTaskListQuery,
   operatorTaskListQuerySchema,
+  type SessionUser,
 } from '@obmen/contracts';
-import { ForRole } from '../auth/access.js';
-import { ZodQuery } from '../http/zod-validation.pipe.js';
+import { CurrentUser, ForRole } from '../auth/access.js';
+import { ZodBody, ZodQuery } from '../http/zod-validation.pipe.js';
+import { OperatorTaskActionsService } from './operator-task-actions.service.js';
 import { OperatorTaskCardService } from './operator-task-card.service.js';
 import { OperatorTaskListService } from './operator-task-list.service.js';
 import { TaskNumberParam } from './task-number.js';
 
 /**
- * Задания для оператора: «Все задания» и карточка. Содержание только для чтения (ADR-0002);
- * инициатор получает `403`.
+ * Задания для оператора: «Все задания», карточка и действия над заданием. Содержание только для
+ * чтения (ADR-0002); инициатор получает `403`.
+ *
+ * Действие — `POST :number/<действие>` с версией карточки в теле (`operatorTaskActionRequestSchema`,
+ * действия с причиной расширяют её), ответ `200` — новая карточка. Порядок проверок и коды
+ * ошибок — общие, в {@link OperatorTaskActionsService}.
  */
 @Controller('operator/tasks')
 @ForRole('operator')
@@ -22,6 +30,7 @@ export class OperatorTasksController {
   constructor(
     private readonly taskList: OperatorTaskListService,
     private readonly cards: OperatorTaskCardService,
+    private readonly actions: OperatorTaskActionsService,
   ) {}
 
   /** «Все задания»: страница по фильтрам и сортировке, общее число. */
@@ -36,6 +45,17 @@ export class OperatorTasksController {
   @Get(':number')
   card(@TaskNumberParam() number: number): Promise<OperatorTaskCard> {
     return this.cards.card(number);
+  }
+
+  /** «Повторить сейчас». */
+  @Post(':number/retry-now')
+  @HttpCode(200)
+  retryNow(
+    @TaskNumberParam() number: number,
+    @ZodBody(operatorTaskActionRequestSchema) body: OperatorTaskActionRequest,
+    @CurrentUser() user: SessionUser,
+  ): Promise<OperatorTaskCard> {
+    return this.actions.retryNow(number, { operatorId: user.id, version: body.version });
   }
 }
 

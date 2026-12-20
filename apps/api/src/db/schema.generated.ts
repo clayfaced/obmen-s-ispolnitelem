@@ -9,7 +9,7 @@ export type AttemptOutcome = "attempt_expired" | "format_error" | "receipt" | "r
 
 export type AttemptTrigger = "resume" | "retry_now" | "system";
 
-export type AuditAction = "attempt" | "closed" | "message" | "receipt" | "rejection" | "replaced" | "result" | "resumed" | "status_query" | "task_created";
+export type AuditAction = "attempt" | "closed" | "message" | "receipt" | "rejection" | "replaced" | "result" | "resumed" | "retry_now" | "status_query" | "task_created";
 
 export type AuditObject = "executor_message" | "queue_record" | "reconciliation_run" | "task";
 
