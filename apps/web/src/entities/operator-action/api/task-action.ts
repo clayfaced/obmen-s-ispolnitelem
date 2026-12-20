@@ -49,17 +49,10 @@ export type TaskActionResult =
 
 /**
  * Действие оператора над заданием — общий порядок интерфейса для карточки и строки очереди:
- * запрос с версией карточки, затем кэш по итогу.
- *
- * - Выполнено — новая карточка из ответа в кэш, очередь и счётчики перечитываются сразу.
- * - `409 task_changed` — в кэш свежая карточка из ответа, очередь перечитывается; итог несёт,
- *   что изменилось.
- * - Отказ или сбой — карточка и очередь перечитываются: отказ значит, что они устарели.
- *
- * Ошибки сессии (`401`, `403`) обрабатывает клиент запросов, как у любой мутации.
+ * запрос с версией карточки, затем кэш по итогу ({@link useSettleTaskAction}).
  */
 export function useTaskAction(): (request: TaskActionRequest) => Promise<TaskActionResult> {
-  const queryClient = useQueryClient();
+  const settle = useSettleTaskAction();
   const { mutateAsync } = useMutation({
     mutationFn: ({ number, action, body }: TaskActionRequest) =>
       apiRequest(`/api/operator/tasks/${number}/${TASK_ACTION_ROUTES[action]}`, {
@@ -70,14 +63,37 @@ export function useTaskAction(): (request: TaskActionRequest) => Promise<TaskAct
   });
 
   return useCallback(
-    async (request) => {
-      const cardKey = operatorTaskCardQuery(request.number).queryKey;
+    (request) => settle(request.number, mutateAsync(request)),
+    [mutateAsync, settle],
+  );
+}
+
+/**
+ * Итог действия над заданием `number` по его запросу, который отвечает новой карточкой, —
+ * общий для всех действий оператора, в том числе «Отметить разобранным» запись очереди:
+ *
+ * - Выполнено — новая карточка из ответа в кэш, очередь и счётчики перечитываются сразу.
+ * - `409 task_changed` — в кэш свежая карточка из ответа, очередь перечитывается; итог несёт,
+ *   что изменилось.
+ * - Отказ или сбой — карточка и очередь перечитываются: отказ значит, что они устарели.
+ *
+ * Ошибки сессии (`401`, `403`) обрабатывает клиент запросов, как у любой мутации.
+ */
+export function useSettleTaskAction(): (
+  number: number,
+  request: Promise<OperatorTaskCard>,
+) => Promise<TaskActionResult> {
+  const queryClient = useQueryClient();
+
+  return useCallback(
+    async (number, request) => {
+      const cardKey = operatorTaskCardQuery(number).queryKey;
       const refreshQueue = () => {
         void queryClient.invalidateQueries({ queryKey: operatorQueueQuery.queryKey });
         void queryClient.invalidateQueries({ queryKey: operatorCountersQuery.queryKey });
       };
       try {
-        const card = await mutateAsync(request);
+        const card = await request;
         queryClient.setQueryData(cardKey, card);
         refreshQueue();
         return { kind: 'done', card };
@@ -102,6 +118,6 @@ export function useTaskAction(): (request: TaskActionRequest) => Promise<TaskAct
         };
       }
     },
-    [mutateAsync, queryClient],
+    [queryClient],
   );
 }
