@@ -9,11 +9,30 @@ export interface DB {
   received_attempts: ReceivedAttemptsTable;
   outgoing_messages: OutgoingMessagesTable;
   settings: SettingsTable;
+  faults: FaultsTable;
 }
 
 export type OperationState = 'accepted' | 'executed' | 'rejected';
-export type AttemptOutcome = 'registered' | 'known_state' | 'rejected' | 'attempt_expired';
+export type AttemptOutcome =
+  'registered' | 'known_state' | 'rejected' | 'attempt_expired' | 'format_error';
 export type MessageKind = 'receipt' | 'result' | 'rejection';
+
+/** Сбои пульта (ADR-0010). */
+export const FAULT_KINDS = [
+  'unavailable',
+  'response_lost',
+  'duplicate_result',
+  'result_delay',
+  'attempt_delay',
+  'garbled_message',
+  'format_error',
+  'contradictory_outcome',
+  'no_idempotency',
+] as const;
+export type FaultKind = (typeof FAULT_KINDS)[number];
+
+/** Сбои, сработавшие на попытке или сообщении. */
+type FaultKinds = ColumnType<FaultKind[], FaultKind[] | undefined, FaultKind[]>;
 
 /** `bigint` pg отдаёт строкой. */
 type Int8 = ColumnType<string, number | string | bigint, number | string | bigint>;
@@ -43,6 +62,7 @@ export interface ReceivedAttemptsTable {
   expires_at: Date;
   received_at: Date;
   outcome: AttemptOutcome;
+  faults: FaultKinds;
 }
 
 export interface OutgoingMessagesTable {
@@ -56,6 +76,7 @@ export interface OutgoingMessagesTable {
   send_count: Generated<number>;
   delivered_at: Date | null;
   last_error: string | null;
+  faults: FaultKinds;
 }
 
 export interface SettingsTable {
@@ -64,4 +85,15 @@ export interface SettingsTable {
   amount_limit_kopecks: Int8;
   blocked_recipient_codes: string[];
   updated_at: Date;
+}
+
+export interface FaultsTable {
+  id: Generated<number>;
+  kind: FaultKind;
+  /** Пусто — сбой для всех операций. */
+  operation_key: string | null;
+  /** Сколько срабатываний осталось. Пусто — до выключения. */
+  remaining: number | null;
+  delay_seconds: number | null;
+  enabled_at: Date;
 }

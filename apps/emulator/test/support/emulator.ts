@@ -18,6 +18,8 @@ export interface TestEmulator {
   console(path: string): ReturnType<ReturnType<typeof http>['get']>;
   /** POST в API пульта с телом JSON. */
   consolePost(path: string, body: unknown): ReturnType<ReturnType<typeof http>['post']>;
+  /** DELETE в API пульта. */
+  consoleDelete(path: string): ReturnType<ReturnType<typeof http>['delete']>;
   /**
    * Барьер вместо паузы наугад перед проверкой «больше ничего не произошло». Регистрирует
    * контрольную операцию и ждёт её исполнения, а с `messages` — и доставки обоих её сообщений.
@@ -52,6 +54,7 @@ export async function startTestEmulator(env: Env = {}): Promise<TestEmulator> {
       http(app)
         .post(`/console/api${path}`)
         .send(body as object),
+    consoleDelete: (path) => http(app).delete(`/console/api${path}`),
     barrier: async ({ messages = false } = {}) => {
       const control = randomUUID();
       const accepted = await http(app)
