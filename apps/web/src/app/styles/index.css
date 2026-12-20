@@ -37,6 +37,9 @@
   --color-pending-ink: var(--pending-ink);
   --color-warning: var(--warning);
   --color-warning-ink: var(--warning-ink);
+  --color-destructive-surface: var(--destructive-surface);
+  --color-warning-surface: var(--warning-surface);
+  --color-success-surface: var(--success-surface);
   --color-counter: var(--counter);
   --color-counter-foreground: var(--counter-foreground);
   --color-shell: var(--shell);
@@ -96,6 +99,14 @@
   /* Предупреждение: янтарный — только значкам и рамкам, текст — тёмным янтарным. */
   --warning: oklch(0.62 0.16 58); /* warning-amber */
   --warning-ink: oklch(0.5 0.13 58);
+  /*
+   * Фон блоков внимания: цвет исхода, смешанный с белым листом. Прозрачный тон поверх
+   * голубовато-серого поля сереет, и цвет держится только на рамке. Доли разные, а насыщенность
+   * фона одна (около 0,013): красный ярче янтаря и зелёного, и красный блок не кричит.
+   */
+  --destructive-surface: color-mix(in oklab, var(--destructive) 6%, var(--card));
+  --warning-surface: color-mix(in oklab, var(--warning) 8%, var(--card));
+  --success-surface: color-mix(in oklab, var(--success) 9%, var(--card));
   /* Счётчик того, что требует действия: очередь, «Требуют моего действия». */
   --counter: oklch(0.55 0.21 22); /* counter-red */
   --counter-foreground: oklch(1 0 0);
