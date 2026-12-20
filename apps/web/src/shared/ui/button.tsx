@@ -15,12 +15,14 @@ import { cn } from 'cn';
  * Фокус — синяя рамка и кольцо 3 px синим 50 %; нажатие — сдвиг на 1 px вниз. Неактивная —
  * цвета на 50 % (а не прозрачность всей кнопки, чтобы кольцо фокуса не бледнело): с
  * `focusableWhenDisabled` она остаётся в порядке Tab, причина — в подсказке (`ActionButton`).
+ * Курсор (рука, у неактивной — «нельзя») задаёт общее правило в `app/styles/index.css`: события
+ * указателя неактивной кнопке нужны, иначе подсказка с причиной не откроется.
  */
 const SECONDARY =
   'bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--secondary-foreground)_8%)] aria-expanded:bg-[color-mix(in_oklch,var(--secondary),var(--secondary-foreground)_8%)] data-disabled:bg-secondary/50 data-disabled:text-secondary-foreground/50';
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,translate] duration-150 outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:not-data-disabled:translate-y-px disabled:pointer-events-none data-disabled:cursor-not-allowed aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,translate] duration-150 outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:not-data-disabled:translate-y-px aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {

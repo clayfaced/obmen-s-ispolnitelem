@@ -155,4 +155,41 @@
     /* Место под полосу прокрутки занято всегда: страница не сдвигается, когда список короче экрана. */
     scrollbar-gutter: stable;
   }
+  /*
+   * Курсор — одним правилом для всего приложения: Tailwind 4 больше не ставит кнопкам руку.
+   * Рука — у всего, что нажимается (ссылки — сами); `:where` не добавляет специфичности, поэтому
+   * неактивность ниже всегда побеждает. Неактивность у нас трёх видов: `:disabled`,
+   * `aria-disabled` (кнопка в фокусе с причиной в подсказке, `ActionButton`) и `data-disabled`
+   * (Base UI). Своих классов курсора компонентам не нужно; `pointer-events-none` у неактивных
+   * не ставить — иначе не будет ни курсора «нельзя», ни подсказки с причиной.
+   */
+  :where(
+    button,
+    summary,
+    select,
+    [role='button'],
+    [role='tab'],
+    [role='option'],
+    [role='menuitem'],
+    [role='menuitemcheckbox'],
+    [role='menuitemradio'],
+    [role='checkbox'],
+    [role='radio'],
+    [role='switch'],
+    [aria-haspopup]:not(input, textarea),
+    label:has(
+      input[type='checkbox'],
+      input[type='radio'],
+      [role='checkbox'],
+      [role='radio'],
+      [role='switch']
+    )
+  ) {
+    cursor: pointer;
+  }
+  :disabled,
+  [aria-disabled='true'],
+  [data-disabled] {
+    cursor: not-allowed;
+  }
 }
