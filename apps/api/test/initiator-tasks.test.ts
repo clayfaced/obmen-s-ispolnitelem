@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDatabase } from '../src/db/database.js';
 import { http } from './support/http.js';
 import { DEMO_LOGINS, signIn } from './support/session.js';
+import { insertTask } from './support/task-seeds.js';
 import { startTestApi, type TestApi } from './support/test-api.js';
 
 describe('Создание задания и карточка инициатора', () => {
@@ -75,7 +76,9 @@ describe('Создание задания и карточка инициатор
         actionRequired: false,
         actionLine: 'Ваше действие: не требуется',
         text: ['Передаём задание исполнителю.'],
+        statusHint: null,
         warning: null,
+        facts: [],
         result: null,
         rejection: null,
         closure: null,
@@ -251,6 +254,48 @@ describe('Создание задания и карточка инициатор
 
       expect(response.status).toBe(201);
       expect(initiatorTaskCardSchema.parse(response.body).purpose).toHaveLength(210);
+    });
+  });
+
+  describe('карточка «Закрыто без подтверждения» (ADR-0008)', () => {
+    it('называет оператора, который закрыл задание: в данных закрытия и рядом с предупреждением; время и причина — фактами, оговорка о результате — в подсказке', async () => {
+      const db = createDatabase(api.databaseUrl);
+      const number = await insertTask(db, {
+        initiator: DEMO_LOGINS.initiator,
+        recipientCode: 'RCP-005',
+        amountKopecks: 300_00,
+        state: 'closed_with_receipt',
+        createdAt: '2026-12-01T09:00:00Z',
+        updatedAt: '2026-12-01T10:00:00Z',
+        closedBy: DEMO_LOGINS.otherOperator,
+      }).finally(() => db.destroy());
+
+      const response = await card(number);
+
+      expect(response.status).toBe(200);
+      expect(initiatorTaskCardSchema.parse(response.body)).toMatchObject({
+        status: 'closed',
+        statusLabel: 'Закрыто без подтверждения',
+        actionRequired: false,
+        actionLine: 'Ваше действие: не требуется',
+        text: [],
+        statusHint:
+          'Исполнитель не подтвердил исполнение. Если результат придёт позже, статус сменится на «Выполнено».',
+        warning: {
+          text: 'Не создавайте такое же задание повторно, не уточнив у оператора: исходное могло быть исполнено.',
+          facts: [{ term: 'Кто закрыл', text: 'Татьяна Белова' }],
+        },
+        facts: [
+          { term: 'Время закрытия', dateTime: '2026-12-01T10:00:00.000Z' },
+          { term: 'Причина закрытия', text: 'Подтверждено по телефону' },
+          { term: 'Исполнитель', text: 'принял задание, результата нет' },
+        ],
+        closure: {
+          closedAt: '2026-12-01T10:00:00.000Z',
+          reason: 'Подтверждено по телефону',
+          closedBy: 'Татьяна Белова',
+        },
+      });
     });
   });
 

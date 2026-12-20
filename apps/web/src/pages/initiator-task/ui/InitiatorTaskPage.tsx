@@ -71,7 +71,7 @@ function TaskCard({ task, notice }: { task: InitiatorTaskCard; notice: ReactNode
           <CardContent>
             <Alert>
               <TriangleAlertIcon />
-              <AlertTitle>{task.warning}</AlertTitle>
+              <AlertTitle>{task.warning.text}</AlertTitle>
             </Alert>
           </CardContent>
         )}

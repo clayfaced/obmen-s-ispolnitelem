@@ -145,10 +145,25 @@ describe('«Мои задания»: список и счётчик инициа
         status: 'rejected',
         statusLabel: 'Отклонено',
         actionRequired: true,
+        warning: null,
       });
       for (const item of page.items) {
         expect(item.statusLabel).toBe(TASK_STATUS_LABELS[item.status]);
       }
+    });
+
+    it('у «Закрыто без подтверждения» — предупреждение для подсказки в строке, у остальных его нет', async () => {
+      const page = initiatorTaskListSchema.parse((await list('')).body);
+
+      const warned = page.items.filter((item) => item.warning !== null);
+
+      expect(warned).toEqual([
+        expect.objectContaining({
+          number: mine.G,
+          warning:
+            'Не создавайте такое же задание повторно, не уточнив у оператора: исходное могло быть исполнено.',
+        }),
+      ]);
     });
 
     it('«Требует моего действия» — только «Отклонено» без замены', async () => {

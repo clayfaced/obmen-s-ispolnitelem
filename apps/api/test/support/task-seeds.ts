@@ -84,6 +84,8 @@ export interface TaskSeed {
   replaces?: number;
   /** Поля правил поверх состояния, например `everClosed` у возобновлённого задания. */
   rules?: Partial<TaskRules>;
+  /** Логин оператора, который закрыл задание. */
+  closedBy?: string;
 }
 
 /**
@@ -101,6 +103,14 @@ export async function insertTask(db: Database, seed: TaskSeed): Promise<number> 
     .select('id')
     .where('code', '=', seed.recipientCode)
     .executeTakeFirstOrThrow();
+  const closer =
+    seed.closedBy === undefined
+      ? undefined
+      : await db
+          .selectFrom('users')
+          .select('id')
+          .where('login', '=', seed.closedBy)
+          .executeTakeFirstOrThrow();
   const at = new Date(seed.updatedAt);
   const rules = { ...rulesFor(seed.state, at), ...seed.rules };
   const row = await db
@@ -113,6 +123,7 @@ export async function insertTask(db: Database, seed: TaskSeed): Promise<number> 
       purpose: 'Оплата по договору',
       submission_key: randomUUID(),
       replaces_number: seed.replaces ?? null,
+      closed_by: closer?.id ?? null,
       created_at: new Date(seed.createdAt),
       updated_at: at,
       ...taskRulesToRow(rules),

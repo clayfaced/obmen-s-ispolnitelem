@@ -10,7 +10,7 @@ import type { Database } from '../db/database.js';
 import type { DB } from '../db/schema.generated.js';
 import { recipientOf } from '../recipients/recipient-row.js';
 import { escapeLike } from '../recipients/recipients.service.js';
-import { STATUS_LABELS } from '../rules/index.js';
+import { CLOSED_TASK_WARNING, STATUS_LABELS } from '../rules/index.js';
 import { createdInPeriod, pageOf, taskListOrder } from './task-list-query.js';
 import { taskNumberIn } from './task-number.js';
 
@@ -99,6 +99,7 @@ export class InitiatorTaskListService {
         statusLabel: STATUS_LABELS[row.status],
         // PostgreSQL отдаёт логическое значение; тип Kysely для условий шире: SqlBool.
         actionRequired: row.action_required === true,
+        warning: row.status === 'closed' ? CLOSED_TASK_WARNING : null,
       })),
       total: Number(count.total),
       page: query.page,

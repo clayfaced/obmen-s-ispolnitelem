@@ -86,6 +86,23 @@ export const textPartSchema = z.union([
 ]);
 export type TextPart = z.infer<typeof textPartSchema>;
 
+/**
+ * Факт парой «поле — значение» в блоке статуса карточки. Момент (`dateTime`) интерфейс
+ * показывает полной датой в поясе браузера.
+ */
+export const initiatorFactSchema = z.union([
+  z.object({ term: z.string(), text: z.string() }),
+  z.object({ term: z.string(), dateTime: isoDateTimeSchema }),
+]);
+export type InitiatorFact = z.infer<typeof initiatorFactSchema>;
+
+/** Предупреждение под статусом и факты рядом с ним, например кто закрыл задание (ADR-0008). */
+export const initiatorWarningSchema = z.object({
+  text: z.string(),
+  facts: z.array(initiatorFactSchema),
+});
+export type InitiatorWarning = z.infer<typeof initiatorWarningSchema>;
+
 /** Виды событий хронологии, которые видит инициатор (из журнала действий). */
 export const TIMELINE_KINDS = [
   'task_created',
@@ -123,13 +140,24 @@ export const initiatorTaskCardSchema = z.object({
   /** «Ваше действие: требуется» — только у «Отклонено» без замены. */
   actionRequired: z.boolean(),
   actionLine: z.string(),
-  /** Пояснение человеческим языком: чего ждать. */
+  /** Пояснение человеческим языком: чего ждать. Пустое, если всё сказано фактами. */
   text: z.array(textPartSchema),
-  /** Предупреждение у «Закрыто без подтверждения» (ADR-0008). */
-  warning: z.string().nullable(),
+  /** Пояснение к самому статусу — в подсказке у него. */
+  statusHint: z.string().nullable(),
+  /** Предупреждение у «Закрыто без подтверждения» с именем закрывшего оператора (ADR-0008). */
+  warning: initiatorWarningSchema.nullable(),
+  /** Факты под статусом парами «поле — значение», например время и причина закрытия. */
+  facts: z.array(initiatorFactSchema),
   result: z.object({ paymentDocument: z.string(), executedAt: isoDateTimeSchema }).nullable(),
   rejection: z.object({ code: z.string(), text: z.string() }).nullable(),
-  closure: z.object({ closedAt: isoDateTimeSchema, reason: z.string() }).nullable(),
+  closure: z
+    .object({
+      closedAt: isoDateTimeSchema,
+      reason: z.string(),
+      /** Имя оператора, который закрыл задание: у него уточнять (ADR-0008). */
+      closedBy: z.string().nullable(),
+    })
+    .nullable(),
   /** «Заменяет № …» и «Заменено № …» (ADR-0011). */
   replacesNumber: z.number().int().nullable(),
   replacedByNumber: z.number().int().nullable(),
@@ -181,6 +209,8 @@ export const initiatorTaskListItemSchema = z.object({
   statusLabel: z.string(),
   /** «Требует моего действия»: «Отклонено» без замены. */
   actionRequired: z.boolean(),
+  /** Предупреждение у «Закрыто без подтверждения» (ADR-0008) — подсказка у значка в строке. */
+  warning: z.string().nullable(),
 });
 export type InitiatorTaskListItem = z.infer<typeof initiatorTaskListItemSchema>;
 
