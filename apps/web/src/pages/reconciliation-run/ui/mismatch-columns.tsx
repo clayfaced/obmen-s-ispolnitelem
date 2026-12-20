@@ -2,6 +2,7 @@ import { type ReconciliationMismatch, WARNING_MISMATCH_CATEGORIES } from '@obmen
 import { cn } from 'cn';
 import { CheckIcon, TriangleAlertIcon } from 'lucide-react';
 import { formatTaskNumber } from '@/shared/lib/format';
+import { pluralForm } from '@/shared/lib/plural';
 import { Badge } from '@/shared/ui/badge';
 import { RowDisclosure } from '@/shared/ui/row-expansion';
 import { createServerColumnHelper } from '@/shared/ui/server-table';
@@ -17,9 +18,7 @@ const COLLAPSED_BELOW_MD = 'max-md:w-0 max-md:px-0 max-md:invisible';
 
 /** «2 раза», «5 раз». */
 function times(count: number): string {
-  const last = count % 10;
-  const lastTwo = count % 100;
-  return `${count} ${last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14) ? 'раза' : 'раз'}`;
+  return `${count} ${pluralForm(count, ['раз', 'раза', 'раз'])}`;
 }
 
 /** Что у исполнителя: состояние операции и, если больше одного, сколько раз она исполнена. */
