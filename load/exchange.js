@@ -10,31 +10,32 @@
  * - до «Выполнено» — от создания до «Выполнено»: весь путь вместе с задержкой исполнения;
  * - доставка результата — от исполнения у исполнителя до «Выполнено» у нас.
  *
- * Итог обмена проверяется по эмулятору (ADR-0022): у каждой операции прогона счётчик исполнений
- * равен 1, и у исполнителя нет операций прогона без задания. Иначе прогон падает (код 99).
+ * Итог обмена проверяется по приложению и эмулятору (ADR-0022): каждое задание, созданное
+ * с ответом 201, нашлось среди заданий прогона; у каждой операции прогона счётчик исполнений равен 1;
+ * у исполнителя нет операций прогона без задания. Иначе прогон падает (код 99).
  *
  * Запуск из корня репозитория: `npm run load:k6:exchange` (см. `load/README.md`). Итог — в выводе
  * и в `load/results/exchange.md`.
  */
 import { check, fail, sleep } from 'k6';
-import execution from 'k6/execution';
 import http from 'k6/http';
 import { Counter, Rate, Trend } from 'k6/metrics';
 import {
+  accountOf,
   BASE_URL,
+  countOf,
   EMULATOR_URL,
   INITIATORS,
   ms,
   OPERATORS,
   percent,
   pick,
-  postLogin,
   randomInt,
-  routeParams,
-  routeTable,
-  routeThresholds,
+  rateOf,
+  routeSet,
   serviceSession,
-  thresholdsLine,
+  signIn,
+  totalsLines,
   uuid,
   writeSummary,
 } from './lib/common.js';
@@ -51,16 +52,17 @@ const IN_FLIGHT = ['sending', 'accepted'];
 /** Пульт эмулятора отдаёт не больше 1000 операций за запрос, новые первыми. */
 const CONSOLE_LIMIT = 1000;
 
-const ROUTES = {
+const ROUTES = routeSet({
   login: { name: 'POST /api/auth/login', kind: 'auth', p95: 1000 },
   create_task: { name: 'POST /api/initiator/tasks', kind: 'write', p95: 1000 },
-};
+});
+const { params } = ROUTES;
 
 /** Моменты обмена по карточке оператора, мс. */
 const toReceipt = new Trend('exchange_to_receipt', true);
 const toDone = new Trend('exchange_to_done', true);
 const resultLag = new Trend('exchange_result_lag', true);
-/** Попыток доставки на задание: больше одной — были временные сбои или таймауты. */
+/** Попыток доставки на задание: больше одной — были временные сбои. */
 const attempts = new Trend('exchange_attempts');
 /** Задание прогона дошло до «Выполнено». */
 const done = new Rate('exchange_done');
@@ -70,6 +72,11 @@ const executedOnce = new Rate('exchange_executed_once');
 const strayOperations = new Counter('exchange_stray_operations');
 const created = new Counter('exchange_created');
 const runTasks = new Counter('exchange_run_tasks');
+/**
+ * Задания, созданные с ответом 201, но не найденные среди заданий прогона: +1 на каждый ответ 201,
+ * после прогона −1 на каждое найденное задание. Не ноль — задание потеряно или лишнее.
+ */
+const lostTasks = new Counter('exchange_lost_tasks');
 const runOperations = new Counter('exchange_run_operations');
 const expectedRejections = new Counter('expected_rejections');
 
@@ -95,7 +102,7 @@ export const options = {
   thresholds: {
     http_req_failed: ['rate<0.01'],
     checks: ['rate>0.99'],
-    ...routeThresholds(ROUTES),
+    ...ROUTES.thresholds,
     // Пороги — от циклов стенда: фоновый процесс берёт задания раз в 1 с, эмулятор исполняет
     // и отправляет сообщения раз в 1 с. На свободном стенде квитанция — до ~1 с после создания,
     // результат — до ~1 с после исполнения, всё вместе — задержка + до ~3 с; запас — 2 с.
@@ -106,33 +113,32 @@ export const options = {
     exchange_executed_once: ['rate==1'],
     exchange_stray_operations: ['count==0'],
     exchange_run_tasks: ['count>0'],
+    exchange_lost_tasks: ['count==0'],
   },
 };
-
-const params = (route, extra) => routeParams(ROUTES, route, extra);
 
 // ── Подготовка ─────────────────────────────────────────────────────────────
 
 export function setup() {
   const api = serviceSession('setup');
-  const rules = api.get(`${EMULATOR_URL}/console/api/settings`);
-  if (rules.executionDelaySeconds !== EXECUTION_DELAY_SECONDS) {
+  const emulatorSettings = api.get(`${EMULATOR_URL}/console/api/settings`);
+  if (emulatorSettings.executionDelaySeconds !== EXECUTION_DELAY_SECONDS) {
     fail(
-      `Задержка исполнения эмулятора ${rules.executionDelaySeconds} с, а пороги заданы под ${EXECUTION_DELAY_SECONDS} с: задайте EXECUTION_DELAY_SECONDS`,
+      `Задержка исполнения эмулятора ${emulatorSettings.executionDelaySeconds} с, а пороги заданы под ${EXECUTION_DELAY_SECONDS} с: задайте EXECUTION_DELAY_SECONDS`,
     );
   }
   api.login(INITIATORS[0]);
   // Только получатели, которых исполнитель не отклонит: каждое задание должно исполниться.
   const recipients = api
     .get('/api/recipients')
-    .items.filter((r) => !rules.blockedRecipientCodes.includes(r.code))
+    .items.filter((r) => !emulatorSettings.blockedRecipientCodes.includes(r.code))
     .map((r) => r.id);
   api.logout();
 
   const now = Date.now();
   return {
     recipients,
-    maxAmount: Math.min(9_999_999, rules.amountLimitKopecks),
+    maxAmount: Math.min(9_999_999, emulatorSettings.amountLimitKopecks),
     // Метка прогона в назначении: по ней задания и операции прогона находятся после него.
     runTag: `k6-${now.toString(36)}`,
     // Начало прогона с запасом на расхождение часов хоста и контейнеров.
@@ -142,17 +148,8 @@ export function setup() {
 
 // ── Поток созданий ─────────────────────────────────────────────────────────
 
-const session = { login: null };
-
 export function create(data) {
-  const login = INITIATORS[(execution.vu.idInTest - 1) % INITIATORS.length];
-  if (session.login !== login) {
-    const res = postLogin(login, params('login'));
-    if (!check(res, { 'login: 200': (r) => r.status === 200 })) {
-      fail(`Вход ${login} не удался: ${res.status} ${res.body}`);
-    }
-    session.login = login;
-  }
+  signIn(accountOf(INITIATORS), params('login'));
 
   const res = http.post(
     `${BASE_URL}/api/initiator/tasks`,
@@ -170,13 +167,17 @@ export function create(data) {
     }),
   );
   check(res, { 'create_task: 201 или 409': (r) => r.status === 201 || r.status === 409 });
-  if (res.status === 201) created.add(1);
+  if (res.status === 201) {
+    created.add(1);
+    lostTasks.add(1);
+  }
   if (res.status === 409) expectedRejections.add(1);
 }
 
 // ── После прогона: итог каждого задания и проверка по эмулятору ────────────
 
-const time = (iso) => new Date(iso).getTime();
+/** Момент ISO в миллисекундах от начала эпохи. */
+const epochMs = (iso) => new Date(iso).getTime();
 
 /** Задания, созданные с `from`: номер и ключ операции, страницами по 100. */
 function createdSince(api, from) {
@@ -215,7 +216,7 @@ function runOperationsOnEmulator(api, data) {
   if (
     list.total > list.items.length &&
     oldest &&
-    time(oldest.registeredAt) >= time(data.listFrom)
+    epochMs(oldest.registeredAt) >= epochMs(data.listFrom)
   ) {
     fail('Операций прогона больше, чем отдаёт пульт за один запрос: уменьшите RATE или DURATION');
   }
@@ -227,6 +228,7 @@ export function teardown(data) {
   api.login(OPERATORS[0]);
   const cards = settledRunCards(api, data);
   runTasks.add(cards.length);
+  lostTasks.add(-cards.length);
 
   for (const card of cards) {
     const isDone = card.status === 'done';
@@ -234,9 +236,11 @@ export function teardown(data) {
     attempts.add(card.journal.filter((entry) => entry.type === 'attempt').length);
     if (isDone) {
       // «Выполнено» — с момента, когда техническое состояние стало «Результат получен».
-      toDone.add(time(card.techStateSince) - time(card.createdAt));
-      resultLag.add(time(card.techStateSince) - time(card.result.executedAt));
-      if (card.receiptAt !== null) toReceipt.add(time(card.receiptAt) - time(card.createdAt));
+      toDone.add(epochMs(card.techStateSince) - epochMs(card.createdAt));
+      resultLag.add(epochMs(card.techStateSince) - epochMs(card.result.executedAt));
+      if (card.receiptAt !== null) {
+        toReceipt.add(epochMs(card.receiptAt) - epochMs(card.createdAt));
+      }
     }
     // Операции может не быть у исполнителя вовсе (404) — это тоже провал проверки.
     const res = http.get(`${EMULATOR_URL}/console/api/operations/${card.operationKey}`, {
@@ -267,8 +271,8 @@ function trendRow(metrics, name, label) {
 
 function summaryText(data) {
   const { metrics } = data;
-  const count = (name) => (metrics[name] ? metrics[name].values.count : 0);
-  const rate = (name) => (metrics[name] ? metrics[name].values.rate : undefined);
+  const count = (name) => countOf(metrics, name);
+  const rate = (name) => rateOf(metrics, name);
   const attemptValues = metrics.exchange_attempts ? metrics.exchange_attempts.values : {};
   const lines = [
     `# Поток созданий заданий — ${new Date().toISOString()}`,
@@ -281,12 +285,11 @@ function summaryText(data) {
     trendRow(metrics, 'exchange_to_done', 'Создание → «Выполнено»'),
     trendRow(metrics, 'exchange_result_lag', 'Исполнение → «Выполнено»'),
     '',
-    ...routeTable(metrics, ROUTES),
+    ...ROUTES.table(metrics),
     '',
-    `Создано заданий: ${count('exchange_created')}, ожидаемые отказы (409): ${count('expected_rejections')}. Заданий прогона в приложении: ${count('exchange_run_tasks')}, операций прогона у исполнителя: ${count('exchange_run_operations')}, лишних операций: ${count('exchange_stray_operations')}.`,
+    `Создано заданий (ответ 201): ${count('exchange_created')}, ожидаемые отказы (409): ${count('expected_rejections')}. Заданий прогона в приложении: ${count('exchange_run_tasks')}, разница с созданными: ${count('exchange_lost_tasks')}. Операций прогона у исполнителя: ${count('exchange_run_operations')}, лишних операций: ${count('exchange_stray_operations')}.`,
     `«Выполнено»: ${percent(rate('exchange_done'))}. Исполнено ровно один раз (пульт эмулятора): ${percent(rate('exchange_executed_once'))}. Попыток на задание: медиана ${attemptValues.med ?? '—'}, максимум ${attemptValues.max ?? '—'}.`,
-    `Запросов всего: ${metrics.http_reqs.values.count}. Ошибки: ${percent(metrics.http_req_failed.values.rate)}. Проверки: ${percent(metrics.checks.values.rate)} пройдено.`,
-    thresholdsLine(metrics),
+    ...totalsLines(metrics),
     '',
   ];
   return lines.join('\n');
