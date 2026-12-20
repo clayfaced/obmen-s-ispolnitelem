@@ -30,9 +30,15 @@ const common = {
   attempts: z.array(ImportedAttempt).max(100),
 };
 
+/** Счётчик исполнений есть только у исполненной операции. */
+const noExecutionCount = z
+  .undefined({ error: 'Счётчик исполнений бывает только у исполненной операции' })
+  .optional();
+
 /**
- * Операция с её состоянием. Содержание и состояние согласованы: у исполненной есть результат,
- * у отклонённой — отказ, у принятой — только срок исполнения или его отсутствие.
+ * Операция с её состоянием. Содержание и состояние согласованы: у исполненной есть результат
+ * и счётчик исполнений (по умолчанию 1; больше — исполнитель исполнил её повторно), у отклонённой —
+ * отказ, у принятой — только срок исполнения или его отсутствие.
  */
 const ImportedOperation = z.discriminatedUnion('state', [
   z.object({
@@ -40,16 +46,19 @@ const ImportedOperation = z.discriminatedUnion('state', [
     state: z.literal('accepted'),
     /** Срок исполнения. `null` — исполнение не запланировано: результата не будет. */
     executeAt: isoTime.nullable(),
+    executionCount: noExecutionCount,
   }),
   z.object({
     ...common,
     state: z.literal('executed'),
     result: z.object({ paymentDocumentNumber: z.string().trim().min(1), executedAt: isoTime }),
+    executionCount: z.int().min(1).default(1),
   }),
   z.object({
     ...common,
     state: z.literal('rejected'),
     rejection: z.object({ code: z.string().trim().min(1), message: z.string().trim().min(1) }),
+    executionCount: noExecutionCount,
   }),
 ]);
 type ImportedOperation = z.infer<typeof ImportedOperation>;
@@ -145,7 +154,7 @@ function operationRow(operation: ImportedOperation): OperationRowValues {
     case 'executed':
       return {
         ...base,
-        execution_count: 1,
+        execution_count: operation.executionCount,
         payment_document_number: operation.result.paymentDocumentNumber,
         executed_at: new Date(operation.result.executedAt),
         last_message_number: 2,
