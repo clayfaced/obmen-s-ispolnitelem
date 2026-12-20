@@ -124,9 +124,10 @@ interface QueueTableProps {
 }
 
 /**
- * Таблица очереди (вариант C этапа 6). У таблицы одна остановка Tab: ↑/↓ и j/k выбирают строку,
- * Enter открывает карточку (F16), щелчок по строке — тоже. Пока указатель над таблицей, строки
- * не исчезают и не сдвигаются (F7).
+ * Таблица очереди (вариант C этапа 6). У строк одна остановка Tab: ↑/↓ и j/k выбирают строку,
+ * Enter открывает карточку (F16), щелчок по строке — тоже. У выбранной строки по Tab доступны
+ * ещё время в очереди (точный момент — в подсказке) и быстрое действие. Пока указатель над
+ * таблицей, строки не исчезают и не сдвигаются (F7).
  */
 export function QueueTable({
   rows,
@@ -224,7 +225,7 @@ export function QueueTable({
                   <NumberCell row={row} linkState={linkState} onLeave={onLeave} />
                 </TableCell>
                 <TableCell className="py-2.5 whitespace-normal">
-                  <RecipientCell row={row} showReason={showReason} now={now} />
+                  <RecipientCell row={row} showReason={showReason} now={now} active={active} />
                 </TableCell>
                 <TableCell className="py-2.5 text-right tabular-nums">
                   {row.item.task !== null && formatAmount(row.item.task.amountKopecks)}
@@ -233,7 +234,7 @@ export function QueueTable({
                   <StatusCell row={row} />
                 </TableCell>
                 <TableCell className="py-2.5 text-right whitespace-nowrap tabular-nums max-xl:hidden">
-                  <QueueAge since={row.item.since} now={now} />
+                  <QueueAge since={row.item.since} now={now} focusable={active} />
                 </TableCell>
                 <TableCell className="py-2 whitespace-normal">
                   {row.item.records.length > 0 ? (
@@ -300,10 +301,13 @@ function RecipientCell({
   row,
   showReason,
   now,
+  active,
 }: {
   row: ShownRow;
   showReason: boolean;
   now: number;
+  /** Строка выбрана: её «в очереди» — в порядке Tab. */
+  active: boolean;
 }) {
   const { task, operationKey } = row.item;
   const ReasonIcon = QUEUE_REASON_META[row.reason].icon;
@@ -327,7 +331,7 @@ function RecipientCell({
         )}
         <span className="tabular-nums xl:hidden">
           {showReason && '· '}
-          <QueueAge since={row.item.since} now={now} />
+          <QueueAge since={row.item.since} now={now} focusable={active} />
         </span>
       </span>
       {row.departed && <span className="sr-only">Ушло из очереди</span>}
@@ -365,11 +369,20 @@ function StatusCell({ row }: { row: ShownRow }) {
   );
 }
 
-/** Сколько строка в очереди; точный момент — в подсказке. */
-function QueueAge({ since, now }: { since: string; now: number }) {
+/**
+ * Сколько строка в очереди; точный момент — в подсказке. У выбранной строки время — в порядке
+ * Tab, как и её быстрое действие: подсказка открывается и с клавиатуры.
+ */
+function QueueAge({ since, now, focusable }: { since: string; now: number; focusable: boolean }) {
   return (
     <Hint hint={`В очереди с ${formatDateTime(since)}`}>
-      <time dateTime={since}>{formatDuration(since, now)}</time>
+      <time
+        dateTime={since}
+        tabIndex={focusable ? 0 : -1}
+        className="rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-foreground"
+      >
+        {formatDuration(since, now)}
+      </time>
     </Hint>
   );
 }
@@ -528,7 +541,7 @@ function isOwnClick(event: MouseEvent<HTMLElement>): boolean {
 }
 
 /**
- * Клавиатура таблицы: одна остановка Tab (фокус — на выбранной строке), ↑/↓, j/k, Home/End
+ * Клавиатура таблицы: фокус — на выбранной строке, ↑/↓, j/k, Home/End
  * выбирают строку, Enter открывает карточку. Если выбранная строка ушла из очереди, фокус
  * переходит на строку, вставшую на её место.
  */
@@ -576,9 +589,9 @@ function useRowKeyboard(
 
   const onRowFocus = (event: FocusEvent<HTMLTableRowElement>, key: string, index: number) => {
     setActive({ key, index });
-    if (event.target === event.currentTarget) {
-      setTipFor(event.currentTarget.matches(':focus-visible') ? key : null);
-    }
+    // Фокус ушёл внутрь строки — на время или кнопку: у них своя подсказка.
+    const onRow = event.target === event.currentTarget;
+    setTipFor(onRow && event.currentTarget.matches(':focus-visible') ? key : null);
   };
 
   const onFocus = () => {
