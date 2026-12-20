@@ -148,6 +148,15 @@
   line-height: 1rem;
 }
 
+/*
+ * Полоса фокуса строки таблицы и журнала обмена: 3 px чернилами слева. Одна на все таблицы:
+ * строку в фокусе с клавиатуры видно одинаково, на чём бы ни стоял фокус — на строке, кнопке
+ * раскрытия или ссылке номера.
+ */
+@utility focus-stripe {
+  box-shadow: inset 3px 0 0 var(--color-foreground);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

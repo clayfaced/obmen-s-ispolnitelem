@@ -22,7 +22,6 @@ import {
 } from 'lucide-react';
 import {
   Fragment,
-  type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
   type RefObject,
@@ -50,6 +49,7 @@ import {
   RowExpansionContext,
   RowRovingContext,
 } from '@/shared/ui/row-expansion';
+import { moveRowFocus, useRowRoving } from '@/shared/ui/row-roving';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table';
 
@@ -247,7 +247,9 @@ export function ServerTable<TData extends RowData>({
       <TableBody
         ref={bodyRef}
         className={cn('transition-opacity duration-200', pending && 'opacity-60')}
-        onKeyDown={expansion === undefined ? undefined : moveBetweenDisclosures}
+        onKeyDown={
+          expansion === undefined ? undefined : (event) => moveRowFocus(event, ROW_DISCLOSURE)
+        }
       >
         {loading ? (
           Array.from({ length: SKELETON_ROWS }, (_, index) => (
@@ -355,18 +357,6 @@ function useVisibleColumnCount(
 }
 
 /**
- * Одна остановка Tab у таблицы с раскрытием строк, как у очереди и «Всех заданий»: в порядке Tab
- * только кнопка раскрытия выбранной строки (по умолчанию первой). Выбранная — та, на которой
- * был фокус; если её больше нет на странице — снова первая.
- */
-function useRowRoving(rowIds: readonly string[]) {
-  const [selected, setSelected] = useState<string | null>(null);
-  const tabbableId =
-    selected !== null && rowIds.includes(selected) ? selected : (rowIds[0] ?? null);
-  return useMemo(() => ({ tabbableId, select: setSelected }), [tabbableId]);
-}
-
-/**
  * Ссылки и кнопки в ячейках строк (номер задания, объект записи) — в порядке Tab только у выбранной
  * строки, как время и быстрое действие у очереди: иначе у таблицы снова по остановке на строку.
  * В раскрытой строке подробностей всё остаётся в порядке Tab. `tabbableId` `undefined` — таблица
@@ -389,35 +379,6 @@ function useActiveRowControls(
 
 /** Ссылки и кнопки строки, кроме кнопки раскрытия: у неё своя остановка. */
 const ROW_CONTROLS = `a[href], button:not(${ROW_DISCLOSURE})`;
-
-/** ↑/↓ и j/k, Home/End — между кнопками раскрытия строк; Enter раскрывает сама кнопка. */
-function moveBetweenDisclosures(event: KeyboardEvent<HTMLTableSectionElement>) {
-  if (event.altKey || event.ctrlKey || event.metaKey) return;
-  const { target } = event;
-  if (!(target instanceof HTMLElement) || !target.matches(ROW_DISCLOSURE)) return;
-  const toggles = [...event.currentTarget.querySelectorAll<HTMLElement>(ROW_DISCLOSURE)];
-  const index = toggles.indexOf(target);
-  const focusAt = (next: number) => {
-    event.preventDefault();
-    toggles[Math.max(0, Math.min(next, toggles.length - 1))]?.focus();
-  };
-  switch (event.key) {
-    case 'ArrowDown':
-    case 'j':
-      focusAt(index + 1);
-      return;
-    case 'ArrowUp':
-    case 'k':
-      focusAt(index - 1);
-      return;
-    case 'Home':
-      focusAt(0);
-      return;
-    case 'End':
-      focusAt(toggles.length - 1);
-      return;
-  }
-}
 
 function alignOf(meta: ServerColumnMeta | undefined): 'start' | 'end' {
   return meta?.align ?? 'start';

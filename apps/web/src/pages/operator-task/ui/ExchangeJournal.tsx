@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import {
   createContext,
-  type KeyboardEvent,
   type ReactNode,
   use,
   useEffect,
@@ -29,11 +28,12 @@ import {
   formatPreciseDateTime,
   formatTextParts,
 } from '@/shared/lib/format';
-import { Link } from 'react-router';
 import { unparsedMessagePath } from '@/shared/config/routes';
 import { Badge } from '@/shared/ui/badge';
 import { CopyableKey } from '@/shared/ui/copyable-key';
 import { Detail, DetailList } from '@/shared/ui/details';
+import { moveRowFocus, type RowRoving } from '@/shared/ui/row-roving';
+import { TextLink } from '@/shared/ui/text-link';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import {
   type JournalKind,
@@ -57,43 +57,12 @@ type Filter = JournalKind | 'all';
  * (строка, на которой был фокус, иначе первая), ↑/↓ и j/k, Home/End выбирают строку,
  * Enter раскрывает её. Без этого журнал на 120 записей — 120 остановок Tab.
  */
-const JournalRowsContext = createContext<{
-  tabbableKey: string | null;
-  select: (key: string) => void;
-}>({
-  tabbableKey: null,
+const JournalRowsContext = createContext<RowRoving>({
+  tabbableId: null,
   select: () => undefined,
 });
 
 const JOURNAL_ROW = '[data-journal-row]';
-
-function moveBetweenRows(event: KeyboardEvent<HTMLOListElement>) {
-  if (event.altKey || event.ctrlKey || event.metaKey) return;
-  const { target } = event;
-  if (!(target instanceof HTMLElement) || !target.matches(JOURNAL_ROW)) return;
-  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>(JOURNAL_ROW)];
-  const index = rows.indexOf(target);
-  const focusAt = (next: number) => {
-    event.preventDefault();
-    rows[Math.max(0, Math.min(next, rows.length - 1))]?.focus();
-  };
-  switch (event.key) {
-    case 'ArrowDown':
-    case 'j':
-      focusAt(index + 1);
-      return;
-    case 'ArrowUp':
-    case 'k':
-      focusAt(index - 1);
-      return;
-    case 'Home':
-      focusAt(0);
-      return;
-    case 'End':
-      focusAt(rows.length - 1);
-      return;
-  }
-}
 
 const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
   { value: 'all', label: 'Всё' },
@@ -158,8 +127,10 @@ export function ExchangeJournal({
     return result;
   }, [entries]);
   const highlighted = useMemo(() => new Set(focus?.keys ?? []), [focus]);
-  const tabbableKey = selectedRow ?? lines[0]?.key ?? null;
-  const rowsContext = useMemo(() => ({ tabbableKey, select: setSelectedRow }), [tabbableKey]);
+  // Остановка Tab может стоять и на записи внутри раскрытой серии: её нет среди `lines`, поэтому
+  // «строки больше нет» проверяется по самому списку на экране (ниже), а не по ключам строк.
+  const tabbableId = selectedRow ?? lines[0]?.key ?? null;
+  const rowsContext = useMemo(() => ({ tabbableId, select: setSelectedRow }), [tabbableId]);
   // Выбранной строки больше нет на экране (сменили вид, запись ушла в серию при опросе) —
   // остановка Tab снова у первой строки.
   useLayoutEffect(() => {
@@ -209,7 +180,7 @@ export function ExchangeJournal({
           <ol
             ref={listRef}
             aria-labelledby={headingId}
-            onKeyDown={moveBetweenRows}
+            onKeyDown={(event) => moveRowFocus(event, JOURNAL_ROW)}
             className="rounded-lg border bg-card"
           >
             {lines.map((line) => (
@@ -233,8 +204,7 @@ const ROW_GRID =
   'type-table grid w-full grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-3 gap-y-0.5 px-3 py-1.5 text-left sm:grid-cols-[1rem_8.5rem_minmax(0,1fr)]';
 
 /** Строка в фокусе с клавиатуры — как строка таблицы: подсветка и полоса чернилами слева. */
-const ROW_FOCUS =
-  'outline-none focus-visible:bg-muted focus-visible:shadow-[inset_3px_0_0_var(--color-foreground)]';
+const ROW_FOCUS = 'outline-none focus-visible:bg-muted focus-visible:focus-stripe';
 
 /**
  * Серия: одна строка с подписью по содержанию; раскрывается в свои записи. У раскрытой серии
@@ -252,7 +222,7 @@ function SeriesRow({ line }: { line: Extract<JournalLine, { kind: 'series' }> })
       <button
         type="button"
         data-journal-row
-        tabIndex={rows.tabbableKey === line.key ? 0 : -1}
+        tabIndex={rows.tabbableId === line.key ? 0 : -1}
         onFocus={() => rows.select(line.key)}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
@@ -331,14 +301,14 @@ function EntryRow({
     <div
       data-entry={key}
       className={cn(
-        highlighted && 'bg-muted shadow-[inset_3px_0_0_var(--color-foreground)]',
+        highlighted && 'focus-stripe bg-muted',
         nested && 'pl-4',
       )}
     >
       <button
         type="button"
         data-journal-row
-        tabIndex={rows.tabbableKey === key ? 0 : -1}
+        tabIndex={rows.tabbableId === key ? 0 : -1}
         onFocus={() => rows.select(key)}
         aria-expanded={open}
         aria-controls={open ? detailsId : undefined}
@@ -561,13 +531,10 @@ function EntryDetails({ entry }: { entry: JournalEntry }) {
   }
 }
 
-/** Текст как пришёл от исполнителя. */
 /** Переход к сообщению на странице «Неразобранные сообщения»: оно там открыто раскрытым. */
 function UnparsedMessageLink({ id, children }: { id: string; children: string }) {
   return (
-    <Link to={unparsedMessagePath(id)} className="text-primary underline underline-offset-4">
-      {children}
-    </Link>
+    <TextLink to={unparsedMessagePath(id)}>{children}</TextLink>
   );
 }
 
@@ -585,6 +552,7 @@ function UnparsedResponseDetails({ response }: { response: UnparsedResponse }) {
   );
 }
 
+/** Текст как пришёл от исполнителя. */
 function Raw({ children }: { children: string }) {
   return (
     <pre className="max-h-64 overflow-auto rounded-md bg-muted p-2 font-mono text-xs break-all whitespace-pre-wrap">

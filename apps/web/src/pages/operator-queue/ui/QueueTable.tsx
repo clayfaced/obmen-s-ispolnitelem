@@ -33,6 +33,7 @@ import {
 import { ActionButton } from '@/shared/ui/action-button';
 import { Badge } from '@/shared/ui/badge';
 import { Hint } from '@/shared/ui/hint';
+import { rowStep } from '@/shared/ui/row-roving';
 import { ariaSort, isOwnClick, SortButton } from '@/shared/ui/server-table';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table';
 import { TextLink } from '@/shared/ui/text-link';
@@ -508,8 +509,8 @@ function QuickActionCell({
 }
 
 /**
- * Клавиатура таблицы: фокус — на выбранной строке, ↑/↓, j/k, Home/End
- * выбирают строку, Enter открывает карточку. Если выбранная строка ушла из очереди, фокус
+ * Клавиатура таблицы: фокус — на самой выбранной строке, клавиши строк (`rowStep`) выбирают
+ * строку, Enter открывает карточку. Если выбранная строка ушла из очереди, фокус
  * переходит на строку, вставшую на её место.
  */
 function useRowKeyboard(
@@ -577,26 +578,14 @@ function useRowKeyboard(
 
   const onKeyDown = (event: KeyboardEvent<HTMLTableSectionElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const step = rowStep(event.key, activeIndex, rows.length);
+    if (step !== null) {
+      event.preventDefault();
+      focusAt(step);
+      return;
+    }
     const onRow = event.target instanceof HTMLTableRowElement;
     switch (event.key) {
-      case 'ArrowDown':
-      case 'j':
-        event.preventDefault();
-        focusAt(activeIndex + 1);
-        return;
-      case 'ArrowUp':
-      case 'k':
-        event.preventDefault();
-        focusAt(activeIndex - 1);
-        return;
-      case 'Home':
-        event.preventDefault();
-        focusAt(0);
-        return;
-      case 'End':
-        event.preventDefault();
-        focusAt(rows.length - 1);
-        return;
       case 'Enter': {
         const row = rows[activeIndex];
         if (!onRow || row === undefined || rowPath(row) === null) return;

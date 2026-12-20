@@ -79,7 +79,7 @@ function TableCell({ className, ...props }: React.ComponentProps<'td'>) {
     <td
       data-slot="table-cell"
       className={cn(
-        'px-2 py-[5px] align-middle whitespace-nowrap first:group-focus-visible/row:shadow-[inset_3px_0_0_var(--color-foreground)] first:group-has-[[data-slot=row-disclosure]:focus-visible]/row:shadow-[inset_3px_0_0_var(--color-foreground)] [&:has([role=checkbox])]:pr-0',
+        'px-2 py-[5px] align-middle whitespace-nowrap first:group-focus-visible/row:focus-stripe first:group-has-[[data-slot=row-disclosure]:focus-visible]/row:focus-stripe [&:has([role=checkbox])]:pr-0',
         className,
       )}
       {...props}

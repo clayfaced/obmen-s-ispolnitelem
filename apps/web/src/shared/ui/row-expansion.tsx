@@ -1,6 +1,7 @@
 import { cn } from 'cn';
 import { ChevronRightIcon } from 'lucide-react';
 import { createContext, type ReactNode, use, useCallback, useId, useMemo, useState } from 'react';
+import type { RowRoving } from '@/shared/ui/row-roving';
 
 /** Раскрытие строк таблицы: раскрыта одна строка или ни одной. */
 export interface RowExpansion {
@@ -90,18 +91,15 @@ export const ROW_DISCLOSURE = '[data-slot="row-disclosure"]';
  * Какая кнопка раскрытия — единственная остановка Tab таблицы (`ServerTable`): у таблицы одна
  * остановка, строки выбираются стрелками. Без контекста каждая кнопка в порядке Tab.
  */
-export const RowRovingContext = createContext<{
-  tabbableId: string | null;
-  select: (id: string) => void;
-} | null>(null);
+export const RowRovingContext = createContext<RowRoving | null>(null);
 
 /**
  * Кнопка раскрытия строки в первой ячейке: стрелка и подпись строки (время, номер). Enter
- * и щелчок раскрывают строку целиком под ней (вариант C этапа 6). Своего кольца фокуса у неё
- * нет: в фокусе с клавиатуры строка получает полосу у первой ячейки (`TableCell`, по
- * `data-slot`), как строка очереди, — таблицы оператора выглядят в фокусе одинаково. Стрелка
- * поворачивается за 150 мс, при `prefers-reduced-motion` — сразу. В `ServerTable` у таблицы одна
- * остановка Tab — кнопка выбранной строки, ↑/↓ и j/k, Home/End выбирают строку, как в очереди.
+ * и щелчок раскрывают строку целиком под ней. Своего кольца фокуса у неё нет: в фокусе
+ * с клавиатуры строка получает полосу у первой ячейки (`TableCell`, по `data-slot`), как строка
+ * очереди, — таблицы оператора выглядят в фокусе одинаково. Стрелка поворачивается за 150 мс,
+ * при `prefers-reduced-motion` — сразу. В `ServerTable` у таблицы одна остановка Tab — кнопка
+ * выбранной строки, ↑/↓ и j/k, Home/End выбирают строку, как в очереди.
  * Кнопка стоит по верхнему краю строки текста (`align-top`): у `inline-flex` со значком первым
  * базовая линия — низ значка, и время поднималось над текстом соседних ячеек.
  */
