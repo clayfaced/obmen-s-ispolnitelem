@@ -17,16 +17,23 @@ export interface EmulatorAttempt {
   faults: EmulatorFaultKind[];
 }
 
-/** Операция на пульте эмулятора — то, что проверки сверяют с приложением. */
-export interface EmulatorOperation {
+/** Операция в списке пульта эмулятора: состояние, счётчик исполнений, итог. */
+export interface EmulatorOperationSummary {
   operationKey: string;
   state: string;
   executionCount: number;
   result: { paymentDocumentNumber: string; executedAt: string } | null;
   rejection: { code: string; message: string } | null;
+}
+
+/** Операция на пульте эмулятора — то, что проверки сверяют с приложением. */
+export interface EmulatorOperation extends EmulatorOperationSummary {
   messages: EmulatorMessage[];
   attempts: EmulatorAttempt[];
 }
+
+/** Сколько операций пульт отдаёт в списке за один запрос. */
+export const EMULATOR_LIST_LIMIT = 1000;
 
 /** Сбои пульта эмулятора (ADR-0010). */
 export type EmulatorFaultKind =
@@ -66,6 +73,11 @@ export interface EmulatorConsole {
   operation(operationKey: string): Promise<EmulatorOperation | null>;
   /** Сколько всего операций у эмулятора. */
   operationsTotal(): Promise<number>;
+  /**
+   * Операции, в ключе которых есть эта часть, — одним снимком, не больше
+   * {@link EMULATOR_LIST_LIMIT}; `total` — сколько их всего.
+   */
+  findOperations(keyPart: string): Promise<{ total: number; items: EmulatorOperationSummary[] }>;
   /** Включает сбой и возвращает его идентификатор. Сбой того же вида и области заменяется. */
   enableFault(fault: EmulatorFault): Promise<number>;
   /** Действующие сбои. */
@@ -97,6 +109,11 @@ export function emulatorConsole(executorUrl: string): EmulatorConsole {
     async operationsTotal() {
       const response = await ok('/operations?limit=1');
       return ((await response.json()) as { total: number }).total;
+    },
+    async findOperations(keyPart) {
+      const query = new URLSearchParams({ key: keyPart, limit: String(EMULATOR_LIST_LIMIT) });
+      const response = await ok(`/operations?${query.toString()}`);
+      return (await response.json()) as { total: number; items: EmulatorOperationSummary[] };
     },
     async enableFault(fault) {
       const response = await ok('/faults', {
