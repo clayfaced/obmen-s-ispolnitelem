@@ -329,7 +329,7 @@ export type JournalEntry = z.infer<typeof journalEntrySchema>;
 export const operatorTaskCardSchema = z.object({
   number: z.number().int(),
   operationKey: z.uuid(),
-  /** Версия карточки: действия волны 2 присылают её обратно (ADR-0013). */
+  /** Версия карточки: действия оператора присылают её обратно (ADR-0013). */
   version: z.number().int(),
   createdAt: isoDateTimeSchema,
   updatedAt: isoDateTimeSchema,

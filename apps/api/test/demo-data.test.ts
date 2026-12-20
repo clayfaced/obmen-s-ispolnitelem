@@ -31,8 +31,8 @@ import { UNTIL } from './support/wait.js';
 
 const EXECUTOR_TOKEN = 'test-executor-token';
 const BLOCKED_RECIPIENTS = 'RCP-018,RCP-024';
-/** Причины очереди, которые заполняет волна 1. «Долго не доставляется» и сверку добавит тикет 26. */
-const WAVE_1_REASONS = ['no_result', 'format_error', 'contradiction', 'after_close'] as const;
+/** Причины очереди, которые есть в демо-данных. */
+const DEMO_QUEUE_REASONS = ['no_result', 'format_error', 'contradiction', 'after_close'] as const;
 
 interface ConsoleOperation {
   state: string;
@@ -160,9 +160,9 @@ describe('Демо-данные', () => {
     expect(totals.done).toBeGreaterThan(5000 * 0.8);
   });
 
-  it('в каждой причине очереди волны 1 есть задания, есть неразобранные сообщения', async () => {
+  it('в каждой причине очереди из демо-данных есть задания, есть неразобранные сообщения', async () => {
     const { groups } = await queue();
-    for (const reason of WAVE_1_REASONS) {
+    for (const reason of DEMO_QUEUE_REASONS) {
       expect(groups.find((group) => group.reason === reason)?.total, reason).toBeGreaterThan(0);
     }
     const counters = operatorCountersSchema.parse(
