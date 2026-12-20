@@ -46,6 +46,9 @@ test.describe('оператор раскрывает строку таблицы
  * время на кнопке: если столбцы таблицы создаются заново при раскрытии, фокус уходит в body.
  */
 async function expectEnterKeepsFocus(page: Page, table: Locator) {
+  // После смены фильтра таблица сразу носит новое имя, а строки ещё прежние (`aria-busy`): кнопку
+  // первой строки берём, когда пришли строки нового списка, иначе Enter раскроет ушедшую строку.
+  await expect(table).toHaveAttribute('aria-busy', 'false');
   const toggle = table.getByRole('row').nth(1).getByRole('button').first();
   await toggle.focus();
 
