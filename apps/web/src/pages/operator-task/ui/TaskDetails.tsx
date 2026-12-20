@@ -142,7 +142,7 @@ export function ContentDetails({ task }: { task: OperatorTaskCard }) {
 
 function TaskLink({ number }: { number: number }) {
   return (
-    <Link to={operatorTaskPath(number)} className="underline underline-offset-4">
+    <Link to={operatorTaskPath(number)} className="text-primary underline underline-offset-4">
       {formatTaskNumber(number)}
     </Link>
   );
