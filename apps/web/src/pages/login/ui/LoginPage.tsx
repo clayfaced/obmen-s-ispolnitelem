@@ -2,40 +2,52 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { loginRequestSchema, type Role } from '@obmen/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LogInIcon } from 'lucide-react';
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { type Location, Navigate, useLocation, useNavigate } from 'react-router';
 import { sessionQuery, startSession } from '@/shared/auth';
 import { homePathFor } from '@/shared/config/routes';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Button } from '@/shared/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/ui/card';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
 import { Spinner } from '@/shared/ui/spinner';
 import { demoAccountsQuery, login } from '../api/login';
 import { DemoAccounts } from './DemoAccounts';
 
-/** Страница входа. Кто уже вошёл, сразу уходит на свою стартовую страницу. */
+/**
+ * Страница входа — в том же мире, что и страницы ролей (DESIGN.md): тёмно-синяя полоса шапки
+ * с названием продукта, ниже на голубовато-сером поле — белый лист формы. Кто уже вошёл, сразу
+ * уходит на свою стартовую страницу.
+ */
 export function LoginPage() {
   const session = useQuery(sessionQuery);
   const location = useLocation();
+  const headingId = useId();
 
   if (session.data) {
     return <Navigate to={afterLoginPath(location, session.data.role)} replace />;
   }
   return (
-    <main className="flex min-h-svh items-center justify-center bg-muted/40 p-4">
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle className="text-lg">Вход</CardTitle>
-          <CardDescription>Обмен с исполнителем</CardDescription>
-        </CardHeader>
-        <CardContent>
+    <div className="flex min-h-svh flex-col">
+      {/* Шапка без разделов: до входа их нет. Поля — как у шапки приложения. */}
+      <header className="bg-shell text-shell-foreground">
+        <div className="mx-auto flex h-14 w-full max-w-screen-2xl items-center px-4 font-semibold sm:px-6">
+          Обмен с исполнителем
+        </div>
+      </header>
+      <main className="flex flex-1 items-start justify-center px-4 py-10 sm:py-16">
+        <section
+          aria-labelledby={headingId}
+          className="flex w-full max-w-sm flex-col gap-5 rounded-lg border bg-card p-6"
+        >
+          <h1 id={headingId} className="type-page-title font-semibold">
+            Вход
+          </h1>
           <LoginForm />
-        </CardContent>
-      </Card>
-    </main>
+        </section>
+      </main>
+    </div>
   );
 }
 
