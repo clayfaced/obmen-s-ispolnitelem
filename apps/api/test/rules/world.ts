@@ -58,13 +58,13 @@ export interface WorldTask {
 
 type OpState = 'accepted' | 'executed' | 'rejected';
 
-interface ExecutorOp {
+interface ExecutorOperation {
   key: string;
   content: Content;
   state: OpState;
   seq: number;
   executions: number;
-  doc: string | null;
+  paymentDocument: string | null;
   execAt: Date | null;
   reason: string | null;
 }
@@ -89,16 +89,16 @@ export class World {
   now = T0;
   readonly tasks: WorldTask[] = [];
   readonly unparsed: string[] = [];
-  readonly ex: ExecutorModes = {
+  readonly executor: ExecutorModes = {
     available: true,
     response: 'normal',
     outgoing: 'deliver',
     autoExecute: false,
     defect: false,
   };
-  private readonly ops = new Map<string, ExecutorOp>();
+  private readonly operations = new Map<string, ExecutorOperation>();
   private held: ExecutorMessage[] = [];
-  private docs = 0;
+  private paymentDocuments = 0;
 
   // ------------------------------------------------------------ инициатор
 
@@ -188,8 +188,8 @@ export class World {
   }
 
   private query(task: WorldTask, by: 'system' | 'operator'): void {
-    const op = this.ops.get(task.key);
-    const outcome: StatusQueryOutcome = !this.ex.available
+    const op = this.operations.get(task.key);
+    const outcome: StatusQueryOutcome = !this.executor.available
       ? { kind: 'temporary_failure' }
       : op
         ? { kind: 'info_received', info: toInfo(op) }
@@ -244,7 +244,7 @@ export class World {
   /** Сверка: сведения исполнителя применяются по общим правилам с источником «сверка». */
   reconcile(): void {
     for (const task of this.tasks) {
-      const op = this.ops.get(task.key);
+      const op = this.operations.get(task.key);
       if (!op) continue;
       const info = toInfo(op);
       const decision = applyInfo(
@@ -260,19 +260,19 @@ export class World {
   // ------------------------------------------------------------ исполнитель
 
   set<K extends keyof ExecutorModes>(field: K, value: ExecutorModes[K]): void {
-    this.ex[field] = value;
+    this.executor[field] = value;
   }
 
   execute(id: string): void {
-    const op = this.ops.get(this.task(id).key)!;
+    const op = this.operations.get(this.task(id).key)!;
     const emitted: ExecutorMessage[] = [];
-    this.exExecute(op, emitted);
+    this.executeOperation(op, emitted);
     this.emit(emitted);
   }
 
   /** Исполнитель меняет итог: «выплата возвращена» (сценарий 5). */
   reverse(id: string): void {
-    const op = this.ops.get(this.task(id).key)!;
+    const op = this.operations.get(this.task(id).key)!;
     const emitted: ExecutorMessage[] = [];
     op.reason = 'выплата возвращена';
     this.exSetState(op, 'rejected', emitted);
@@ -287,7 +287,7 @@ export class World {
   }
 
   executions(id: string): number {
-    return this.ops.get(this.task(id).key)?.executions ?? 0;
+    return this.operations.get(this.task(id).key)?.executions ?? 0;
   }
 
   private executorReceive(task: WorldTask): {
@@ -295,9 +295,9 @@ export class World {
     emitted: ExecutorMessage[];
   } {
     const emitted: ExecutorMessage[] = [];
-    if (!this.ex.available) return { outcome: { kind: 'temporary_failure' }, emitted };
-    if (this.ex.response === 'format') return { outcome: { kind: 'format_error' }, emitted };
-    let op = this.ops.get(task.key);
+    if (!this.executor.available) return { outcome: { kind: 'temporary_failure' }, emitted };
+    if (this.executor.response === 'format') return { outcome: { kind: 'format_error' }, emitted };
+    let op = this.operations.get(task.key);
     if (!op) {
       op = {
         key: task.key,
@@ -305,16 +305,17 @@ export class World {
         state: 'accepted',
         seq: 0,
         executions: 0,
-        doc: null,
+        paymentDocument: null,
         execAt: null,
         reason: null,
       };
-      this.ops.set(task.key, op);
+      this.operations.set(task.key, op);
       this.exIntake(op, emitted);
-    } else if (this.ex.defect) {
+    } else if (this.executor.defect) {
       this.exIntake(op, emitted);
     }
-    if (this.ex.response === 'lose') return { outcome: { kind: 'temporary_failure' }, emitted };
+    if (this.executor.response === 'lose')
+      return { outcome: { kind: 'temporary_failure' }, emitted };
     const info = toInfo(op);
     return {
       outcome:
@@ -325,24 +326,24 @@ export class World {
     };
   }
 
-  private exIntake(op: ExecutorOp, emitted: ExecutorMessage[]): void {
+  private exIntake(op: ExecutorOperation, emitted: ExecutorMessage[]): void {
     if (op.content === 'blocked') {
       op.reason = 'получатель заблокирован';
       this.exSetState(op, 'rejected', emitted);
       return;
     }
     this.exSetState(op, 'accepted', emitted);
-    if (this.ex.autoExecute) this.exExecute(op, emitted);
+    if (this.executor.autoExecute) this.executeOperation(op, emitted);
   }
 
-  private exExecute(op: ExecutorOp, emitted: ExecutorMessage[]): void {
+  private executeOperation(op: ExecutorOperation, emitted: ExecutorMessage[]): void {
     op.executions += 1;
-    op.doc = `ПП-${String(++this.docs).padStart(4, '0')}`;
+    op.paymentDocument = `ПП-${String(++this.paymentDocuments).padStart(4, '0')}`;
     op.execAt = this.now;
     this.exSetState(op, 'executed', emitted);
   }
 
-  private exSetState(op: ExecutorOp, state: OpState, emitted: ExecutorMessage[]): void {
+  private exSetState(op: ExecutorOperation, state: OpState, emitted: ExecutorMessage[]): void {
     op.seq += 1;
     op.state = state;
     emitted.push({ key: op.key, info: toInfo(op) });
@@ -350,9 +351,9 @@ export class World {
 
   private emit(emitted: ExecutorMessage[]): void {
     for (const message of emitted) {
-      if (!this.ex.available || this.ex.outgoing === 'hold') this.held.push(message);
-      else if (this.ex.outgoing === 'deliver') this.receiveMessage(message, false);
-      else if (this.ex.outgoing === 'corrupt') this.receiveMessage(message, true);
+      if (!this.executor.available || this.executor.outgoing === 'hold') this.held.push(message);
+      else if (this.executor.outgoing === 'deliver') this.receiveMessage(message, false);
+      else if (this.executor.outgoing === 'corrupt') this.receiveMessage(message, true);
     }
   }
 
@@ -394,12 +395,17 @@ export class World {
   }
 }
 
-function toInfo(op: ExecutorOp): ExecutorInfo {
+function toInfo(op: ExecutorOperation): ExecutorInfo {
   switch (op.state) {
     case 'accepted':
       return { kind: 'receipt', seq: op.seq };
     case 'executed':
-      return { kind: 'result', seq: op.seq, paymentDocument: op.doc!, executedAt: op.execAt! };
+      return {
+        kind: 'result',
+        seq: op.seq,
+        paymentDocument: op.paymentDocument!,
+        executedAt: op.execAt!,
+      };
     case 'rejected':
       return { kind: 'rejection', seq: op.seq, reasonCode: 'rejected', reasonText: op.reason! };
   }

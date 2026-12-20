@@ -2,14 +2,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
 import { UNTIL } from './support/wait.js';
 
-/** Сообщение исполнителя на пульте эмулятора: сколько раз отправлено и когда доставлено. */
-interface EmulatorMessage {
-  messageNumber: number;
-  kind: string;
-  sendCount: number;
-  deliveredAt: string | null;
-}
-
 /**
  * Уровень 3 (ADR-0022): приложение, два фоновых процесса и настоящий эмулятор. Первый запрос
  * состояния отодвинут на 10 минут: задание может дойти до «Выполнено» только входящим сообщением.
@@ -58,8 +50,7 @@ describe('Входящие сообщения исполнителя на сте
     // Квитанция и результат доставлены с первой отправки: приложение ответило 2xx. Отметку
     // о доставке эмулятор ставит после ответа, поэтому её ждём.
     await vi.waitFor(async () => {
-      const response = await fetch(`${stand.executorUrl}/console/api/operations/${key}`);
-      const { messages } = (await response.json()) as { messages: EmulatorMessage[] };
+      const { messages } = (await stand.emulatorOperation(key))!;
       expect(
         messages.map(({ messageNumber, kind, sendCount, deliveredAt }) => ({
           messageNumber,

@@ -11,6 +11,7 @@ import {
   recipientListSchema,
 } from '@obmen/contracts';
 import { createDatabase, type Database } from '../../src/db/database.js';
+import { emulatorConsole, type EmulatorOperation } from './emulator-console.js';
 import { http } from './http.js';
 import { type RunningEntrypoint, startEntrypoint } from './run-entrypoint.js';
 import { DEMO_LOGINS, signIn } from './session.js';
@@ -50,13 +51,6 @@ export interface ExchangeStandOptions {
    * которых эмулятор не даёт. Эмулятор тогда не запускается.
    */
   executorUrl?: string;
-}
-
-/** Операция на пульте эмулятора. */
-export interface EmulatorOperation {
-  operationKey: string;
-  state: string;
-  executionCount: number;
 }
 
 /**
@@ -190,12 +184,7 @@ export async function startExchangeStand(
       startWorker,
       startEmulator: startEmulatorNow,
       stopEmulator,
-      async emulatorOperation(operationKey) {
-        const response = await fetch(`${executorUrl}/console/api/operations/${operationKey}`);
-        if (response.status === 404) return null;
-        if (!response.ok) throw new Error(`Пульт эмулятора ответил ${response.status}`);
-        return (await response.json()) as EmulatorOperation;
-      },
+      emulatorOperation: (operationKey) => emulatorConsole(executorUrl).operation(operationKey),
       initiator,
       operator,
       async createTask(overrides = {}) {

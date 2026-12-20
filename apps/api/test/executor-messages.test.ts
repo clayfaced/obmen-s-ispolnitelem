@@ -1,17 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import {
-  apiErrorSchema,
-  type InitiatorTaskCard,
-  initiatorTaskCardSchema,
-  type OperatorTaskCard,
-  operatorTaskCardSchema,
-  recipientListSchema,
-} from '@obmen/contracts';
+import { apiErrorSchema } from '@obmen/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createDatabase, type Database } from '../src/db/database.js';
+import type { Database } from '../src/db/database.js';
+import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
 import { http } from './support/http.js';
-import { DEMO_LOGINS, signIn } from './support/session.js';
-import { startTestApi, type TestApi } from './support/test-api.js';
 
 /** Токен исполнителя из `testSettings`. */
 const EXECUTOR_TOKEN = 'test-executor-token';
@@ -29,57 +21,27 @@ interface SendOptions {
  * задания (экраны «Журнал действий» и «Неразобранные сообщения»).
  */
 describe('Входящие сообщения исполнителя', () => {
-  let api: TestApi;
+  let stand: ExchangeStand;
   let db: Database;
-  let initiator: string;
-  let operator: string;
-  let recipients: number[];
-  let created = 0;
 
   beforeAll(async () => {
-    api = await startTestApi();
-    db = createDatabase(api.databaseUrl);
-    initiator = await signIn(api.app, DEMO_LOGINS.initiator);
-    operator = await signIn(api.app, DEMO_LOGINS.operator);
-    const list = await http(api.app).get('/api/recipients').set('Cookie', initiator);
-    recipients = recipientListSchema.parse(list.body).items.map((item) => item.id);
+    // Исполнителя по этому адресу нет, и фоновых процессов нет: задание никто не отправляет.
+    stand = await startExchangeStand({ workers: 0, executorUrl: 'http://127.0.0.1:9' });
+    db = stand.db;
   });
 
   afterAll(async () => {
-    await db?.destroy();
-    await api?.close();
+    await stand?.close();
   });
 
   /** Новое задание инициатора и его ключ операции (инициатор ключа не видит, исполнитель знает). */
   async function newTask() {
-    const n = created++;
-    const response = await http(api.app)
-      .post('/api/initiator/tasks')
-      .set('Cookie', initiator)
-      .send({
-        submissionKey: randomUUID(),
-        recipientId: recipients[n % recipients.length],
-        amountKopecks: 2_000_00 + n,
-        purpose: `Оплата по счёту № ${n + 1}`,
-      });
-    expect(response.status).toBe(201);
-    const number = initiatorTaskCardSchema.parse(response.body).number;
-    return { number, key: (await operatorCard(number)).operationKey };
+    const { number } = await stand.createTask();
+    return { number, key: await stand.operationKey(number) };
   }
 
-  async function card(number: number): Promise<InitiatorTaskCard> {
-    const response = await http(api.app)
-      .get(`/api/initiator/tasks/${number}`)
-      .set('Cookie', initiator);
-    return initiatorTaskCardSchema.parse(response.body);
-  }
-
-  async function operatorCard(number: number): Promise<OperatorTaskCard> {
-    const response = await http(api.app)
-      .get(`/api/operator/tasks/${number}`)
-      .set('Cookie', operator);
-    return operatorTaskCardSchema.parse(response.body);
-  }
+  const card = (number: number) => stand.card(number);
+  const operatorCard = (number: number) => stand.operatorCard(number);
 
   /**
    * Сообщение так, как его шлёт исполнитель: тело — строкой, как пришло бы по сети.
@@ -89,7 +51,9 @@ describe('Входящие сообщения исполнителя', () => {
     body: string,
     { token = EXECUTOR_TOKEN, contentType = 'application/json' }: SendOptions = {},
   ) {
-    const request = http(api.app).post('/api/executor/messages').set('Content-Type', contentType);
+    const request = http(stand.api.app)
+      .post('/api/executor/messages')
+      .set('Content-Type', contentType);
     if (token !== null) request.set('Authorization', `Bearer ${token}`);
     return request.send(body);
   }
