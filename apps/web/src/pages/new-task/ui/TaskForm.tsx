@@ -13,7 +13,7 @@ import {
   validationErrorDetailsSchema,
 } from '@obmen/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CircleAlertIcon, InfoIcon, PlusIcon, TriangleAlertIcon } from 'lucide-react';
+import { CircleAlertIcon, CircleXIcon, InfoIcon, PlusIcon, TriangleAlertIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Controller, type UseFormReturn, useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';
@@ -24,7 +24,6 @@ import { formatTaskNumber } from '@/shared/lib/format';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Button } from '@/shared/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/ui/card';
 import { Checkbox } from '@/shared/ui/checkbox';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import {
@@ -36,6 +35,7 @@ import {
 import { Spinner } from '@/shared/ui/spinner';
 import { Textarea } from '@/shared/ui/textarea';
 import { createTask } from '../api/create-task';
+import { CORRECTED_TASK_TITLE, NEW_TASK_TITLE, NewTaskFrame } from './NewTaskFrame';
 import { RecipientCombobox } from './RecipientCombobox';
 
 type TaskForm = UseFormReturn<TaskFormInput, unknown, TaskFormOutput>;
@@ -123,166 +123,161 @@ export function TaskForm({ replaced }: { replaced: InitiatorTaskCard | null }) {
   }
 
   return (
-    <Card className="w-full max-w-xl">
-      <CardHeader>
-        {replaced === null ? (
-          <>
-            <CardTitle className="text-lg">Новое задание</CardTitle>
-            <CardDescription>Выплата получателю из справочника</CardDescription>
-          </>
-        ) : (
-          <>
-            <CardTitle className="text-lg">Исправленное задание</CardTitle>
-            <CardDescription className="flex flex-col gap-1">
-              <span>
-                Заменит отклонённое{' '}
-                <Link
-                  to={initiatorTaskPath(replaced.number)}
-                  className="underline underline-offset-4"
-                >
-                  задание {formatTaskNumber(replaced.number)}
-                </Link>
-                .
-              </span>
-              {replaced.rejection !== null && (
-                <span className="text-foreground">Причина отказа: {replaced.rejection.text}</span>
-              )}
-            </CardDescription>
-          </>
-        )}
-      </CardHeader>
-      <CardContent>
-        <form
-          noValidate
-          onSubmit={(event) => void form.handleSubmit((values) => create.mutate(values))(event)}
-        >
-          <FieldGroup>
-            <Controller
-              name="recipientId"
-              control={form.control}
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor="recipient">Получатель</FieldLabel>
-                  <RecipientCombobox
-                    id="recipient"
-                    value={recipient}
-                    onChange={(next) => {
-                      setRecipient(next);
-                      field.onChange(next?.id);
+    <NewTaskFrame title={replaced === null ? NEW_TASK_TITLE : CORRECTED_TASK_TITLE}>
+      {replaced !== null && <ReplacedTask task={replaced} />}
+      {/* Форма — белый лист на поле; «Создать задание» — внизу слева в обоих видах формы. */}
+      <form
+        noValidate
+        className="rounded-lg border bg-card p-4 sm:p-6"
+        onSubmit={(event) => void form.handleSubmit((values) => create.mutate(values))(event)}
+      >
+        <FieldGroup>
+          <Controller
+            name="recipientId"
+            control={form.control}
+            render={({ field, fieldState }) => (
+              <Field data-invalid={fieldState.invalid}>
+                <FieldLabel htmlFor="recipient">Получатель</FieldLabel>
+                <RecipientCombobox
+                  id="recipient"
+                  value={recipient}
+                  onChange={(next) => {
+                    setRecipient(next);
+                    field.onChange(next?.id);
+                    contentChanged();
+                  }}
+                  onBlur={field.onBlur}
+                  invalid={fieldState.invalid}
+                />
+                <FieldError errors={[fieldState.error]} />
+              </Field>
+            )}
+          />
+          <Controller
+            name="amount"
+            control={form.control}
+            render={({ field, fieldState }) => (
+              <Field data-invalid={fieldState.invalid}>
+                <FieldLabel htmlFor="amount">Сумма</FieldLabel>
+                <InputGroup className="max-w-56">
+                  <InputGroupInput
+                    {...field}
+                    onChange={(event) => {
+                      field.onChange(event);
                       contentChanged();
                     }}
-                    onBlur={field.onBlur}
-                    invalid={fieldState.invalid}
-                  />
-                  <FieldError errors={[fieldState.error]} />
-                </Field>
-              )}
-            />
-            <Controller
-              name="amount"
-              control={form.control}
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor="amount">Сумма</FieldLabel>
-                  <InputGroup className="max-w-56">
-                    <InputGroupInput
-                      {...field}
-                      onChange={(event) => {
-                        field.onChange(event);
-                        contentChanged();
-                      }}
-                      id="amount"
-                      inputMode="decimal"
-                      autoComplete="off"
-                      placeholder="0,00"
-                      aria-invalid={fieldState.invalid}
-                    />
-                    <InputGroupAddon align="inline-end">
-                      <InputGroupText>₽</InputGroupText>
-                    </InputGroupAddon>
-                  </InputGroup>
-                  <FieldError errors={[fieldState.error]} />
-                </Field>
-              )}
-            />
-            <Controller
-              name="purpose"
-              control={form.control}
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor="purpose">Назначение</FieldLabel>
-                  <Textarea
-                    {...field}
-                    id="purpose"
-                    rows={3}
+                    id="amount"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="0,00"
                     aria-invalid={fieldState.invalid}
-                    aria-describedby="purpose-length"
                   />
-                  <FieldDescription id="purpose-length">
-                    {field.value.length} из {PURPOSE_MAX_LENGTH} символов
-                  </FieldDescription>
-                  <FieldError errors={[fieldState.error]} />
-                </Field>
-              )}
-            />
-
-            {similarTask !== null && (
-              <Alert>
-                <TriangleAlertIcon />
-                <AlertTitle>Похожее задание уже есть</AlertTitle>
-                <AlertDescription className="flex flex-col gap-3">
-                  <p>
-                    Недавно вы создали{' '}
-                    <Link
-                      to={initiatorTaskPath(similarTask.number)}
-                      target="_blank"
-                      className="underline underline-offset-4"
-                    >
-                      задание {formatTaskNumber(similarTask.number)}
-                    </Link>{' '}
-                    этому получателю на ту же сумму.
-                  </p>
-                  <Controller
-                    name="separateTask"
-                    control={form.control}
-                    render={({ field }) => (
-                      <Field orientation="horizontal">
-                        <Checkbox
-                          id="separate-task"
-                          checked={field.value}
-                          onCheckedChange={(checked) => field.onChange(checked)}
-                        />
-                        <FieldLabel htmlFor="separate-task" className="font-normal">
-                          Это отдельное задание
-                        </FieldLabel>
-                      </Field>
-                    )}
-                  />
-                </AlertDescription>
-              </Alert>
+                  <InputGroupAddon align="inline-end">
+                    <InputGroupText>₽</InputGroupText>
+                  </InputGroupAddon>
+                </InputGroup>
+                <FieldError errors={[fieldState.error]} />
+              </Field>
             )}
+          />
+          <Controller
+            name="purpose"
+            control={form.control}
+            render={({ field, fieldState }) => (
+              <Field data-invalid={fieldState.invalid}>
+                <FieldLabel htmlFor="purpose">Назначение</FieldLabel>
+                <Textarea
+                  {...field}
+                  id="purpose"
+                  rows={3}
+                  aria-invalid={fieldState.invalid}
+                  aria-describedby="purpose-length"
+                />
+                <FieldDescription id="purpose-length">
+                  {field.value.length} из {PURPOSE_MAX_LENGTH} символов
+                </FieldDescription>
+                <FieldError errors={[fieldState.error]} />
+              </Field>
+            )}
+          />
 
-            {create.isError &&
-              !(create.error instanceof ApiError && handledInline(create.error)) && (
-                <SubmitError error={create.error} />
-              )}
+          {similarTask !== null && (
+            <Alert variant="warning">
+              <TriangleAlertIcon aria-hidden />
+              <AlertTitle>Похожее задание уже есть</AlertTitle>
+              <AlertDescription className="flex flex-col gap-3">
+                <div>
+                  Недавно вы создали{' '}
+                  <Link
+                    to={initiatorTaskPath(similarTask.number)}
+                    target="_blank"
+                    className="text-primary"
+                  >
+                    задание {formatTaskNumber(similarTask.number)}
+                  </Link>{' '}
+                  этому получателю на ту же сумму.
+                </div>
+                <Controller
+                  name="separateTask"
+                  control={form.control}
+                  render={({ field }) => (
+                    <Field orientation="horizontal">
+                      <Checkbox
+                        id="separate-task"
+                        checked={field.value}
+                        onCheckedChange={(checked) => field.onChange(checked)}
+                      />
+                      <FieldLabel htmlFor="separate-task" className="font-normal">
+                        Это отдельное задание
+                      </FieldLabel>
+                    </Field>
+                  )}
+                />
+              </AlertDescription>
+            </Alert>
+          )}
 
-            <p className="flex items-start gap-2 text-sm text-muted-foreground">
-              <InfoIcon className="mt-0.5 size-4 shrink-0" />
-              После создания задание нельзя отменить или изменить. Проверьте данные.
-            </p>
-            <Button type="submit" className="self-start" disabled={create.isPending}>
-              {create.isPending ? (
-                <Spinner data-icon="inline-start" />
-              ) : (
-                <PlusIcon data-icon="inline-start" />
-              )}
-              Создать задание
-            </Button>
-          </FieldGroup>
-        </form>
-      </CardContent>
-    </Card>
+          {create.isError && !(create.error instanceof ApiError && handledInline(create.error)) && (
+            <SubmitError error={create.error} />
+          )}
+
+          <p className="flex items-start gap-2 text-sm text-muted-foreground">
+            <InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+            После создания задание нельзя отменить или изменить. Проверьте данные.
+          </p>
+          <Button type="submit" className="self-start" disabled={create.isPending}>
+            {create.isPending ? (
+              <Spinner data-icon="inline-start" />
+            ) : (
+              <PlusIcon data-icon="inline-start" />
+            )}
+            Создать задание
+          </Button>
+        </FieldGroup>
+      </form>
+    </NewTaskFrame>
+  );
+}
+
+/**
+ * Какое задание заменит исправленное — блоком статуса над формой, как в его карточке: красным,
+ * потому что задание отклонено и ждёт действия инициатора (DESIGN.md, «Блоки внимания»). Блок не
+ * объявляется сам: он часть страницы, а не ответ на действие.
+ */
+function ReplacedTask({ task }: { task: InitiatorTaskCard }) {
+  return (
+    <Alert variant="destructive" role="note">
+      <CircleXIcon aria-hidden />
+      <AlertTitle>
+        Заменит отклонённое{' '}
+        <Link to={initiatorTaskPath(task.number)} className="text-primary">
+          задание {formatTaskNumber(task.number)}
+        </Link>
+      </AlertTitle>
+      {task.rejection !== null && (
+        <AlertDescription>Причина отказа: {task.rejection.text}</AlertDescription>
+      )}
+    </Alert>
   );
 }
 
@@ -313,7 +308,7 @@ function SubmitError({ error }: { error: unknown }) {
   if (error instanceof ApiError && error.code === 'network_error') {
     return (
       <Alert variant="destructive">
-        <CircleAlertIcon />
+        <CircleAlertIcon aria-hidden />
         <AlertTitle>{error.message}</AlertTitle>
         <AlertDescription>
           Нажмите «Создать задание» ещё раз. Если задание уже создано, откроется оно — второе не
@@ -327,14 +322,11 @@ function SubmitError({ error }: { error: unknown }) {
     const details = alreadyReplacedDetailsSchema.safeParse(error.details);
     return (
       <Alert variant="destructive">
-        <CircleAlertIcon />
+        <CircleAlertIcon aria-hidden />
         <AlertTitle>{error.message}</AlertTitle>
         {details.success && (
           <AlertDescription>
-            <Link
-              to={initiatorTaskPath(details.data.replacedBy.number)}
-              className="underline underline-offset-4"
-            >
+            <Link to={initiatorTaskPath(details.data.replacedBy.number)} className="text-primary">
               Открыть задание {formatTaskNumber(details.data.replacedBy.number)}
             </Link>
           </AlertDescription>
@@ -346,14 +338,11 @@ function SubmitError({ error }: { error: unknown }) {
     const details = submissionKeyReusedDetailsSchema.safeParse(error.details);
     return (
       <Alert variant="destructive">
-        <CircleAlertIcon />
+        <CircleAlertIcon aria-hidden />
         <AlertTitle>{error.message}</AlertTitle>
         {details.success && (
           <AlertDescription>
-            <Link
-              to={initiatorTaskPath(details.data.task.number)}
-              className="underline underline-offset-4"
-            >
+            <Link to={initiatorTaskPath(details.data.task.number)} className="text-primary">
               Открыть задание {formatTaskNumber(details.data.task.number)}
             </Link>
           </AlertDescription>
