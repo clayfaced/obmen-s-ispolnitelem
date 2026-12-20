@@ -14,6 +14,13 @@ export function formatAmount(kopecks: number): string {
   return amountFormat.format(kopecks / 100);
 }
 
+const countFormat = new Intl.NumberFormat('ru-RU');
+
+/** Число с разрядами: «1 250» — счётчики и итоги. */
+export function formatCount(count: number): string {
+  return countFormat.format(count);
+}
+
 /** Номер задания так, как его называют люди: «№ 1024». */
 export function formatTaskNumber(number: number): string {
   return `№ ${number}`;

@@ -5,7 +5,7 @@ import { DownloadIcon } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import { initiatorTaskPath } from '@/shared/config/routes';
-import { formatAmount } from '@/shared/lib/format';
+import { formatAmount, formatCount } from '@/shared/lib/format';
 import { useSearchState } from '@/shared/lib/use-search-state';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { ActionButton } from '@/shared/ui/action-button';
@@ -28,7 +28,6 @@ const NO_ROWS: CompletionReportRow[] = [];
 
 const rowId = (row: CompletionReportRow) => String(row.number);
 
-const countFormat = new Intl.NumberFormat('ru-RU');
 
 /**
  * «Отчёт о выполнении» (вариант A этапа 6, как «Мои задания»): период панелью над таблицей,
@@ -152,7 +151,7 @@ function ReportTotal({
           {total === undefined ? (
             <Skeleton className="h-8 w-16" />
           ) : (
-            countFormat.format(total.count)
+            formatCount(total.count)
           )}
         </TotalValue>
         <TotalValue term="Сумма">

@@ -8,24 +8,24 @@ import {
 } from '@obmen/contracts';
 import { LayersIcon, TriangleAlertIcon } from 'lucide-react';
 import { reconciliationRunPath } from '@/shared/config/routes';
-import { CategoryRail as Rail, RailItem } from '@/shared/ui/category-rail';
+import { formatCount } from '@/shared/lib/format';
+import { CategoryRail, RailItem } from '@/shared/ui/category-rail';
 import { type RunSearch, searchWithCategory } from '../model/run-search';
 
-const countFormat = new Intl.NumberFormat('ru-RU');
-
 /**
- * Итог по категориям колонкой слева (вариант C этапа 6): каждая категория несовпадений — фильтр
- * таблицы с числом. Критические отмечены красным знаком, с предупреждением о двойной выплате —
- * тем же знаком янтарным (DESIGN.md: янтарный — значкам предупреждения): заметно, но не как критическое. Ниже — сколько совпало и сколько
- * сверено. Уже 1280 px колонка становится строкой над таблицей. Фильтр — ссылка: он лежит в адресе.
+ * Итог по категориям колонкой слева: каждая категория несовпадений — фильтр таблицы с числом.
+ * Критические отмечены красным знаком, с предупреждением о двойной выплате — тем же знаком
+ * янтарным (янтарный — у значков предупреждения): заметно, но не как критическое. Ниже — сколько
+ * совпало и сколько сверено. Уже 1280 px колонка становится строкой над таблицей. Фильтр —
+ * ссылка: он лежит в адресе.
  */
-export function CategoryRail({ run, search }: { run: ReconciliationRun; search: RunSearch }) {
+export function MismatchCategoryRail({ run, search }: { run: ReconciliationRun; search: RunSearch }) {
   const counts = countByCategory(run);
   const path = reconciliationRunPath(run.id);
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <Rail label="Итог сверки">
+      <CategoryRail label="Итог сверки">
         <RailItem
           icon={<LayersIcon aria-hidden />}
           label="Все несовпадения"
@@ -43,15 +43,15 @@ export function CategoryRail({ run, search }: { run: ReconciliationRun; search: 
             active={search.category === category}
           />
         ))}
-      </Rail>
+      </CategoryRail>
       {run.totals !== null && (
         <dl className="grid max-w-xs grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 px-2 text-sm text-muted-foreground xl:max-w-none">
           <dt>{RECONCILIATION_CATEGORY_LABELS.match}</dt>
-          <dd className="text-right tabular-nums">{countFormat.format(run.totals.match)}</dd>
+          <dd className="text-right tabular-nums">{formatCount(run.totals.match)}</dd>
           <dt>Заданий сверено</dt>
-          <dd className="text-right tabular-nums">{countFormat.format(run.taskCount ?? 0)}</dd>
+          <dd className="text-right tabular-nums">{formatCount(run.taskCount ?? 0)}</dd>
           <dt>Операций исполнителя</dt>
-          <dd className="text-right tabular-nums">{countFormat.format(run.operationCount ?? 0)}</dd>
+          <dd className="text-right tabular-nums">{formatCount(run.operationCount ?? 0)}</dd>
         </dl>
       )}
     </div>

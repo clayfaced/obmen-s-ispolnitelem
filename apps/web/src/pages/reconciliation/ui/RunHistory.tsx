@@ -5,7 +5,7 @@ import { useId } from 'react';
 import { useNavigate } from 'react-router';
 import { RunStateBadge } from '@/entities/reconciliation-run';
 import { reconciliationRunPath } from '@/shared/config/routes';
-import { formatShortDateTime } from '@/shared/lib/format';
+import { formatCount, formatShortDateTime } from '@/shared/lib/format';
 import { formatPeriod } from '@/shared/lib/period';
 import { useSearchState } from '@/shared/lib/use-search-state';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
@@ -25,7 +25,6 @@ import { historySearchCodec, toApiQuery } from '../model/history-search';
 
 const NO_ROWS: ReconciliationRunSummary[] = [];
 const rowId = (run: ReconciliationRunSummary) => run.id;
-const countFormat = new Intl.NumberFormat('ru-RU');
 
 const column = createServerColumnHelper<ReconciliationRunSummary>();
 
@@ -104,11 +103,11 @@ function RunTotals({ run }: { run: ReconciliationRunSummary }) {
     0,
   );
   const parts = [
-    `совпадает ${countFormat.format(totals.match)}`,
-    `применено ${countFormat.format(totals.applied)}`,
-    `расхождений ${countFormat.format(run.discrepancies)}`,
+    `совпадает ${formatCount(totals.match)}`,
+    `применено ${formatCount(totals.applied)}`,
+    `расхождений ${formatCount(run.discrepancies)}`,
     ...(totals.already_resolved > 0
-      ? [`уже разобрано ${countFormat.format(totals.already_resolved)}`]
+      ? [`уже разобрано ${formatCount(totals.already_resolved)}`]
       : []),
   ];
   return (
@@ -118,7 +117,7 @@ function RunTotals({ run }: { run: ReconciliationRunSummary }) {
           variant={run.unresolved === 0 ? 'outline' : 'destructive'}
           className="mr-1.5 align-text-bottom"
         >
-          критических {countFormat.format(critical)}
+          критических {formatCount(critical)}
         </Badge>
       )}
       {parts.join(' · ')}
@@ -139,7 +138,7 @@ function Unresolved({ run }: { run: ReconciliationRunSummary }) {
   }
   return (
     <span className="font-medium tabular-nums">
-      {countFormat.format(run.unresolved)} из {countFormat.format(run.discrepancies)}
+      {formatCount(run.unresolved)} из {formatCount(run.discrepancies)}
     </span>
   );
 }

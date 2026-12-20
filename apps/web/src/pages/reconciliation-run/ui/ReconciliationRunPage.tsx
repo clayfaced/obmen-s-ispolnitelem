@@ -31,7 +31,7 @@ import { Skeleton } from '@/shared/ui/skeleton';
 import { Spinner } from '@/shared/ui/spinner';
 import { type MismatchResolveOutcome, useResolveMismatch } from '../model/resolve-mismatch';
 import { type RunSearch, runSearchCodec } from '../model/run-search';
-import { CategoryRail } from './CategoryRail';
+import { MismatchCategoryRail } from './MismatchCategoryRail';
 import { MismatchDetails } from './MismatchDetails';
 import { mismatchColumns } from './mismatch-columns';
 
@@ -177,7 +177,7 @@ function RunView({
       <RunStateNotice run={run} />
 
       <RailLayout>
-        <CategoryRail run={run} search={search} />
+        <MismatchCategoryRail run={run} search={search} />
 
         <div className="flex min-w-0 flex-col gap-3">
           <div className="rounded-lg border">
