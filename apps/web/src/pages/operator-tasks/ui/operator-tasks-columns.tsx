@@ -69,7 +69,7 @@ export const operatorTasksColumns = column.columns([
       const task = row.original;
       return (
         <span className="flex flex-col items-start gap-1">
-          <TaskStatusBadge status={task.status} label={task.statusLabel} />
+          <TaskStatusBadge status={task.status} />
           <span className="text-xs whitespace-normal text-muted-foreground">
             {task.techStateLabel} · <Moment since={task.techStateSince} />
           </span>

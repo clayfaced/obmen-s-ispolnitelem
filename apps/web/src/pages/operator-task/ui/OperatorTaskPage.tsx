@@ -63,7 +63,7 @@ function TaskCard({
     <div className="flex max-w-4xl flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold">Задание {formatTaskNumber(task.number)}</h1>
-        <TaskStatusBadge status={task.status} label={task.statusLabel} />
+        <TaskStatusBadge status={task.status} />
         {notice}
       </div>
 

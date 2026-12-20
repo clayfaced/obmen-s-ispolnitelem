@@ -152,7 +152,7 @@ function QueueItemRow({ item, now }: { item: QueueItem; now: number }) {
       <span className="font-medium">{formatTaskNumber(task.number)}</span>
       {details}
       <span className="hidden sm:block">
-        <TaskStatusBadge status={task.status} label={task.statusLabel} />
+        <TaskStatusBadge status={task.status} />
       </span>
       <span className="hidden text-right tabular-nums sm:block">
         {formatAmount(task.amountKopecks)}

@@ -1,4 +1,4 @@
-import type { TaskStatus } from '@obmen/contracts';
+import { TASK_STATUS_LABELS, type TaskStatus } from '@obmen/contracts';
 import { Badge, type badgeVariants } from '@/shared/ui/badge';
 import type { VariantProps } from 'class-variance-authority';
 
@@ -14,6 +14,7 @@ const STATUS_VARIANTS: Record<TaskStatus, VariantProps<typeof badgeVariants>['va
   closed: 'secondary',
 };
 
-export function TaskStatusBadge({ status, label }: { status: TaskStatus; label: string }) {
-  return <Badge variant={STATUS_VARIANTS[status]}>{label}</Badge>;
+/** Подпись — из `TASK_STATUS_LABELS` контрактов, той же, что у фильтра по статусу. */
+export function TaskStatusBadge({ status }: { status: TaskStatus }) {
+  return <Badge variant={STATUS_VARIANTS[status]}>{TASK_STATUS_LABELS[status]}</Badge>;
 }

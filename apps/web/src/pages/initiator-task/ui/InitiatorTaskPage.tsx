@@ -51,7 +51,7 @@ function TaskCard({ task, notice }: { task: InitiatorTaskCard; notice: ReactNode
         <h1 className="text-xl font-semibold">Задание {formatTaskNumber(task.number)}</h1>
         {/* Статус меняется при опросе: экранный диктор объявит новый. */}
         <span role="status" aria-label="Статус задания" className="flex">
-          <TaskStatusBadge status={task.status} label={task.statusLabel} />
+          <TaskStatusBadge status={task.status} />
         </span>
         {notice}
       </div>
