@@ -1,5 +1,12 @@
 import type { Role } from '@obmen/contracts';
-import { ClipboardListIcon, InboxIcon, ListIcon, type LucideIcon, PlusIcon } from 'lucide-react';
+import {
+  ClipboardListIcon,
+  FileCheckIcon,
+  InboxIcon,
+  ListIcon,
+  type LucideIcon,
+  PlusIcon,
+} from 'lucide-react';
 import type { ComponentType } from 'react';
 import { routes } from '@/shared/config/routes';
 import { NeedsActionCount } from './NeedsActionCount';
@@ -23,6 +30,7 @@ export const roleNavigation: Record<Role, NavigationItem[]> = {
       counter: NeedsActionCount,
     },
     { to: routes.initiator.newTask, label: 'Новое задание', icon: PlusIcon },
+    { to: routes.initiator.report, label: 'Отчёт', icon: FileCheckIcon },
   ],
   operator: [
     { to: routes.operator.queue, label: 'Очередь', icon: InboxIcon, counter: QueueCounts },
