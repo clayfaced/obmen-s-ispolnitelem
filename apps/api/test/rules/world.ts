@@ -12,12 +12,15 @@ import {
   createTask,
   dueAction,
   initiatorView,
+  reconcileOperation,
+  reconcileTask,
   renderText,
   startAttempt,
   stateReasons,
   statusOf,
   techStateOf,
   type AttemptOutcome,
+  type ReconciliationItem,
   type AttemptTrigger,
   type Decision,
   type ExecutorInfo,
@@ -250,20 +253,36 @@ export class World {
     return { ok: true };
   }
 
-  /** Сверка: сведения исполнителя применяются по общим правилам с источником «сверка». */
-  reconcile(): void {
+  /**
+   * Сверка: сведения исполнителя, которые не противоречат нашим, применяются по общим правилам
+   * с источником «сверка»; сохраняются только применённые. Возвращает категории несовпадений
+   * по ключу операции (пусто — совпадает).
+   */
+  reconcile(): Map<string, ReconciliationItem['category'][]> {
+    const found = new Map<string, ReconciliationItem['category'][]>();
     for (const task of this.tasks) {
       const op = this.operations.get(task.key);
-      if (!op) continue;
-      const info = toInfo(op);
-      const decision = applyInfo(
-        task.rules,
-        { info, source: 'reconciliation', received: task.received },
-        this.ctx(),
+      const operation = op ? { info: toInfo(op), executionCount: op.executions } : null;
+      const { decision, items } = reconcileTask(task.rules, operation, task.received, this.ctx());
+      if (decision !== null && operation !== null) {
+        this.noteInfo(task, 'reconciliation', operation.info, decision.verdict);
+        this.commit(task, decision);
+      }
+      found.set(
+        task.id,
+        items.map((item) => item.category),
       );
-      this.noteInfo(task, 'reconciliation', info, decision.verdict);
-      this.commit(task, decision);
     }
+    const ours = new Set(this.tasks.map((task) => task.key));
+    for (const op of this.operations.values()) {
+      if (ours.has(op.key)) continue;
+      const items = reconcileOperation({ info: toInfo(op), executionCount: op.executions });
+      found.set(
+        op.key,
+        items.map((item) => item.category),
+      );
+    }
+    return found;
   }
 
   // ------------------------------------------------------------ исполнитель

@@ -111,8 +111,8 @@ function initiatorEvent(info: ExecutorInfo, closed: boolean): InitiatorEvent {
   }
 }
 
-/** Риск, с которого начинается сводка записи очереди, и факт после него. */
-const summaryOf = (risk: string, fact: string) => `${risk} · ${fact}`;
+/** Риск, с которого начинается сводка записи очереди или расхождения, и факт после него. */
+export const summaryOf = (risk: string, fact: string) => `${risk} · ${fact}`;
 
 const DOUBLE_PAYMENT = 'Возможна двойная выплата';
 

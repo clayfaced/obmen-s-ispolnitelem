@@ -277,9 +277,8 @@ describe('сценарии логического прототипа', () => {
     // Запросы состояния без ответа замедляются, но не прекращаются.
     expect(times(w.task('T1').queries.map((q) => q.at))).toEqual(['12:10', '12:30']);
 
-    // Категории расхождений сверки (в том числе «операция, которой нет у нас») — модуль сверки.
     w.set('available', true);
-    w.reconcile();
+    expect(w.reconcile().get('T1')).toEqual(['applied']);
     expect(w.verdicts('T1').at(-1)).toEqual(['reconciliation', 'result', 'applied']);
     expect(w.status('T1')).toBe('done');
     expect(w.task('T1').rules.infoSource).toBe('reconciliation');
@@ -331,10 +330,11 @@ describe('сценарии логического прототипа', () => {
     expect(w.task('T1').rules.paymentDocument).toBe('ПП-0002');
     expect(w.executions('T1')).toBe(2);
 
-    // Сверка не меняет итог приложения; «исполнено больше одного раза» — расхождение модуля сверки.
+    // Сверка не меняет итог приложения и показывает критическое расхождение.
     const version = w.task('T1').version;
-    w.reconcile();
-    expect(w.verdicts('T1').at(-1)).toEqual(['reconciliation', 'result', 'duplicate']);
+    const verdicts = w.verdicts('T1').length;
+    expect(w.reconcile().get('T1')).toEqual(['executed_twice']);
+    expect(w.verdicts('T1')).toHaveLength(verdicts);
     expect(w.task('T1').version).toBe(version);
   });
 });
