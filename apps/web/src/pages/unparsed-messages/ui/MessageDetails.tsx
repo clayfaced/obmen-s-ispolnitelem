@@ -41,7 +41,7 @@ export function MessageDetails({
         {message.body === '' ? (
           <p className="text-sm text-muted-foreground">Пустое тело</p>
         ) : (
-          <pre className="max-h-96 overflow-auto rounded-lg border bg-card p-3 font-mono text-xs break-all whitespace-pre-wrap">
+          <pre className="max-h-96 overflow-auto rounded-lg border bg-card p-3 type-table-secondary font-mono break-all whitespace-pre-wrap">
             {message.body}
           </pre>
         )}

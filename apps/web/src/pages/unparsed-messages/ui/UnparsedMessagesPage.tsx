@@ -144,7 +144,7 @@ export function UnparsedMessagesPage() {
           ref={noticeRef}
           role="status"
           tabIndex={-1}
-          className="flex items-center gap-1.5 text-sm outline-none sm:ml-auto"
+          className="type-body flex items-center gap-1.5 outline-none sm:ml-auto"
         >
           {notice !== null && <NoticeText notice={notice} />}
         </p>
@@ -155,7 +155,7 @@ export function UnparsedMessagesPage() {
 
         <div className="flex min-w-0 flex-col gap-3">
           {search.message !== null && (
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            <p className="type-body flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="text-muted-foreground">Одно сообщение — из журнала обмена</span>
               <TextLink to={routes.operator.unparsedMessages + searchWithState(search, search.state)}>
                 Показать все
