@@ -8,7 +8,7 @@ export function NeedsActionCount() {
   const count = counters.data?.needsAction ?? 0;
   if (count === 0) return null;
   return (
-    <Badge variant="destructive" className="tabular-nums" title="Требуют моего действия">
+    <Badge variant="counter" title="Требуют моего действия">
       <span className="sr-only">Требуют моего действия: </span>
       {count}
     </Badge>

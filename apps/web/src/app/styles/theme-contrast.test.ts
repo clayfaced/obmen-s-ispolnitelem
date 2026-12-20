@@ -105,6 +105,12 @@ describe('Тема по DESIGN.md', () => {
       const block = over(color(tint), 0.05, color('card'));
       expect(contrast(color(ink), block), `${ink} на ${tint} 5 %`).toBeGreaterThanOrEqual(4.5);
     }
+    // Янтарная плашка риска: тёмный янтарный на янтарном 12 %.
+    const amberChip = over(color('warning'), 0.12, color('card'));
+    expect(contrast(color('warning-ink'), amberChip)).toBeGreaterThanOrEqual(4.5);
+    // Опасная кнопка: красные чернила на красном 10 %.
+    const dangerButton = over(color('destructive'), 0.1, color('card'));
+    expect(contrast(color('destructive-ink'), dangerButton)).toBeGreaterThanOrEqual(4.5);
   });
 
   it('шапка: пункты (белый 80 %) и подписи (белый 62 %) — не ниже 4,5:1', () => {

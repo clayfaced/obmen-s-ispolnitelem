@@ -11,7 +11,7 @@ export function UnparsedCount() {
   const unparsed = counters.data?.unparsedMessages ?? 0;
   if (unparsed === 0) return null;
   return (
-    <Badge variant="outline" className="tabular-nums" title="Не разобраны">
+    <Badge variant="inverse" title="Не разобраны">
       <span className="sr-only">Не разобраны: </span>
       {unparsed}
     </Badge>
