@@ -1,0 +1,246 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+@import '@fontsource-variable/onest';
+
+/*
+ * Тема «Ход заявления»: голубовато-серое поле, белые листы с волосяной обводкой, тёмно-синие
+ * чернила и шапка, синий — только у того, что нажимается. Только светлая тема: сцена — офис при
+ * дневном свете. Имена в комментариях к цветам — имена токенов темы.
+ */
+@theme inline {
+  --font-sans: 'Onest Variable', system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-tint: var(--destructive-tint);
+  --color-destructive-ink: var(--destructive-ink);
+  --color-success: var(--success);
+  --color-success-tint: var(--success-tint);
+  --color-success-ink: var(--success-ink);
+  --color-closed-tint: var(--closed-tint);
+  --color-closed-ink: var(--closed-ink);
+  --color-pending-tint: var(--pending-tint);
+  --color-pending-ink: var(--pending-ink);
+  --color-warning: var(--warning);
+  --color-warning-ink: var(--warning-ink);
+  --color-destructive-surface: var(--destructive-surface);
+  --color-warning-surface: var(--warning-surface);
+  --color-success-surface: var(--success-surface);
+  --color-counter: var(--counter);
+  --color-counter-foreground: var(--counter-foreground);
+  --color-shell: var(--shell);
+  --color-shell-foreground: var(--shell-foreground);
+  --color-shell-current: var(--shell-current);
+  --color-overlay: var(--overlay);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  /* Скругления: 6 px у плашек, 8 px у кнопок, полей и листов; крупнее 8 px нет. */
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.75);
+  --radius-lg: var(--radius);
+  --radius-xl: var(--radius);
+  --radius-2xl: var(--radius);
+  --radius-3xl: var(--radius);
+  --radius-4xl: var(--radius);
+  /*
+   * Кривая появления слоёв (подсказки, списки, календарь, диалоги): сильный ease-out — слой
+   * сразу откликается и мягко встаёт на место. Заменяет слабую кривую Tailwind у `ease-out`.
+   */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  /* Тени — только у слоёв поверх страницы: у листов теней нет. */
+  --shadow-popover: 0 4px 16px oklch(0.25 0.045 255 / 0.12);
+  --shadow-dialog: 0 12px 32px oklch(0.25 0.045 255 / 0.18);
+}
+
+:root {
+  --background: oklch(0.968 0.009 255); /* ground */
+  --foreground: oklch(0.25 0.045 255); /* ink */
+  --card: oklch(1 0 0); /* sheet */
+  --card-foreground: oklch(0.25 0.045 255);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.25 0.045 255);
+  --primary: oklch(0.48 0.21 264); /* action-blue */
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.94 0.028 262); /* action-tint */
+  --secondary-foreground: oklch(0.42 0.19 264); /* action-tint-ink */
+  --muted: oklch(0.95 0.012 255); /* hover-wash */
+  --muted-foreground: oklch(0.5 0.03 255); /* ink-muted */
+  --accent: oklch(0.95 0.012 255);
+  --accent-foreground: oklch(0.25 0.045 255);
+  /* «Отклонено»: значок и станция — destructive, плашка — tint с ink; красный текст — ink. */
+  --destructive: oklch(0.56 0.21 22); /* rejected-red */
+  --destructive-tint: oklch(0.95 0.03 22);
+  --destructive-ink: oklch(0.5 0.2 22);
+  /* «Выполнено» — единственный зелёный (ADR-0004). */
+  --success: oklch(0.52 0.14 152); /* done-green */
+  --success-tint: oklch(0.94 0.05 152);
+  --success-ink: oklch(0.4 0.12 152);
+  /* «Закрыто без подтверждения». */
+  --closed-tint: oklch(0.93 0.01 255);
+  --closed-ink: oklch(0.42 0.03 255);
+  /* «Передаётся», «Принято исполнителем». */
+  --pending-tint: oklch(0.945 0.012 255);
+  --pending-ink: oklch(0.32 0.04 255);
+  /* Предупреждение: янтарный — только значкам и рамкам, текст — тёмным янтарным. */
+  --warning: oklch(0.62 0.16 58); /* warning-amber */
+  --warning-ink: oklch(0.5 0.13 58);
+  /*
+   * Фон блоков внимания: цвет исхода, смешанный с белым листом. Прозрачный тон поверх
+   * голубовато-серого поля сереет, и цвет держится только на рамке. Доли разные, а насыщенность
+   * фона одна (около 0,013): красный ярче янтаря и зелёного, и красный блок не кричит.
+   */
+  --destructive-surface: color-mix(in oklab, var(--destructive) 6%, var(--card));
+  --warning-surface: color-mix(in oklab, var(--warning) 8%, var(--card));
+  --success-surface: color-mix(in oklab, var(--success) 9%, var(--card));
+  /* Счётчик того, что требует действия: очередь, «Требуют моего действия». */
+  --counter: oklch(0.55 0.21 22); /* counter-red */
+  --counter-foreground: oklch(1 0 0);
+  /* Шапка (оболочка). */
+  --shell: oklch(0.27 0.06 258); /* shell-navy */
+  --shell-foreground: oklch(1 0 0);
+  --shell-current: oklch(0.78 0.11 255);
+  /* Затемнение под диалогом. */
+  --overlay: oklch(0.25 0.045 255 / 0.4);
+  --border: oklch(0.905 0.014 255); /* line */
+  /* Рамка полей ввода, списков и флажков: 3:1 к листу и к полю (WCAG 1.4.11). */
+  --input: oklch(0.62 0.03 255); /* input-line */
+  --ring: oklch(0.48 0.21 264);
+  --radius: 0.5rem;
+}
+
+/*
+ * Кегли темы. Только размер и интерлиньяж: насыщенность — отдельным
+ * классом (`font-medium`, `font-semibold`). Имя `type-*`, а не `text-*`: иначе `cn` примет кегль
+ * за цвет и выбросит его рядом с `text-muted-foreground`.
+ */
+@utility type-card-title {
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-variant-numeric: tabular-nums;
+}
+@utility type-page-title {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+}
+@utility type-section-title {
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+@utility type-body {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+@utility type-table {
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  font-variant-numeric: tabular-nums;
+}
+@utility type-table-secondary {
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+@utility type-label {
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+/*
+ * Полоса фокуса строки таблицы и журнала обмена: 3 px чернилами слева. Одна на все таблицы:
+ * строку в фокусе с клавиатуры видно одинаково, на чём бы ни стоял фокус — на строке, кнопке
+ * раскрытия или ссылке номера.
+ */
+@utility focus-stripe {
+  box-shadow: inset 3px 0 0 var(--color-foreground);
+}
+
+/*
+ * Затухание вместо многоточия (`FadingText`): у текста, который не поместился
+ * (`data-overflowing`), последняя видимая строка гаснет к концу на 2,5 rem, строки выше видны
+ * целиком — они не обрезаны, а перенесены.
+ */
+@utility fade-overflow {
+  overflow: hidden;
+  &[data-overflowing] {
+    mask-image:
+      linear-gradient(#000, #000), linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+    mask-size:
+      100% calc(100% - 1lh),
+      100% 1lh;
+    mask-position: top, bottom;
+    mask-repeat: no-repeat;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+    /* Место под полосу прокрутки занято всегда: страница не сдвигается, когда список короче экрана. */
+    scrollbar-gutter: stable;
+  }
+  /*
+   * Курсор — одним правилом для всего приложения: Tailwind 4 больше не ставит кнопкам руку.
+   * Рука — у всего, что нажимается (ссылки — сами), и у строки таблицы, которая открывается
+   * щелчком (`data-clickable`); `:where` не добавляет специфичности, поэтому неактивность ниже
+   * всегда побеждает. Неактивность у нас трёх видов: `:disabled`, `aria-disabled` (кнопка в фокусе
+   * с причиной в подсказке, `ActionButton`) и `data-disabled` (Base UI). Своих классов курсора
+   * компонентам не нужно; `pointer-events-none` у неактивных не ставить — иначе не будет
+   * ни курсора «нельзя», ни подсказки с причиной.
+   */
+  :where(
+    button,
+    summary,
+    select,
+    [role='button'],
+    [role='tab'],
+    [role='option'],
+    [role='menuitem'],
+    [role='menuitemcheckbox'],
+    [role='menuitemradio'],
+    [role='checkbox'],
+    [role='radio'],
+    [role='switch'],
+    [aria-haspopup]:not(input, textarea),
+    tr[data-clickable],
+    label:has(
+      input[type='checkbox'],
+      input[type='radio'],
+      [role='checkbox'],
+      [role='radio'],
+      [role='switch']
+    )
+  ) {
+    cursor: pointer;
+  }
+  /* Приставка поля (значок поиска): щелчок по ней ставит курсор в поле — курсор как у поля. */
+  :where([data-slot='input-group-addon']) {
+    cursor: text;
+  }
+  /* Подпись неактивного флажка — тоже «нельзя», как сам флажок. */
+  :disabled,
+  [aria-disabled='true'],
+  [data-disabled],
+  label:has(:disabled, [aria-disabled='true'], [data-disabled]) {
+    cursor: not-allowed;
+  }
+}

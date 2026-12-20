@@ -1,0 +1,471 @@
+openapi: 3.1.1
+info:
+  title: Контракт с исполнителем выплат
+  version: 1.0.0
+  description: |
+    Контракт приложения с исполнителем (ADR-0018). Описание написано руками, эмулятор отдаёт его
+    по адресу `/openapi.yaml`. Клиент исполнителя в приложении пишется по этому описанию, общего
+    кода с эмулятором у приложения нет.
+
+    - Суммы — целые копейки, время — ISO 8601 в UTC.
+    - Обе стороны проверяют общий статический токен в заголовке `Authorization: Bearer …`.
+      Это не промышленная защита.
+    - Ключ операции не меняется между попытками, у каждой попытки новый идентификатор и номер.
+      Исполнитель исполняет операцию с одним ключом не более одного раза.
+    - Сообщения внутри операции нумеруются по порядку: квитанция — 1, результат — 2.
+      Отказ при регистрации — 1. Номер последнего сообщения в состоянии операции — номер
+      сообщения, которое сообщает это состояние, даже если оно ещё не доставлено.
+    - Получатель пропускает поля, которых нет в описании.
+servers:
+  - url: http://localhost:8081
+    description: эмулятор исполнителя в Docker Compose
+security:
+  - executorToken: []
+
+paths:
+  /v1/operations/{operationKey}/attempts:
+    post:
+      operationId: submitAttempt
+      summary: Попытка
+      description: |
+        Одна отправка задания исполнителю. Исполнитель проверяет попытку по порядку:
+
+        1. формат запроса — иначе `400 format_error`;
+        2. ключ операции: повтор с известным ключом возвращает известное состояние и не исполняет
+           операцию снова, срок действия у него не проверяется;
+        3. срок действия по своим часам — иначе `200 attempt_expired`, операция не регистрируется;
+        4. правила содержания: получатель заблокирован или сумма выше лимита — операция
+           регистрируется отклонённой, ответ `200 rejected`.
+
+        Иначе операция регистрируется, и через задержку исполнитель её исполняет. Ответ уходит
+        только после того, как исполнитель зарегистрировал операцию или отказался её
+        регистрировать.
+
+        Сетевую ошибку, таймаут и `5xx` приложение считает временным сбоем. Прочие `4xx`
+        (например, неверный токен) — тоже временным сбоем с записью в лог уровня error.
+      parameters:
+        - $ref: '#/components/parameters/OperationKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttemptRequest'
+      responses:
+        '200':
+          description: Исход попытки
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttemptResponse'
+        '400':
+          description: '`format_error`: исполнитель не разобрал запрос, операция не зарегистрирована'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
+  /v1/operations:
+    get:
+      operationId: listOperations
+      summary: Список операций за период
+      description: |
+        Операции, зарегистрированные в периоде, — для сверки (ADR-0009). По каждой операции —
+        состояние, как в запросе состояния, и счётчик исполнений.
+
+        Порядок — по времени регистрации, затем по ключу операции. Страницы идут по курсору:
+        `nextCursor` ответа передаётся в следующий запрос с тем же периодом. Операции,
+        зарегистрированные между запросами, не сдвигают страницы. Последняя страница —
+        `nextCursor: null`.
+      parameters:
+        - name: registeredFrom
+          in: query
+          required: true
+          description: Начало периода регистрации, включительно
+          schema:
+            type: string
+            format: date-time
+        - name: registeredTo
+          in: query
+          required: true
+          description: Конец периода регистрации, не включая. Позже начала
+          schema:
+            type: string
+            format: date-time
+        - name: cursor
+          in: query
+          required: false
+          description: '`nextCursor` предыдущей страницы; без него — первая страница'
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: Сколько операций на странице
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+      responses:
+        '200':
+          description: Страница операций
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationPage'
+        '400':
+          description: '`format_error`: параметры не разобраны или курсор не из этого списка'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
+  /v1/operations/{operationKey}:
+    get:
+      operationId: getOperationState
+      summary: Запрос состояния
+      description: Текущее состояние операции по ключу операции. Состояние не меняет.
+      parameters:
+        - $ref: '#/components/parameters/OperationKey'
+      responses:
+        '200':
+          description: Состояние операции
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationState'
+        '404':
+          description: '`operation_not_found`: такой операции нет'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
+webhooks:
+  executorMessage:
+    post:
+      operationId: receiveExecutorMessage
+      summary: Сообщение исполнителя
+      description: |
+        Квитанцию, результат и отказ исполнитель сам отправляет на адрес приложения из своих
+        настроек (`APP_MESSAGES_URL`), с токеном в `Authorization: Bearer …`.
+
+        Доставка «хотя бы раз»: без ответа `2xx` исполнитель повторяет то же сообщение с тем же
+        номером, пауза растёт. Порядок доставки не гарантирован, приложение упорядочивает
+        сообщения по номеру.
+
+        Приложение отвечает `204` только после фиксации сообщения. Неразобранное сообщение
+        и сообщение с незнакомым ключом операции тоже получают `204`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExecutorMessage'
+      responses:
+        '204':
+          description: Сообщение принято
+        default:
+          description: Любой ответ, кроме `2xx`, — исполнитель повторит сообщение
+
+components:
+  securitySchemes:
+    executorToken:
+      type: http
+      scheme: bearer
+      description: Общий статический токен приложения и исполнителя
+
+  parameters:
+    OperationKey:
+      name: operationKey
+      in: path
+      required: true
+      description: Ключ операции — неизменный идентификатор операции, общий для всех попыток
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    Unauthorized:
+      description: '`unauthorized`: нет токена или он неверный'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unavailable:
+      description: |
+        `unavailable`: исполнитель недоступен, запрос не обработан. Временный сбой, как и любой
+        другой `5xx`
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+  schemas:
+    AttemptRequest:
+      type: object
+      required: [attemptId, attemptNumber, expiresAt, payout]
+      properties:
+        attemptId:
+          type: string
+          format: uuid
+          description: Идентификатор попытки, новый на каждую отправку. Нужен для трассировки.
+        attemptNumber:
+          type: integer
+          minimum: 1
+          description: Номер попытки внутри операции
+        expiresAt:
+          type: string
+          format: date-time
+          description: |
+            Срок действия попытки. Если он истёк по часам исполнителя, исполнитель операцию
+            не регистрирует и отвечает `attempt_expired`.
+        payout:
+          $ref: '#/components/schemas/Payout'
+
+    Payout:
+      type: object
+      description: Содержание выплаты
+      required: [recipient, amountKopecks, purpose]
+      properties:
+        recipient:
+          type: object
+          required: [code, name]
+          properties:
+            code:
+              type: string
+              minLength: 1
+              maxLength: 100
+              description: Код получателя из справочника
+            name:
+              type: string
+              minLength: 1
+              maxLength: 500
+        amountKopecks:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: Сумма в копейках
+        purpose:
+          type: string
+          minLength: 1
+          maxLength: 210
+          description: Назначение платежа
+
+    AttemptResponse:
+      oneOf:
+        - $ref: '#/components/schemas/AttemptReceipt'
+        - $ref: '#/components/schemas/AttemptRejected'
+        - $ref: '#/components/schemas/AttemptExpired'
+
+    AttemptReceipt:
+      type: object
+      description: |
+        Операция зарегистрирована: квитанция с текущим состоянием (принята или уже исполнена)
+        и результатом, если он есть.
+      required: [outcome, operation]
+      properties:
+        outcome:
+          const: receipt
+        operation:
+          $ref: '#/components/schemas/OperationState'
+
+    AttemptRejected:
+      type: object
+      description: |
+        Отказ по содержанию. Операция зарегистрирована в состоянии «отклонена» и не исполняется.
+        Повтор с тем же ключом получает тот же отказ.
+      required: [outcome, operation]
+      properties:
+        outcome:
+          const: rejected
+        operation:
+          $ref: '#/components/schemas/OperationState'
+
+    AttemptExpired:
+      type: object
+      description: Срок попытки истёк по часам исполнителя, операция не зарегистрирована
+      required: [outcome]
+      properties:
+        outcome:
+          const: attempt_expired
+
+    OperationState:
+      type: object
+      required: [operationKey, state, lastMessageNumber, registeredAt, result, rejection]
+      properties:
+        operationKey:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum: [accepted, executed, rejected]
+          description: '`accepted` — принята, `executed` — исполнена, `rejected` — отклонена'
+        lastMessageNumber:
+          type: integer
+          minimum: 1
+          description: Номер сообщения, которое сообщает это состояние
+        registeredAt:
+          type: string
+          format: date-time
+        result:
+          description: Результат — только у исполненной операции
+          anyOf:
+            - $ref: '#/components/schemas/Result'
+            - type: 'null'
+        rejection:
+          description: Отказ — только у отклонённой операции
+          anyOf:
+            - $ref: '#/components/schemas/Rejection'
+            - type: 'null'
+
+    OperationPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ListedOperation'
+        nextCursor:
+          description: Курсор следующей страницы; `null` — страница последняя
+          anyOf:
+            - type: string
+            - type: 'null'
+
+    ListedOperation:
+      description: Состояние операции и счётчик исполнений
+      allOf:
+        - $ref: '#/components/schemas/OperationState'
+        - type: object
+          required: [executionCount]
+          properties:
+            executionCount:
+              type: integer
+              minimum: 0
+              description: |
+                Сколько раз исполнитель исполнил операцию. Больше 1 — операция исполнена
+                повторно, выплата прошла больше одного раза
+
+    Result:
+      type: object
+      required: [paymentDocumentNumber, executedAt]
+      properties:
+        paymentDocumentNumber:
+          type: string
+          minLength: 1
+          description: Номер платёжного документа
+        executedAt:
+          type: string
+          format: date-time
+          description: Время исполнения
+
+    Rejection:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: |
+            Код причины: `recipient_blocked` — получатель заблокирован,
+            `amount_over_limit` — сумма выше лимита. Приложение показывает людям текст,
+            а код сохраняет; незнакомый код — не ошибка.
+          examples: [recipient_blocked, amount_over_limit]
+        message:
+          type: string
+          minLength: 1
+          description: Текст причины на русском для людей
+
+    ExecutorMessage:
+      oneOf:
+        - $ref: '#/components/schemas/ReceiptMessage'
+        - $ref: '#/components/schemas/ResultMessage'
+        - $ref: '#/components/schemas/RejectionMessage'
+
+    MessageHead:
+      type: object
+      required: [operationKey, messageNumber, kind]
+      properties:
+        operationKey:
+          type: string
+          format: uuid
+        messageNumber:
+          type: integer
+          minimum: 1
+          description: Номер сообщения внутри операции
+        kind:
+          type: string
+          enum: [receipt, result, rejection]
+
+    ReceiptMessage:
+      description: Квитанция, номер 1
+      allOf:
+        - $ref: '#/components/schemas/MessageHead'
+        - type: object
+          required: [kind, receipt]
+          properties:
+            kind:
+              const: receipt
+            receipt:
+              type: object
+              required: [registeredAt]
+              properties:
+                registeredAt:
+                  type: string
+                  format: date-time
+
+    ResultMessage:
+      description: Результат, номер 2
+      allOf:
+        - $ref: '#/components/schemas/MessageHead'
+        - type: object
+          required: [kind, result]
+          properties:
+            kind:
+              const: result
+            result:
+              $ref: '#/components/schemas/Result'
+
+    RejectionMessage:
+      description: Отказ при регистрации, номер 1
+      allOf:
+        - $ref: '#/components/schemas/MessageHead'
+        - type: object
+          required: [kind, rejection]
+          properties:
+            kind:
+              const: rejection
+            rejection:
+              $ref: '#/components/schemas/Rejection'
+
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          enum:
+            [
+              format_error,
+              unauthorized,
+              operation_not_found,
+              not_found,
+              unavailable,
+              internal_error,
+            ]
+        message:
+          type: string
+          description: Текст на русском для людей

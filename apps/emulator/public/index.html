@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Пульт эмулятора</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+        font-size: 14px;
+        --muted: color-mix(in srgb, currentColor 60%, transparent);
+        --line: color-mix(in srgb, currentColor 15%, transparent);
+        --alert-bg: color-mix(in srgb, #d92d20 18%, transparent);
+        --alert: light-dark(#b42318, #ff8a80);
+        --fault-bg: color-mix(in srgb, #f79009 16%, transparent);
+      }
+      body {
+        margin: 0;
+        padding: 1.5rem 2rem;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 0.5rem 1.5rem;
+        margin-bottom: 1rem;
+      }
+      h1 {
+        margin: 0;
+        font-size: 1.25rem;
+      }
+      h2 {
+        margin: 1.5rem 0 0.75rem;
+        font-size: 1.05rem;
+      }
+      h3 {
+        margin: 0;
+        font-size: 1rem;
+      }
+      h4 {
+        margin: 1rem 0 0.25rem;
+        font-size: 0.95rem;
+        color: var(--muted);
+      }
+      a {
+        color: inherit;
+      }
+      dl {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 1.5rem;
+        margin: 0 0 1rem;
+      }
+      dt {
+        color: var(--muted);
+      }
+      dd {
+        margin: 0 0 0 0.35rem;
+      }
+      dl div {
+        display: flex;
+      }
+      .status {
+        color: var(--muted);
+        margin: 0 0 0.5rem;
+      }
+      .status.error,
+      .error {
+        color: var(--alert);
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+      }
+      th,
+      td {
+        padding: 0.4rem 0.6rem;
+        border-bottom: 1px solid var(--line);
+        text-align: left;
+        vertical-align: top;
+      }
+      th {
+        font-weight: 600;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .key {
+        font-family: ui-monospace, monospace;
+        font-size: 0.9em;
+        white-space: nowrap;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      tr.repeated {
+        background: var(--alert-bg);
+      }
+      tr.repeated .count {
+        color: var(--alert);
+        font-weight: 700;
+      }
+      tr.selected {
+        outline: 2px solid currentColor;
+        outline-offset: -2px;
+      }
+      .fault-mark {
+        background: var(--fault-bg);
+        border-radius: 0.25rem;
+        padding: 0 0.3rem;
+        white-space: nowrap;
+      }
+      form {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        gap: 0.5rem 1rem;
+        margin-bottom: 0.5rem;
+      }
+      label {
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+        color: var(--muted);
+      }
+      input,
+      select,
+      button {
+        font: inherit;
+        padding: 0.3rem 0.5rem;
+      }
+      input[name='count'],
+      input[name='delaySeconds'] {
+        width: 9rem;
+      }
+      button.link {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        text-align: left;
+        text-decoration: underline;
+        cursor: pointer;
+      }
+      :focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 2px;
+      }
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        justify-content: space-between;
+        gap: 0.5rem 1rem;
+        margin: 0.5rem 0;
+      }
+      #details {
+        border: 1px solid var(--line);
+        border-radius: 0.375rem;
+        padding: 0.75rem 1rem;
+        margin: 0.5rem 0 1rem;
+      }
+      #details .toolbar {
+        margin-top: 0;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Пульт эмулятора</h1>
+      <a href="/openapi.yaml">Описание контракта (OpenAPI)</a>
+    </header>
+    <dl id="rules" aria-label="Правила исполнителя"></dl>
+
+    <section aria-labelledby="faults-title">
+      <h2 id="faults-title">Сбои</h2>
+      <form id="fault-form" novalidate>
+        <label>
+          Сбой
+          <select name="kind" aria-describedby="fault-hint"></select>
+        </label>
+        <label>
+          Ключ операции
+          <input
+            name="operationKey"
+            class="key"
+            size="38"
+            placeholder="все операции"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </label>
+        <label>
+          Срабатываний
+          <input name="count" type="number" min="1" step="1" placeholder="до выключения" />
+        </label>
+        <label id="delay-field">
+          Задержка, с
+          <input name="delaySeconds" type="number" min="1" step="1" value="30" />
+        </label>
+        <button type="submit">Включить</button>
+      </form>
+      <p id="fault-hint" class="muted"></p>
+      <p id="fault-error" class="error" role="alert"></p>
+      <table aria-label="Действующие сбои">
+        <thead>
+          <tr>
+            <th scope="col">Сбой</th>
+            <th scope="col">Область</th>
+            <th scope="col" class="num">Осталось</th>
+            <th scope="col" class="num">Задержка</th>
+            <th scope="col">Включён</th>
+            <th scope="col"><span class="sr-only">Действие</span></th>
+          </tr>
+        </thead>
+        <tbody id="faults"></tbody>
+      </table>
+      <div class="toolbar">
+        <p id="faults-status" class="status" role="status"></p>
+        <button id="disable-all" type="button" hidden>Выключить все</button>
+      </div>
+    </section>
+
+    <section aria-labelledby="operations-title">
+      <h2 id="operations-title">Операции</h2>
+      <div class="toolbar">
+        <label>
+          Поиск по ключу операции
+          <input
+            id="search"
+            type="search"
+            class="key"
+            size="38"
+            placeholder="часть ключа"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </label>
+      </div>
+      <section id="details" aria-labelledby="details-title" hidden>
+        <div class="toolbar">
+          <h3 id="details-title"></h3>
+          <button id="details-close" type="button">Закрыть</button>
+        </div>
+        <h4>Попытки</h4>
+        <table aria-label="Полученные попытки">
+          <thead>
+            <tr>
+              <th scope="col" class="num">№</th>
+              <th scope="col">Идентификатор попытки</th>
+              <th scope="col">Срок действия</th>
+              <th scope="col">Пришла</th>
+              <th scope="col">Исход</th>
+              <th scope="col">Сбой</th>
+            </tr>
+          </thead>
+          <tbody id="details-attempts"></tbody>
+        </table>
+        <h4>Сообщения приложению</h4>
+        <table aria-label="Исходящие сообщения">
+          <thead>
+            <tr>
+              <th scope="col" class="num">№</th>
+              <th scope="col">Вид</th>
+              <th scope="col" class="num">Отправок</th>
+              <th scope="col">Доставлено</th>
+              <th scope="col">Сбой</th>
+              <th scope="col">Ошибка отправки</th>
+            </tr>
+          </thead>
+          <tbody id="details-messages"></tbody>
+        </table>
+      </section>
+      <p id="status" class="status" role="status">Загружаем операции…</p>
+      <table aria-label="Полученные операции">
+        <thead>
+          <tr>
+            <th scope="col">Ключ операции</th>
+            <th scope="col">Получатель</th>
+            <th scope="col" class="num">Сумма</th>
+            <th scope="col">Состояние</th>
+            <th scope="col" class="num">Исполнений</th>
+            <th scope="col">Зарегистрирована</th>
+            <th scope="col">Итог</th>
+          </tr>
+        </thead>
+        <tbody id="operations"></tbody>
+      </table>
+    </section>
+
+    <script type="module">
+      // Пульт опрашивает API пульта. Данные операций пришли извне, поэтому в разметку
+      // они попадают только как текст.
+      const POLL_MS = 2000;
+      const STATES = { accepted: 'Принята', executed: 'Исполнена', rejected: 'Отклонена' };
+      const OUTCOMES = {
+        registered: 'зарегистрирована',
+        known_state: 'известное состояние',
+        rejected: 'отказ',
+        attempt_expired: 'попытка просрочена',
+        format_error: 'ошибка формата',
+      };
+      const MESSAGE_KINDS = { receipt: 'Квитанция', result: 'Результат', rejection: 'Отказ' };
+      // Сбои ADR-0010: название и что считается одним срабатыванием.
+      const FAULTS = {
+        unavailable: {
+          name: 'Недоступность',
+          hint: '503 на запросы контракта, сообщения не отправляются. Срабатывание — запрос.',
+        },
+        response_lost: {
+          name: 'Потеря ответа после исполнения',
+          hint: 'Попытка обрабатывается, соединение рвётся без ответа. Срабатывание — попытка.',
+        },
+        duplicate_result: {
+          name: 'Повтор результата',
+          hint: 'Результат уходит дважды с тем же номером. Срабатывание — результат.',
+        },
+        result_delay: {
+          name: 'Задержка результата',
+          hint: 'Наступивший срок исполнения сдвигается на задержку. Срабатывание — срок.',
+          delayed: true,
+        },
+        attempt_delay: {
+          name: 'Задержка попытки',
+          hint: 'Попытка ждёт задержку, затем проверяется её срок действия. Срабатывание — попытка.',
+          delayed: true,
+        },
+        garbled_message: {
+          name: 'Неразбираемое сообщение',
+          hint: 'Сообщение уходит с испорченным телом. Срабатывание — отправка.',
+        },
+        format_error: {
+          name: 'Ошибка формата',
+          hint: 'Попытка получает 400 format_error. Срабатывание — попытка.',
+        },
+        contradictory_outcome: {
+          name: 'Противоречивый итог',
+          hint: 'Когда результат доставлен, уходит отказ со следующим номером. Срабатывание — результат.',
+        },
+        no_idempotency: {
+          name: 'Без защиты от повторов',
+          hint: 'Повтор попытки исполняет исполненную операцию заново, счётчик растёт. Срабатывание — повтор.',
+        },
+      };
+      const rubles = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB' });
+      const time = (iso) => (iso ? new Date(iso).toLocaleString('ru-RU') : '');
+      const $ = (id) => document.getElementById(id);
+
+      const el = (tag, text, className) => {
+        const node = document.createElement(tag);
+        if (text !== undefined) node.textContent = text;
+        if (className) node.className = className;
+        return node;
+      };
+
+      async function api(path, init) {
+        const response = await fetch(`/console/api${path}`, { cache: 'no-store', ...init });
+        if (response.status === 204) return null;
+        const body = await response.json().catch(() => null);
+        if (!response.ok) {
+          throw new Error(body?.message ?? `API пульта ответил ${response.status}`);
+        }
+        return body;
+      }
+
+      // Таблица перерисовывается только при изменении данных: фокус и выделение не сбиваются.
+      const shown = new Map();
+      function render(id, data, draw) {
+        const snapshot = JSON.stringify(data);
+        if (shown.get(id) === snapshot) return;
+        shown.set(id, snapshot);
+        draw(data);
+      }
+
+      function faultMarks(faults) {
+        const cell = el('td');
+        for (const kind of faults)
+          cell.append(el('span', FAULTS[kind]?.name ?? kind, 'fault-mark'), ' ');
+        return cell;
+      }
+
+      // Правила исполнителя.
+      function showRules(rules) {
+        const items = [
+          ['Лимит суммы', rubles.format(rules.amountLimitKopecks / 100)],
+          [
+            'Заблокированные получатели',
+            rules.blockedRecipientCodes.length > 0 ? rules.blockedRecipientCodes.join(', ') : 'нет',
+          ],
+          ['Исполнение через', `${rules.executionDelaySeconds} с после регистрации`],
+        ];
+        $('rules').replaceChildren(
+          ...items.map(([term, value]) => {
+            const item = el('div');
+            item.append(el('dt', `${term}:`), el('dd', value));
+            return item;
+          }),
+        );
+      }
+
+      // Сбои: включение и действующие.
+      const form = $('fault-form');
+      const field = form.elements;
+      field.kind.append(
+        ...Object.entries(FAULTS).map(([kind, { name }]) => {
+          const option = el('option', name);
+          option.value = kind;
+          return option;
+        }),
+      );
+      function showFaultFields() {
+        const fault = FAULTS[field.kind.value];
+        $('fault-hint').textContent = fault.hint;
+        $('delay-field').hidden = !fault.delayed;
+      }
+      field.kind.addEventListener('change', showFaultFields);
+      form.addEventListener('input', () => {
+        $('fault-error').textContent = '';
+      });
+      showFaultFields();
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const kind = field.kind.value;
+        const operationKey = field.operationKey.value.trim();
+        const count = field.count.value.trim();
+        const request = {
+          kind,
+          operationKey: operationKey === '' ? null : operationKey,
+          count: count === '' ? null : Number(count),
+          ...(FAULTS[kind].delayed && { delaySeconds: Number(field.delaySeconds.value) }),
+        };
+        try {
+          await api('/faults', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(request),
+          });
+          $('fault-error').textContent = '';
+          await refresh();
+        } catch (error) {
+          $('fault-error').textContent = error.message;
+        }
+      });
+
+      async function disable(path) {
+        try {
+          await api(path, { method: 'DELETE' });
+          $('fault-error').textContent = '';
+        } catch (error) {
+          $('fault-error').textContent = error.message;
+        }
+        await refresh();
+      }
+      $('disable-all').addEventListener('click', () => disable('/faults'));
+
+      function showFaults({ items }) {
+        $('faults').replaceChildren(
+          ...items.map((fault) => {
+            const tr = el('tr');
+            const off = el('button', 'Выключить');
+            off.type = 'button';
+            off.setAttribute('aria-label', `Выключить: ${FAULTS[fault.kind]?.name ?? fault.kind}`);
+            off.addEventListener('click', () => disable(`/faults/${fault.id}`));
+            const action = el('td');
+            action.append(off);
+            tr.append(
+              el('td', FAULTS[fault.kind]?.name ?? fault.kind),
+              fault.operationKey === null
+                ? el('td', 'все операции')
+                : el('td', fault.operationKey, 'key'),
+              el('td', fault.remaining === null ? 'до выключения' : String(fault.remaining), 'num'),
+              el('td', fault.delaySeconds === null ? '—' : `${fault.delaySeconds} с`, 'num'),
+              el('td', time(fault.enabledAt)),
+              action,
+            );
+            return tr;
+          }),
+        );
+        $('faults-status').textContent = items.length === 0 ? 'Сбоев нет' : '';
+        $('disable-all').hidden = items.length === 0;
+      }
+
+      // Операции, поиск и одна операция.
+      let selected = null;
+
+      function outcome(operation) {
+        if (operation.result) {
+          return `Платёжный документ ${operation.result.paymentDocumentNumber}, ${time(operation.result.executedAt)}`;
+        }
+        if (operation.rejection) return operation.rejection.message;
+        if (operation.executeAt) return `Исполнение в ${time(operation.executeAt)}`;
+        return 'Исполнение не запланировано';
+      }
+
+      function row(operation) {
+        const classes = [operation.executionCount > 1 ? 'repeated' : ''];
+        if (operation.operationKey === selected) classes.push('selected');
+        const tr = el('tr', undefined, classes.join(' ').trim());
+        const open = el('button', operation.operationKey, 'link key');
+        open.type = 'button';
+        open.setAttribute('aria-controls', 'details');
+        open.addEventListener('click', () => select(operation.operationKey));
+        const key = el('td');
+        key.append(open);
+        const recipient = el('td', operation.recipient.name);
+        recipient.append(el('div', operation.recipient.code, 'muted'));
+        const count = el('td', String(operation.executionCount), 'num count');
+        if (operation.executionCount > 1) count.title = 'Операция исполнена больше одного раза';
+        tr.append(
+          key,
+          recipient,
+          el('td', rubles.format(operation.amountKopecks / 100), 'num'),
+          el('td', STATES[operation.state] ?? operation.state),
+          count,
+          el('td', time(operation.registeredAt)),
+          el('td', outcome(operation)),
+        );
+        return tr;
+      }
+
+      function showOperations({ total, items }) {
+        $('operations').replaceChildren(...items.map(row));
+        const searching = $('search').value.trim() !== '';
+        const status = $('status');
+        status.className = 'status';
+        status.textContent =
+          total === 0
+            ? searching
+              ? 'Таких операций нет'
+              : 'Операций пока нет'
+            : total > items.length
+              ? `${searching ? 'Найдено' : 'Операций'}: ${total}, показаны последние ${items.length}`
+              : `${searching ? 'Найдено' : 'Операций'}: ${total}`;
+      }
+
+      function showDetails(operation) {
+        $('details').hidden = false;
+        $('details-title').textContent = `Операция ${operation.operationKey}`;
+        $('details-attempts').replaceChildren(
+          ...operation.attempts.map((attempt) => {
+            const tr = el('tr');
+            tr.append(
+              el('td', String(attempt.attemptNumber), 'num'),
+              el('td', attempt.attemptId, 'key'),
+              el('td', time(attempt.expiresAt)),
+              el('td', time(attempt.receivedAt)),
+              el('td', OUTCOMES[attempt.outcome] ?? attempt.outcome),
+              faultMarks(attempt.faults),
+            );
+            return tr;
+          }),
+        );
+        $('details-messages').replaceChildren(
+          ...operation.messages.map((message) => {
+            const tr = el('tr');
+            tr.append(
+              el('td', String(message.messageNumber), 'num'),
+              el('td', MESSAGE_KINDS[message.kind] ?? message.kind),
+              el('td', String(message.sendCount), 'num'),
+              el('td', message.deliveredAt ? time(message.deliveredAt) : 'нет'),
+              faultMarks(message.faults),
+              el('td', message.lastError ?? ''),
+            );
+            return tr;
+          }),
+        );
+      }
+
+      function select(operationKey) {
+        selected = operationKey;
+        shown.delete('operations');
+        shown.delete('details');
+        refresh();
+      }
+      $('details-close').addEventListener('click', () => {
+        selected = null;
+        $('details').hidden = true;
+        shown.delete('operations');
+        refresh();
+      });
+
+      let searchTimer;
+      $('search').addEventListener('input', () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(refresh, 300);
+      });
+
+      // Рисует и планирует следующий опрос только последний начатый опрос.
+      let pollTimer;
+      let generation = 0;
+      async function refresh() {
+        const mine = ++generation;
+        clearTimeout(pollTimer);
+        try {
+          const search = encodeURIComponent($('search').value.trim());
+          const [rules, operations, faults, details] = await Promise.all([
+            api('/settings'),
+            api(`/operations?limit=100&key=${search}`),
+            api('/faults'),
+            // Операции может уже не быть: состояние эмулятора сбросили.
+            selected === null ? null : api(`/operations/${selected}`).catch(() => null),
+          ]);
+          if (mine !== generation) return;
+          showRules(rules);
+          render('operations', operations, showOperations);
+          render('faults', faults, showFaults);
+          if (details === null) {
+            $('details').hidden = true;
+            shown.delete('details');
+          } else {
+            render('details', details, showDetails);
+          }
+        } catch {
+          if (mine !== generation) return;
+          const status = $('status');
+          status.className = 'status error';
+          status.textContent = 'Нет связи с эмулятором, пробуем снова';
+          shown.delete('operations');
+        }
+        pollTimer = setTimeout(refresh, POLL_MS);
+      }
+
+      refresh();
+    </script>
+  </body>
+</html>

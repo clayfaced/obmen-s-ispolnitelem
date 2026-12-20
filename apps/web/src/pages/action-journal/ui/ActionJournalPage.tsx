@@ -1,0 +1,110 @@
+import type { AuditEntry } from '@obmen/contracts';
+import { useQuery } from '@tanstack/react-query';
+import { ScrollTextIcon } from 'lucide-react';
+import { pollingUnless } from '@/shared/api';
+import { useListSearch } from '@/shared/lib/list-search';
+import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
+import { Button } from '@/shared/ui/button';
+import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from '@/shared/ui/empty';
+import { Freshness } from '@/shared/ui/freshness';
+import { useRowExpansion } from '@/shared/ui/row-expansion';
+import {
+  ServerTable,
+  ServerTablePagination,
+  useServerTable,
+  useServerTablePages,
+} from '@/shared/ui/server-table';
+import { actionJournalQuery } from '../api/action-journal';
+import { hasFilters, journalSearchCodec, NO_FILTERS, toApiQuery } from '../model/journal-search';
+import { EntryDetails } from './EntryDetails';
+import { JournalFilters } from './JournalFilters';
+import { journalColumns } from './journal-columns';
+
+const NO_ROWS: AuditEntry[] = [];
+
+const rowId = (entry: AuditEntry) => entry.id;
+
+/**
+ * «Журнал действий» (ADR-0014): все записи по всем объектам, только для
+ * чтения, новые первыми. Фильтры — панелью над таблицей: автор (с «Системой»), вид действия,
+ * период; они и страница — в адресе. Щелчок по строке или Enter на времени раскрывает запись
+ * целиком. Пока запись раскрыта, журнал не опрашивается: новые записи сверху не сдвигают её
+ * со страницы.
+ */
+export function ActionJournalPage() {
+  const { search, update, setFilters } = useListSearch(journalSearchCodec);
+  const apiQuery = toApiQuery(search);
+  // Раскрытая запись — на той странице журнала, где её раскрыли: другие фильтры, страница
+  // или «назад» сворачивают её, и опрос продолжается.
+  const expansion = useRowExpansion({ scope: apiQuery });
+
+  const journal = useQuery({
+    ...actionJournalQuery(apiQuery),
+    ...pollingUnless(expansion.openId !== null),
+  });
+
+  const total = journal.data?.total;
+  const table = useServerTable({
+    columns: journalColumns,
+    data: journal.data?.items ?? NO_ROWS,
+    rowCount: total ?? 0,
+    getRowId: rowId,
+    ...useServerTablePages(search, update, total),
+  });
+
+  const filtered = hasFilters(search);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h1 className="type-page-title font-semibold">Журнал действий</h1>
+        <Freshness
+          updatedAt={journal.dataUpdatedAt}
+          failed={journal.isRefetchError}
+          error={journal.error}
+        />
+      </div>
+
+      <JournalFilters filters={search} onChange={setFilters} />
+
+      <div className="flex flex-col gap-3">
+        {journal.isLoadingError ? (
+          <ApiErrorAlert error={journal.error} onRetry={() => void journal.refetch()} />
+        ) : (
+          <>
+            <div className="rounded-lg border">
+              <ServerTable
+                table={table}
+                label="Журнал действий"
+                loading={journal.isPending}
+                pending={journal.isPlaceholderData}
+                expansion={expansion}
+                renderDetails={(entry) => <EntryDetails entry={entry} />}
+                empty={
+                  <Empty>
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <ScrollTextIcon />
+                      </EmptyMedia>
+                      <EmptyTitle>{filtered ? 'Ничего не найдено' : 'Записей пока нет'}</EmptyTitle>
+                    </EmptyHeader>
+                    {filtered && (
+                      <EmptyContent>
+                        <Button variant="secondary" onClick={() => setFilters(NO_FILTERS)}>
+                          Сбросить фильтры
+                        </Button>
+                      </EmptyContent>
+                    )}
+                  </Empty>
+                }
+              />
+            </div>
+            {total !== undefined && total > 0 && (
+              <ServerTablePagination table={table} total={total} />
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

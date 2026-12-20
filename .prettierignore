@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+e2e/test-results/
+e2e/playwright-report/
+package-lock.json
+**/schema.generated.ts
+# Документы (ADR, глоссарий, README) пишутся и форматируются вручную.
+*.md
+# Локальные файлы инструментов разработки, в git не попадают.
+.impeccable/

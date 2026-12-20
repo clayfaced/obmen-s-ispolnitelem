@@ -1,0 +1,337 @@
+import {
+  RECONCILIATION_INTERRUPTED_AFTER_MINUTES,
+  type ReconciliationMismatch,
+  type ReconciliationRun,
+} from '@obmen/contracts';
+import { useQuery } from '@tanstack/react-query';
+import { cn } from 'cn';
+import { CircleAlertIcon, CircleCheckIcon, PlayIcon, TriangleAlertIcon } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { RunStateBadge } from '@/entities/reconciliation-run';
+import { ApiError, pollingUnless, reconciliationRunQuery } from '@/shared/api';
+import { routes } from '@/shared/config/routes';
+import { formatPeriod } from '@/shared/lib/period';
+import { useSearchState } from '@/shared/lib/use-search-state';
+import { RailLayout } from '@/shared/ui/category-rail';
+import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
+import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
+import { buttonVariants } from '@/shared/ui/button';
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/shared/ui/empty';
+import { Freshness } from '@/shared/ui/freshness';
+import { Moment } from '@/shared/ui/moment';
+import { useRowExpansion } from '@/shared/ui/row-expansion';
+import {
+  ServerTable,
+  ServerTablePagination,
+  useServerTable,
+  useServerTablePages,
+} from '@/shared/ui/server-table';
+import { Skeleton } from '@/shared/ui/skeleton';
+import { Spinner } from '@/shared/ui/spinner';
+import { type MismatchResolveOutcome, useResolveMismatch } from '../model/resolve-mismatch';
+import { type RunSearch, runSearchCodec } from '../model/run-search';
+import { MismatchCategoryRail } from './MismatchCategoryRail';
+import { MismatchDetails } from './MismatchDetails';
+import { mismatchColumns } from './mismatch-columns';
+
+const rowId = (mismatch: ReconciliationMismatch) => mismatch.id;
+
+/**
+ * Страница запуска сверки (ADR-0009, ADR-0014): кто и за какой период
+ * запустил сверку, итог по категориям колонкой слева, несовпадения плотной таблицей —
+ * критические первыми и отмечены. Щелчок по строке или Enter на номере задания раскрывает
+ * несовпадение: обе стороны, как их увидела сверка, и разбор; неразобранное расхождение
+ * отмечается разобранным тут же. Категория и страница — в адресе; `?record=` раскрывает
+ * расхождение записи очереди, из которой пришёл оператор.
+ */
+export function ReconciliationRunPage() {
+  const { id = '' } = useParams();
+  // Несовпадение, к которому пишут комментарий. Пока форма открыта, запуск не перечитывается:
+  // версия карточки задания у несовпадения остаётся той, что видел оператор, и «Задание
+  // изменилось» сработает (ADR-0013). Форма есть, пока расхождение не разобрано.
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const query = useQuery({
+    ...reconciliationRunQuery(id),
+    ...pollingUnless<ReconciliationRun>(
+      (run) =>
+        run?.mismatches.some(
+          (mismatch) => mismatch.id === resolvingId && mismatch.record?.resolution === null,
+        ) === true,
+    ),
+  });
+
+  if (query.isPending) return <RunSkeleton />;
+  if (query.isLoadingError) {
+    if (query.error instanceof ApiError && query.error.status === 404) return <RunNotFound />;
+    return <ApiErrorAlert error={query.error} onRetry={() => void query.refetch()} />;
+  }
+  return (
+    <RunView
+      key={query.data.id}
+      run={query.data}
+      updatedAt={query.dataUpdatedAt}
+      failed={query.isRefetchError}
+      error={query.error}
+      resolvingId={resolvingId}
+      onResolvingChange={setResolvingId}
+    />
+  );
+}
+
+function RunView({
+  run,
+  updatedAt,
+  failed,
+  error,
+  resolvingId,
+  onResolvingChange,
+}: {
+  run: ReconciliationRun;
+  updatedAt: number;
+  failed: boolean;
+  error: unknown;
+  resolvingId: string | null;
+  onResolvingChange: (id: string | null) => void;
+}) {
+  const [search, update] = useSearchState(runSearchCodec);
+  const [refusal, setRefusal] = useState<{ id: string; message: string } | null>(null);
+  const resolve = useResolveMismatch(run.id);
+  const expansion = useRowExpansion({
+    initialId: openedFrom(run, search),
+    onToggle: useCallback(() => {
+      setRefusal(null);
+      onResolvingChange(null);
+    }, [onResolvingChange]),
+  });
+
+  // Пришли к расхождению записи очереди: его страница таблицы, а параметр из адреса — прочь.
+  useEffect(() => {
+    if (search.record === null) return;
+    const target = run.mismatches.find((mismatch) => mismatch.record?.id === search.record);
+    const inCategory = target !== undefined && search.category === target.category;
+    const rows = inCategory
+      ? run.mismatches.filter((mismatch) => mismatch.category === search.category)
+      : run.mismatches;
+    const index = target === undefined ? -1 : rows.indexOf(target);
+    update(
+      {
+        record: null,
+        ...(index === -1
+          ? {}
+          : {
+              category: inCategory ? search.category : null,
+              page: Math.floor(index / search.size) + 1,
+            }),
+      },
+      { replace: true },
+    );
+  }, [search.record, search.category, search.size, run.mismatches, update]);
+
+  // Раскрытое при открытии расхождение — на виду, когда его страница таблицы на экране.
+  const reveal = useRef(expansion.openId);
+  useEffect(() => {
+    const element =
+      reveal.current === null
+        ? null
+        : document.getElementById(expansion.detailsIdOf(reveal.current));
+    if (element === null) return;
+    reveal.current = null;
+    element.scrollIntoView({ block: 'center' });
+  }, [expansion, search.page, search.category]);
+
+  const rows = useMemo(
+    () =>
+      search.category === null
+        ? run.mismatches
+        : run.mismatches.filter((mismatch) => mismatch.category === search.category),
+    [run.mismatches, search.category],
+  );
+  const { page, size } = search;
+  const pageRows = useMemo(() => rows.slice((page - 1) * size, page * size), [rows, page, size]);
+
+  const settle = (mismatch: ReconciliationMismatch, outcome: MismatchResolveOutcome) => {
+    if (outcome.ok) {
+      onResolvingChange(null);
+      setRefusal(null);
+      // Кнопка формы, на которой был фокус, исчезает: фокус — на строку, она остаётся раскрытой.
+      expansion.focusToggle(mismatch.id);
+    } else {
+      setRefusal({ id: mismatch.id, message: outcome.message });
+    }
+  };
+
+  const showCategory = search.category === null;
+  const columns = useMemo(() => mismatchColumns(showCategory), [showCategory]);
+  const table = useServerTable({
+    columns,
+    data: pageRows,
+    rowCount: rows.length,
+    getRowId: rowId,
+    ...useServerTablePages(search, update, rows.length),
+  });
+
+  return (
+    <div className="flex flex-col gap-4">
+      <RunHeader run={run} updatedAt={updatedAt} failed={failed} error={error} />
+      <RunStateNotice run={run} />
+
+      <RailLayout>
+        <MismatchCategoryRail run={run} search={search} />
+
+        <div className="flex min-w-0 flex-col gap-3">
+          <div className="rounded-lg border">
+            <ServerTable
+              table={table}
+              label="Несовпадения сверки"
+              loading={false}
+              pending={false}
+              expansion={expansion}
+              renderDetails={(mismatch) => (
+                <MismatchDetails
+                  mismatch={mismatch}
+                  resolving={resolvingId === mismatch.id}
+                  pending={resolve.isPending}
+                  refusal={refusal?.id === mismatch.id ? refusal.message : null}
+                  onStartResolve={() => {
+                    setRefusal(null);
+                    onResolvingChange(mismatch.id);
+                  }}
+                  onResolve={(comment) =>
+                    resolve.mutate(
+                      { mismatch, comment },
+                      { onSuccess: (outcome) => settle(mismatch, outcome) },
+                    )
+                  }
+                  onCancel={() => onResolvingChange(null)}
+                />
+              )}
+              empty={
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <CircleCheckIcon />
+                    </EmptyMedia>
+                    <EmptyTitle>
+                      {run.state === 'completed' ? 'Несовпадений нет' : 'Несовпадений не найдено'}
+                    </EmptyTitle>
+                  </EmptyHeader>
+                </Empty>
+              }
+            />
+          </div>
+          {rows.length > 0 && <ServerTablePagination table={table} total={rows.length} />}
+        </div>
+      </RailLayout>
+    </div>
+  );
+}
+
+/** Расхождение записи очереди из адреса, раскрытое при открытии страницы. */
+function openedFrom(run: ReconciliationRun, search: RunSearch): string | null {
+  if (search.record === null) return null;
+  return run.mismatches.find((mismatch) => mismatch.record?.id === search.record)?.id ?? null;
+}
+
+/** Период запуска днями: конец периода не входит в него, последний день — накануне. */
+function periodOf(run: ReconciliationRun): string {
+  return formatPeriod({ from: new Date(run.from), to: new Date(Date.parse(run.to) - 1) });
+}
+
+function RunHeader({
+  run,
+  updatedAt,
+  failed,
+  error,
+}: {
+  run: ReconciliationRun;
+  updatedAt: number;
+  failed: boolean;
+  error: unknown;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h1 className="type-page-title font-semibold">Сверка за {periodOf(run)}</h1>
+        <RunStateBadge run={run} />
+        <Freshness updatedAt={updatedAt} failed={failed} error={error} />
+        <Link
+          to={routes.operator.reconciliation}
+          className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'sm:ml-auto')}
+        >
+          <PlayIcon data-icon="inline-start" />
+          Новая сверка
+        </Link>
+      </div>
+      <p className="text-sm text-muted-foreground">
+        Запустил {run.startedBy.name} <Moment at={run.startedAt} />
+        {run.finishedAt !== null && (
+          <>
+            , закончена <Moment at={run.finishedAt} />
+          </>
+        )}
+      </p>
+    </div>
+  );
+}
+
+/** Сверка ещё идёт, не завершена или прервана: что это значит для итогов. */
+function RunStateNotice({ run }: { run: ReconciliationRun }) {
+  switch (run.state) {
+    case 'completed':
+      return null;
+    case 'running':
+      return (
+        <Alert>
+          <Spinner />
+          <AlertTitle>Сверка идёт: итоги появятся, когда она закончится</AlertTitle>
+        </Alert>
+      );
+    case 'failed':
+      return (
+        <Alert variant="destructive">
+          <CircleAlertIcon />
+          <AlertTitle>Сверка не завершена</AlertTitle>
+          {run.error !== null && <AlertDescription>{run.error}</AlertDescription>}
+        </Alert>
+      );
+    case 'interrupted':
+      return (
+        <Alert variant="warning">
+          <TriangleAlertIcon />
+          <AlertTitle>
+            Сверка прервана: она не закончилась за {RECONCILIATION_INTERRUPTED_AFTER_MINUTES} минут
+          </AlertTitle>
+          <AlertDescription>
+            Найденное до остановки — ниже. Чтобы получить итоги, запустите сверку снова.
+          </AlertDescription>
+        </Alert>
+      );
+  }
+}
+
+function RunNotFound() {
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <h1 className="type-page-title font-semibold">Запуск сверки не найден</h1>
+      <Link
+        to={routes.operator.reconciliation}
+        className={cn(buttonVariants({ variant: 'secondary' }))}
+      >
+        К сверке
+      </Link>
+    </div>
+  );
+}
+
+function RunSkeleton() {
+  return (
+    <div className="flex flex-col gap-4" aria-busy>
+      <Skeleton className="h-7 w-72" />
+      <RailLayout>
+        <Skeleton className="h-48" />
+        <Skeleton className="h-48" />
+      </RailLayout>
+    </div>
+  );
+}
