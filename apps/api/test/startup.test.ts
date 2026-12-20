@@ -1,9 +1,14 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApiApp } from '../src/api-app.js';
 import { http } from './support/http.js';
 import { startEntrypoint } from './support/run-entrypoint.js';
 import { testSettings } from './support/settings.js';
 import { createTestDatabase, type TestDatabase } from './support/test-database.js';
+import { UNTIL } from './support/wait.js';
 
 const baseEnv = {
   APP_PROFILE: 'demo',
@@ -97,6 +102,25 @@ describe('Запуск процессов пакета API', () => {
         service: 'worker',
         worker: { pollIntervalMs: 1000, batchSize: 10, concurrency: 10, leaseSeconds: 30 },
       });
+    });
+
+    it('фоновый процесс отмечает каждый цикл в файле проверки живости', async () => {
+      const heartbeat = join(tmpdir(), `worker-heartbeat-${randomUUID()}`);
+      const worker = startEntrypoint('src/worker.ts', {
+        ...baseEnv,
+        DATABASE_URL: testDb.url,
+        WORKER_POLL_INTERVAL_MS: '100',
+        WORKER_HEARTBEAT_FILE: heartbeat,
+      });
+      try {
+        await worker.waitForLog((record) => record.msg === 'Фоновый процесс запущен');
+        const first = await vi.waitFor(() => statSync(heartbeat).mtimeMs, UNTIL);
+        await vi.waitFor(() => expect(statSync(heartbeat).mtimeMs).toBeGreaterThan(first), UNTIL);
+      } finally {
+        worker.kill();
+        await worker.exited;
+        rmSync(heartbeat, { force: true });
+      }
     });
 
     // На Windows сигналы не доставляются процессу: kill() завершает его сразу.

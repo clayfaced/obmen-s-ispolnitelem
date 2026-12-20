@@ -47,6 +47,7 @@ describe('Настройки', () => {
       batchSize: 10,
       concurrency: 10,
       leaseSeconds: 30,
+      heartbeatFile: null,
     });
     expect(settings.executor.timeoutMs).toBe(10_000);
   });

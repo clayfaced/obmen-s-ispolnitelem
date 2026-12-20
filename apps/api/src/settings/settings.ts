@@ -36,6 +36,11 @@ export interface WorkerSettings {
   concurrency: number;
   /** Аренда задания на время обмена. */
   leaseSeconds: number;
+  /**
+   * Файл проверки живости: процесс обновляет его после каждого удачного цикла, compose смотрит
+   * на время изменения. null — не вести.
+   */
+  heartbeatFile: string | null;
 }
 
 export interface Settings {
@@ -135,6 +140,7 @@ export function loadSettings(env: Env): Settings {
       batchSize: read.positiveInt('WORKER_BATCH_SIZE', 10),
       concurrency: read.positiveInt('WORKER_CONCURRENCY', 10),
       leaseSeconds: read.positiveInt('LEASE_SECONDS', 30),
+      heartbeatFile: read.text('WORKER_HEARTBEAT_FILE', '') || null,
     },
     session: {
       idleTimeoutSeconds: read.positiveInt('SESSION_IDLE_TIMEOUT_SECONDS', 8 * 60 * 60),
