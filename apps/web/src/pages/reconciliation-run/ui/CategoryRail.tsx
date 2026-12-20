@@ -6,73 +6,44 @@ import {
   type ReconciliationRun,
   WARNING_MISMATCH_CATEGORIES,
 } from '@obmen/contracts';
-import { cn } from 'cn';
 import { LayersIcon, TriangleAlertIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { Link } from 'react-router';
 import { reconciliationRunPath } from '@/shared/config/routes';
+import { CategoryRail as Rail, RailItem } from '@/shared/ui/category-rail';
 import { type RunSearch, searchWithCategory } from '../model/run-search';
-
-const LINK =
-  'flex items-center gap-2 rounded-md px-2 py-1.5 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-foreground';
 
 const countFormat = new Intl.NumberFormat('ru-RU');
 
 /**
  * Итог по категориям колонкой слева (вариант C этапа 6): каждая категория несовпадений — фильтр
  * таблицы с числом. Критические отмечены красным знаком, с предупреждением о двойной выплате —
- * тем же знаком цветом текста: заметно, но не как критическое. Ниже — сколько совпало и сколько
+ * тем же знаком янтарным (DESIGN.md: янтарный — значкам предупреждения): заметно, но не как критическое. Ниже — сколько совпало и сколько
  * сверено. Уже 1280 px колонка становится строкой над таблицей. Фильтр — ссылка: он лежит в адресе.
  */
 export function CategoryRail({ run, search }: { run: ReconciliationRun; search: RunSearch }) {
   const counts = countByCategory(run);
   const path = reconciliationRunPath(run.id);
-  const item = (
-    category: MismatchCategory | null,
-    label: string,
-    count: number,
-    icon: ReactNode,
-  ) => {
-    const active = search.category === category;
-    return (
-      <Link
-        key={category ?? 'all'}
-        to={path + searchWithCategory(search, category)}
-        aria-current={active ? 'true' : undefined}
-        className={cn(
-          LINK,
-          active ? 'bg-muted font-medium' : 'hover:bg-muted/60',
-          count === 0 && !active && 'text-muted-foreground',
-        )}
-      >
-        {icon}
-        <span className="min-w-0 leading-tight">{label}</span>
-        <span className="ml-auto pl-1 tabular-nums">{countFormat.format(count)}</span>
-      </Link>
-    );
-  };
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <nav
-        aria-label="Итог сверки"
-        className="flex flex-wrap items-center gap-1 text-sm xl:flex-col xl:items-stretch xl:gap-0.5"
-      >
-        {item(
-          null,
-          'Все несовпадения',
-          run.mismatches.length,
-          <LayersIcon className="size-4 shrink-0" aria-hidden />,
-        )}
-        {MISMATCH_CATEGORIES.map((category) =>
-          item(
-            category,
-            RECONCILIATION_CATEGORY_LABELS[category],
-            counts[category],
-            <CategoryMark category={category} />,
-          ),
-        )}
-      </nav>
+      <Rail label="Итог сверки">
+        <RailItem
+          icon={<LayersIcon aria-hidden />}
+          label="Все несовпадения"
+          count={run.mismatches.length}
+          to={path + searchWithCategory(search, null)}
+          active={search.category === null}
+        />
+        {MISMATCH_CATEGORIES.map((category) => (
+          <RailItem
+            key={category}
+            icon={<CategoryMark category={category} />}
+            label={RECONCILIATION_CATEGORY_LABELS[category]}
+            count={counts[category]}
+            to={path + searchWithCategory(search, category)}
+            active={search.category === category}
+          />
+        ))}
+      </Rail>
       {run.totals !== null && (
         <dl className="grid max-w-xs grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 px-2 text-sm text-muted-foreground xl:max-w-none">
           <dt>{RECONCILIATION_CATEGORY_LABELS.match}</dt>
@@ -90,10 +61,10 @@ export function CategoryRail({ run, search }: { run: ReconciliationRun; search: 
 /** Отметка категории: критическая, с предупреждением о двойной выплате или никакой. */
 function CategoryMark({ category }: { category: MismatchCategory }) {
   if (CRITICAL_MISMATCH_CATEGORIES.includes(category)) {
-    return <TriangleAlertIcon className="size-4 shrink-0 text-destructive" aria-label="Критично" />;
+    return <TriangleAlertIcon className="text-destructive" aria-label="Критично" />;
   }
   if (WARNING_MISMATCH_CATEGORIES.includes(category)) {
-    return <TriangleAlertIcon className="size-4 shrink-0" aria-label="Возможна двойная выплата" />;
+    return <TriangleAlertIcon className="text-warning" aria-label="Возможна двойная выплата" />;
   }
   return <span className="size-4 shrink-0" aria-hidden />;
 }
