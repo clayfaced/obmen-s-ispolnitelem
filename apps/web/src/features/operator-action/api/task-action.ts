@@ -107,6 +107,20 @@ export function useTaskAction(): (request: TaskActionRequest) => Promise<TaskAct
   );
 }
 
+/** Что сказать оператору, если действие не выполнено: текст отказа API или общий. */
+export function refusalMessage(error: unknown): string {
+  return error instanceof ApiError ? error.message : 'Что-то пошло не так';
+}
+
+/** Очередь и счётчики навигации перечитываются: действие могло убрать строку из очереди. */
+export function useRefreshOperatorQueue(): () => void {
+  const queryClient = useQueryClient();
+  return useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: operatorQueueQuery.queryKey });
+    void queryClient.invalidateQueries({ queryKey: operatorCountersQuery.queryKey });
+  }, [queryClient]);
+}
+
 /**
  * Итог действия над заданием `number` по его запросу, который даёт новую карточку и строку
  * итога, — общий для всех действий оператора, в том числе «Отметить разобранным» запись очереди:
@@ -123,14 +137,11 @@ export function useSettleTaskAction(): (
   request: Promise<TaskActionDone>,
 ) => Promise<TaskActionResult> {
   const queryClient = useQueryClient();
+  const refreshQueue = useRefreshOperatorQueue();
 
   return useCallback(
     async (number, request) => {
       const cardKey = operatorTaskCardQuery(number).queryKey;
-      const refreshQueue = () => {
-        void queryClient.invalidateQueries({ queryKey: operatorQueueQuery.queryKey });
-        void queryClient.invalidateQueries({ queryKey: operatorCountersQuery.queryKey });
-      };
       try {
         const done = await request;
         queryClient.setQueryData(cardKey, done.card);
@@ -152,12 +163,9 @@ export function useSettleTaskAction(): (
           };
         }
         void queryClient.invalidateQueries({ queryKey: cardKey });
-        return {
-          kind: 'refused',
-          message: error instanceof ApiError ? error.message : 'Что-то пошло не так',
-        };
+        return { kind: 'refused', message: refusalMessage(error) };
       }
     },
-    [queryClient],
+    [queryClient, refreshQueue],
   );
 }

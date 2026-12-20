@@ -1,4 +1,8 @@
-export { type ResolveRecordRequest, useResolveRecord } from './api/resolve-record';
+export {
+  type ResolveRecordRequest,
+  useResolveRecord,
+  useResolveRecordWithoutTask,
+} from './api/resolve-record';
 export {
   type RoutedTaskAction,
   type TaskActionRequest,

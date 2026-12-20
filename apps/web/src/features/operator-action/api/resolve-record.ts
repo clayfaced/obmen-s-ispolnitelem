@@ -2,7 +2,17 @@ import { operatorTaskCardSchema, queueRecordResolutionSchema } from '@obmen/cont
 import { useMutation } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { apiRequest } from '@/shared/api';
-import { type TaskActionResult, useSettleTaskAction } from './task-action';
+import {
+  refusalMessage,
+  type TaskActionResult,
+  useRefreshOperatorQueue,
+  useSettleTaskAction,
+} from './task-action';
+
+/** `POST /api/operator/queue-records/{id}/resolve` — и для записи на задании, и без задания. */
+function resolvePath(recordId: string): string {
+  return `/api/operator/queue-records/${encodeURIComponent(recordId)}/resolve`;
+}
 
 /** Ответ на разбор записи на задании: карточка в нём есть всегда. */
 const resolvedOnTaskSchema = queueRecordResolutionSchema.extend({ card: operatorTaskCardSchema });
@@ -24,11 +34,7 @@ export function useResolveRecord(): (request: ResolveRecordRequest) => Promise<T
   const settle = useSettleTaskAction();
   const { mutateAsync } = useMutation({
     mutationFn: ({ recordId, body }: ResolveRecordRequest) =>
-      apiRequest(`/api/operator/queue-records/${encodeURIComponent(recordId)}/resolve`, {
-        method: 'POST',
-        body,
-        schema: resolvedOnTaskSchema,
-      }),
+      apiRequest(resolvePath(recordId), { method: 'POST', body, schema: resolvedOnTaskSchema }),
   });
 
   return useCallback(
@@ -42,5 +48,41 @@ export function useResolveRecord(): (request: ResolveRecordRequest) => Promise<T
         })),
       ),
     [mutateAsync, settle],
+  );
+}
+
+/** Итог разбора записи без задания: карточки у неё нет. */
+export type ResolveWithoutTaskResult = { kind: 'done' } | { kind: 'refused'; message: string };
+
+/**
+ * «Отметить разобранным» расхождение по операции, которой у нас нет: только комментарий,
+ * версии карточки нет. Очередь и счётчики перечитываются в любом случае.
+ */
+export function useResolveRecordWithoutTask(): (
+  recordId: string,
+  comment: string,
+) => Promise<ResolveWithoutTaskResult> {
+  const refreshQueue = useRefreshOperatorQueue();
+  const { mutateAsync } = useMutation({
+    mutationFn: ({ recordId, comment }: { recordId: string; comment: string }) =>
+      apiRequest(resolvePath(recordId), {
+        method: 'POST',
+        body: { comment },
+        schema: queueRecordResolutionSchema,
+      }),
+  });
+
+  return useCallback(
+    async (recordId, comment) => {
+      try {
+        await mutateAsync({ recordId, comment });
+        return { kind: 'done' };
+      } catch (error) {
+        return { kind: 'refused', message: refusalMessage(error) };
+      } finally {
+        refreshQueue();
+      }
+    },
+    [mutateAsync, refreshQueue],
   );
 }
