@@ -1,15 +1,24 @@
 import {
   DEFAULT_OPERATOR_TASK_SORT,
-  DEFAULT_PAGE_SIZE,
   type OperatorTaskSortField,
   operatorTaskListQuerySchema,
-  type PageSize,
-  type SortParam,
   type TaskStatus,
   taskNumberParamSchema,
   type TechState,
 } from '@obmen/contracts';
-import { type DayPeriod, formatDay, parseDay, periodToInstants } from '@/shared/lib/period';
+import {
+  type ListPaging,
+  readListPaging,
+  writeListPaging,
+  writeListPagingToApi,
+} from '@/shared/lib/list-search';
+import {
+  type DayPeriod,
+  EMPTY_PERIOD,
+  readPeriodParams,
+  writePeriodParams,
+  writePeriodToApi,
+} from '@/shared/lib/period';
 import { readParam as read, type SearchCodec } from '@/shared/lib/use-search-state';
 
 /** Фильтры над таблицей «Всех заданий». */
@@ -27,11 +36,8 @@ export interface OperatorTasksFilters {
 }
 
 /** Всё, что задаёт страницу списка: фильтры, сортировка и страница. Хранится в адресе. */
-export interface OperatorTasksSearch extends OperatorTasksFilters {
-  page: number;
-  size: PageSize;
-  sort: SortParam<OperatorTaskSortField>;
-}
+export interface OperatorTasksSearch
+  extends OperatorTasksFilters, ListPaging<OperatorTaskSortField> {}
 
 const params = operatorTaskListQuerySchema.shape;
 
@@ -67,35 +73,23 @@ export const operatorTasksSearchCodec: SearchCodec<OperatorTasksSearch> = {
   read(search) {
     const statuses = search.getAll('status');
     const techStates = search.getAll('techState');
-    let from = parseDay(search.get('from'));
-    let to = parseDay(search.get('to'));
-    if (from !== null && to !== null && from > to) [from, to] = [to, from];
     return {
       numberOrKey: (search.get('numberOrKey') ?? '').trim().slice(0, 100),
       initiatorId: read(params.initiatorId, search.get('initiatorId')) ?? null,
       recipient: read(params.recipient, search.get('recipient')) ?? '',
       status: read(params.status, statuses.length > 0 ? statuses : null) ?? [],
       techState: read(params.techState, techStates.length > 0 ? techStates : null) ?? [],
-      period: { from, to },
+      period: readPeriodParams(search),
       closedByOperator: read(params.closedByOperator, search.get('closedByOperator')) ?? false,
-      page: read(params.page, search.get('page')) ?? 1,
-      size: read(params.size, search.get('size')) ?? DEFAULT_PAGE_SIZE,
-      sort: read(params.sort, search.get('sort')) ?? DEFAULT_OPERATOR_TASK_SORT,
+      ...readListPaging(search, params, DEFAULT_OPERATOR_TASK_SORT),
     };
   },
   write(state) {
     const search = new URLSearchParams();
     if (state.numberOrKey !== '') search.set('numberOrKey', state.numberOrKey);
-    if (state.initiatorId !== null) search.set('initiatorId', String(state.initiatorId));
-    if (state.recipient !== '') search.set('recipient', state.recipient);
-    for (const status of state.status) search.append('status', status);
-    for (const techState of state.techState) search.append('techState', techState);
-    if (state.period.from !== null) search.set('from', formatDay(state.period.from));
-    if (state.period.to !== null) search.set('to', formatDay(state.period.to));
-    if (state.closedByOperator) search.set('closedByOperator', 'true');
-    if (state.sort !== DEFAULT_OPERATOR_TASK_SORT) search.set('sort', state.sort);
-    if (state.size !== DEFAULT_PAGE_SIZE) search.set('size', String(state.size));
-    if (state.page !== 1) search.set('page', String(state.page));
+    writeFilters(search, state);
+    writePeriodParams(search, state.period);
+    writeListPaging(search, state, DEFAULT_OPERATOR_TASK_SORT);
     return search;
   },
 };
@@ -110,18 +104,19 @@ export function toApiQuery(state: OperatorTasksSearch): string | null {
   if (numberOrKey.kind === 'invalid') return null;
   if (numberOrKey.kind === 'number') search.set('number', String(numberOrKey.number));
   if (numberOrKey.kind === 'operationKey') search.set('operationKey', numberOrKey.operationKey);
+  writeFilters(search, state);
+  writePeriodToApi(search, state.period);
+  writeListPagingToApi(search, state);
+  return search.toString();
+}
+
+/** Фильтры, кроме строки поиска номера или ключа и периода, — одинаково в адрес и в API. */
+function writeFilters(search: URLSearchParams, state: OperatorTasksFilters): void {
   if (state.initiatorId !== null) search.set('initiatorId', String(state.initiatorId));
   if (state.recipient !== '') search.set('recipient', state.recipient);
   for (const status of state.status) search.append('status', status);
   for (const techState of state.techState) search.append('techState', techState);
-  const { from, to } = periodToInstants(state.period);
-  if (from !== undefined) search.set('from', from);
-  if (to !== undefined) search.set('to', to);
   if (state.closedByOperator) search.set('closedByOperator', 'true');
-  search.set('page', String(state.page));
-  search.set('size', String(state.size));
-  search.set('sort', state.sort);
-  return search.toString();
 }
 
 /** Задан ли хоть один фильтр: от этого зависит, что сказать при пустом списке. */
@@ -144,6 +139,6 @@ export const NO_FILTERS: OperatorTasksFilters = {
   recipient: '',
   status: [],
   techState: [],
-  period: { from: null, to: null },
+  period: EMPTY_PERIOD,
   closedByOperator: false,
 };
