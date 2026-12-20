@@ -1,6 +1,7 @@
 import { AUDIT_ACTOR_GROUPS, type AuditActorFilter, type AuditActorGroup } from '@obmen/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
+import { SYSTEM_ACTOR } from '@/shared/lib/format';
 import {
   Select,
   SelectContent,
@@ -17,7 +18,7 @@ import { auditActorsQuery } from '../api/action-journal';
 const ALL = 'all';
 
 const GROUP_LABELS: Record<AuditActorGroup, string> = {
-  system: 'Система',
+  system: SYSTEM_ACTOR,
   operators: 'Все операторы',
   initiators: 'Все инициаторы',
 };

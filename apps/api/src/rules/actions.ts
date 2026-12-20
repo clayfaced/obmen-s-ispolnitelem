@@ -54,6 +54,14 @@ const RESUME_REFUSAL = 'Возобновить можно только зада�
 const RESOLVE_REFUSAL =
   'Отмечать нечего. «Долго не доставляется», «Нет результата» и «Ошибка формата» снимаются сами, когда причина исчезает. Разбирать вручную нужно только противоречия, сведения после закрытия и расхождения.';
 
+/**
+ * Отказ повторному «Отметить разобранным» — записи очереди или неразобранному сообщению:
+ * кто уже отметил. Разбор не перезаписывается.
+ */
+export function alreadyResolvedRefusal(resolvedBy: string): string {
+  return `Уже отмечено разобранным: ${resolvedBy}.`;
+}
+
 /** Почему действие недоступно, текстом для оператора; null — доступно. */
 function refusal(
   task: TaskRules,
@@ -197,6 +205,6 @@ export function applyOperatorAction(
       };
     }
     case 'resolve':
-      return { ok: true, decision: decide(task, task, now, { queueRecordsResolved: true }) };
+      return { ok: true, decision: decide(task, task, now, { queueRecordsChanged: true }) };
   }
 }

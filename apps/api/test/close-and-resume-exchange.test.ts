@@ -1,8 +1,7 @@
-import { type OperatorTaskCard, operatorTaskCardSchema } from '@obmen/contracts';
+import { operatorTaskCardSchema } from '@obmen/contracts';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { emulatorConsole } from './support/emulator-console.js';
+import { attemptsOf } from './support/card-journal.js';
 import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
-import { http } from './support/http.js';
 import { UNTIL } from './support/wait.js';
 
 /** Сколько эмулятор держит попытку, которая успевает до срока, с. */
@@ -26,7 +25,7 @@ describe('«Считать выполненным» и «Возобновить 
   });
 
   afterEach(async () => {
-    await emulatorConsole(stand.executorUrl).disableFaults();
+    await stand.emulatorConsole.disableFaults();
     // Срок попытки у фоновых процессов каждой проверки свой: следующей они не достаются.
     for (const worker of stand.workers) worker.kill('SIGKILL');
     await Promise.all(stand.workers.map((worker) => worker.exited));
@@ -46,10 +45,6 @@ describe('«Считать выполненным» и «Возобновить 
     return { number: card.number, key: await stand.operationKey(card.number) };
   }
 
-  function attemptsOf(card: OperatorTaskCard) {
-    return card.journal.flatMap((entry) => (entry.type === 'attempt' ? [entry] : []));
-  }
-
   /** Ждёт, пока фоновый процесс начнёт попытку: она в пути, исход ещё не записан. */
   async function attemptInFlight(number: number) {
     await vi.waitFor(async () => {
@@ -59,12 +54,8 @@ describe('«Считать выполненным» и «Возобновить 
   }
 
   async function operatorAction(number: number, route: string, body: object = {}) {
-    const { version } = await stand.operatorCard(number);
-    const response = await http(stand.api.app)
-      .post(`/api/operator/tasks/${number}/${route}`)
-      .set('Cookie', stand.operator)
-      .send({ version, ...body });
-    expect(response.status).toBe(200);
+    const response = await stand.operatorAction(number, route, body);
+    expect(response.status, route).toBe(200);
     return operatorTaskCardSchema.parse(response.body);
   }
 
@@ -73,15 +64,14 @@ describe('«Считать выполненным» и «Возобновить 
 
   it('попытка задержана меньше срока: исполнитель принял её уже после закрытия — «Сведения после закрытия», поздний результат делает задание «Выполнено», операция исполнена один раз', async () => {
     const task = await newTask();
-    const pult = emulatorConsole(stand.executorUrl);
-    await pult.enableFault({
+    await stand.emulatorConsole.enableFault({
       kind: 'attempt_delay',
       operationKey: task.key,
       count: 1,
       delaySeconds: SHORT_DELAY_SECONDS,
     });
     // Результат позже квитанции: квитанция по закрытому заданию успевает прийти первой.
-    await pult.enableFault({
+    await stand.emulatorConsole.enableFault({
       kind: 'result_delay',
       operationKey: task.key,
       count: 1,
@@ -120,7 +110,7 @@ describe('«Считать выполненным» и «Возобновить 
     const ttlSeconds = 4;
     const marginSeconds = 2;
     const task = await newTask();
-    await emulatorConsole(stand.executorUrl).enableFault({
+    await stand.emulatorConsole.enableFault({
       kind: 'attempt_delay',
       operationKey: task.key,
       count: 1,
@@ -166,8 +156,10 @@ describe('«Считать выполненным» и «Возобновить 
 
   it('«Возобновить доставку» задания, закрытого без квитанции: попытка сразу, задание «Выполнено», операция исполнена один раз', async () => {
     const task = await newTask();
-    const pult = emulatorConsole(stand.executorUrl);
-    const unavailable = await pult.enableFault({ kind: 'unavailable', operationKey: task.key });
+    const unavailable = await stand.emulatorConsole.enableFault({
+      kind: 'unavailable',
+      operationKey: task.key,
+    });
     await startWorkers();
     await vi.waitFor(async () => {
       const card = await stand.operatorCard(task.number);
@@ -177,7 +169,7 @@ describe('«Считать выполненным» и «Возобновить 
     expect(closed.techState).toBe('closed_without_receipt');
 
     // Исполнитель снова доступен; оператор возвращает задание в обмен.
-    await pult.disableFault(unavailable);
+    await stand.emulatorConsole.disableFault(unavailable);
     const resumed = await operatorAction(task.number, 'resume');
     expect(resumed).toMatchObject({
       status: 'sending',

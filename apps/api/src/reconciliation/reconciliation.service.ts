@@ -4,6 +4,8 @@ import { appendAudit } from '../audit/audit-log.js';
 import {
   discrepancyFoundSummary,
   RECONCILIATION_STARTED_SUMMARY,
+  reconciliationFailedSummary,
+  reconciliationFailureReason,
   reconciliationFinishedSummary,
 } from '../audit/exchange-texts.js';
 import { DATABASE } from '../db/database.module.js';
@@ -19,6 +21,7 @@ import {
 import {
   addSeconds,
   alreadyResolved,
+  discrepanciesQueued,
   type ExecutorOperation,
   RECONCILIATION_CATEGORIES,
   type ReconciliationCategory,
@@ -29,8 +32,8 @@ import {
 } from '../rules/index.js';
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
-import { TASK_RULES_COLUMNS, taskRulesFromRow } from '../tasks/task-row.js';
-import { type LockedTask, writeDecision } from '../tasks/write-decision.js';
+import { TASK_RULES_COLUMNS, taskRulesFromRow } from '../task-store/task-row.js';
+import { type LockedTask, writeDecision } from '../task-store/write-decision.js';
 import {
   operationSnapshot,
   type StoredExecutorOperation,
@@ -156,10 +159,7 @@ export class ReconciliationService {
       );
     } catch (error) {
       const failed = error instanceof ExecutorRequestFailed;
-      const reason = failed
-        ? `Исполнитель не отдал список операций: ${error.detail}`
-        : 'Внутренняя ошибка приложения';
-      await this.fail(runId, operatorId, reason);
+      await this.fail(runId, operatorId, reconciliationFailureReason(failed ? error.detail : null));
       if (!failed) throw error;
       this.logger.warn({ ...fields, detail: error.detail }, 'Сверка не завершена');
     }
@@ -172,7 +172,7 @@ export class ReconciliationService {
       period.from,
       addSeconds(period.to, attemptTtlSeconds + attemptTtlMarginSeconds),
     );
-    const operations = new Map(listed.map((item) => [item.operationKey, known(item)]));
+    const operations = new Map(listed.map((item) => [item.operationKey, listedOperation(item)]));
 
     const tasks = await this.db
       .selectFrom('tasks')
@@ -209,7 +209,7 @@ export class ReconciliationService {
       }
       // «У исполнителя операции нет» — только после запроса по ключу: операция могла
       // зарегистрироваться позже расширенного периода или пока шла сверка.
-      if (operation === null) operation = await this.confirm(row.operation_key);
+      if (operation === null) operation = await this.queryOperation(row.operation_key);
       count(await this.reconcileOne(runId, row.number, operation));
     }
 
@@ -259,31 +259,28 @@ export class ReconciliationService {
       };
       const settled = await this.settle(trx, runId, target, items, now);
 
-      let version = task.version;
-      if (decision !== null && info !== null && operation !== null) {
+      const applied = decision !== null && info !== null && operation !== null ? decision : null;
+      if (applied !== null) {
         await saveInfo(trx, {
           taskNumber: number,
           origin: { source: 'reconciliation', reconciliationRunId: runId },
-          info,
-          raw: operation.snapshot.raw,
+          info: info!,
+          raw: operation!.snapshot.raw,
           receivedAt: now,
-          verdict: decision.verdict,
-        });
-        version = await writeDecision(trx, task, decision, {
-          now,
-          actorId: null,
-          reconciliationRunId: runId,
+          verdict: applied.verdict,
         });
       }
-      // Новая запись очереди меняет версию карточки (ADR-0016), если её не сменило решение.
-      if (version === task.version && settled.some((entry) => entry.created)) {
-        version += 1;
-        await trx
-          .updateTable('tasks')
-          .set({ version, updated_at: now })
-          .where('number', '=', number)
-          .execute();
-      }
+      const final = settled.some((entry) => entry.created)
+        ? discrepanciesQueued(rules, applied, now)
+        : applied;
+      const version =
+        final === null
+          ? task.version
+          : await writeDecision(trx, task, final, {
+              now,
+              actorId: null,
+              reconciliationRunId: runId,
+            });
       await this.recordFound(trx, runId, target, settled, { now, taskVersion: version });
       await this.saveMismatches(trx, runId, settled, target);
       return settled;
@@ -335,12 +332,12 @@ export class ReconciliationService {
         settled.push({ item, recordId: null, created: false });
         continue;
       }
-      const known = await this.knownRecord(trx, target.operationKey, fingerprint);
-      if (known !== undefined) {
-        const resolved = known.resolved_at !== null;
+      const record = await this.knownRecord(trx, target.operationKey, fingerprint);
+      if (record !== undefined) {
+        const resolved = record.resolved_at !== null;
         settled.push({
           item: resolved ? alreadyResolved(item) : item,
-          recordId: known.id,
+          recordId: record.id,
           created: false,
         });
         continue;
@@ -429,7 +426,7 @@ export class ReconciliationService {
   }
 
   /** Операция по ключу запросом состояния: `null` — исполнитель её не знает. */
-  private async confirm(operationKey: string): Promise<KnownOperation | null> {
+  private async queryOperation(operationKey: string): Promise<KnownOperation | null> {
     const reply = await this.executor.queryState(operationKey);
     switch (reply.outcome.kind) {
       case 'not_found':
@@ -458,8 +455,8 @@ export class ReconciliationService {
       .select('operation_key')
       .where('operation_key', 'in', keys)
       .execute();
-    const known = new Set(ours.map((row) => row.operation_key.toLowerCase()));
-    return keys.filter((key) => !known.has(key));
+    const ourKeys = new Set(ours.map((row) => row.operation_key.toLowerCase()));
+    return keys.filter((key) => !ourKeys.has(key));
   }
 
   private async saveMismatches(
@@ -504,7 +501,7 @@ export class ReconciliationService {
         action: 'reconciliation',
         object: 'reconciliation_run',
         reconciliationRunId: runId,
-        summary: `Сверка не завершена: ${reason}`,
+        summary: reconciliationFailedSummary(reason),
       });
     });
   }
@@ -515,7 +512,7 @@ export class ReconciliationService {
 }
 
 /** Операция из списка: счётчик исполнений — из списка. */
-function known(item: PeriodOperation): KnownOperation {
+function listedOperation(item: PeriodOperation): KnownOperation {
   return {
     operation: { info: item.info, executionCount: item.executionCount },
     snapshot: operationSnapshot(item.info, item.raw, item.executionCount),

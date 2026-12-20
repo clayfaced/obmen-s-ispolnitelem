@@ -2,7 +2,6 @@ import { formatSort, PAGE_SIZES, type PageSize, parseSort } from '@obmen/contrac
 import {
   createTableHook,
   functionalUpdate,
-  type Header,
   metaHelper,
   type OnChangeFn,
   type PaginationState,
@@ -23,7 +22,7 @@ import {
 } from 'lucide-react';
 import { Fragment, type MouseEvent, type ReactNode, useEffect, useId, useMemo } from 'react';
 import type { NavigateOptions } from 'react-router';
-import type { ListPaging } from '@/shared/lib/list-search';
+import type { ListPages, ListPaging } from '@/shared/lib/list-search';
 import { Button, buttonVariants } from '@/shared/ui/button';
 import {
   Select,
@@ -33,6 +32,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/shared/ui/select';
+import { type RowExpansion, RowExpansionContext } from '@/shared/ui/row-expansion';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table';
 
@@ -81,9 +81,6 @@ export const createServerColumnHelper = serverTable.createAppColumnHelper;
  * пустой копии на каждый рендер.
  */
 export const useServerTable = serverTable.useAppTable;
-
-/** Страница и размер страницы списка в адресе. */
-type ListPages = Pick<ListPaging<string>, 'page' | 'size'>;
 
 /**
  * Страницы таблицы ↔ поля `page`, `size` состояния страницы в адресе — для списка без выбора
@@ -157,13 +154,18 @@ interface ServerTableProps<TData extends RowData> {
   pending: boolean;
   /** Что показать, когда строк нет. */
   empty: ReactNode;
-  /** Щелчок по строке, кроме ссылок и кнопок внутри неё: например, переход в карточку. */
+  /**
+   * Щелчок по строке, кроме ссылок и кнопок внутри неё: например, переход в карточку.
+   * У таблицы с раскрытием по умолчанию раскрывает строку.
+   */
   onRowClick?: (row: TData) => void;
   /**
-   * Подробности строки на всю ширину таблицы, строкой под ней: раскрытая строка списка.
-   * `null` — строка не раскрыта. Кнопку раскрытия рисует столбец страницы.
+   * Раскрытие строк (`useRowExpansion`): кнопку раскрытия рисует столбец страницы
+   * (`RowDisclosure`), подробности раскрытой строки — {@link renderDetails}.
    */
-  renderDetails?: (row: TData) => ReactNode | null;
+  expansion?: RowExpansion;
+  /** Подробности раскрытой строки на всю ширину таблицы, строкой под ней. */
+  renderDetails?: (row: TData) => ReactNode;
 }
 
 const SKELETON_ROWS = 5;
@@ -176,12 +178,16 @@ export function ServerTable<TData extends RowData>({
   pending,
   empty,
   onRowClick,
+  expansion,
   renderDetails,
 }: ServerTableProps<TData>) {
   const columns = table.getAllLeafColumns();
   const rows = table.getRowModel().rows;
+  const clickRow =
+    onRowClick ??
+    (expansion === undefined ? undefined : (_: TData, rowId: string) => expansion.toggle(rowId));
 
-  return (
+  const view = (
     <Table aria-label={label} aria-busy={loading || pending} className="table-fixed">
       <TableHeader>
         {table.getHeaderGroups().map((group) => (
@@ -189,7 +195,7 @@ export function ServerTable<TData extends RowData>({
             {group.headers.map((header) => (
               <TableHead
                 key={header.id}
-                aria-sort={ariaSort(header)}
+                aria-sort={ariaSort(header.column.getIsSorted())}
                 className={cn(
                   header.column.columnDef.meta?.width,
                   header.column.columnDef.meta?.className,
@@ -197,7 +203,11 @@ export function ServerTable<TData extends RowData>({
                 )}
               >
                 {header.isPlaceholder ? null : header.column.getCanSort() ? (
-                  <SortButton header={header}>
+                  <SortButton
+                    sorted={header.column.getIsSorted()}
+                    end={alignOf(header.column.columnDef.meta) === 'end'}
+                    onClick={header.column.getToggleSortingHandler()}
+                  >
                     <table.FlexRender header={header} />
                   </SortButton>
                 ) : (
@@ -227,20 +237,21 @@ export function ServerTable<TData extends RowData>({
           </TableRow>
         ) : (
           rows.map((row) => {
-            const details = renderDetails?.(row.original) ?? null;
+            const details =
+              expansion?.openId === row.id ? (renderDetails?.(row.original) ?? null) : null;
             return (
               <Fragment key={row.id}>
                 <TableRow
                   data-expanded={details !== null || undefined}
                   className={cn(
-                    onRowClick !== undefined && 'cursor-pointer',
+                    clickRow !== undefined && 'cursor-pointer',
                     details !== null && 'border-b-0 bg-muted/40 hover:bg-muted/40',
                   )}
                   onClick={
-                    onRowClick === undefined
+                    clickRow === undefined
                       ? undefined
                       : (event) => {
-                          if (isOwnClick(event)) onRowClick(row.original);
+                          if (isOwnClick(event)) clickRow(row.original, row.id);
                         }
                   }
                 >
@@ -256,9 +267,13 @@ export function ServerTable<TData extends RowData>({
                     </TableCell>
                   ))}
                 </TableRow>
-                {details !== null && (
+                {details !== null && expansion !== undefined && (
                   <TableRow className="bg-muted/40 hover:bg-muted/40">
-                    <TableCell colSpan={columns.length} className="whitespace-normal">
+                    <TableCell
+                      id={expansion.detailsIdOf(row.id)}
+                      colSpan={columns.length}
+                      className="whitespace-normal"
+                    >
                       {details}
                     </TableCell>
                   </TableRow>
@@ -270,47 +285,64 @@ export function ServerTable<TData extends RowData>({
       </TableBody>
     </Table>
   );
+  return expansion === undefined ? (
+    view
+  ) : (
+    <RowExpansionContext value={expansion}>{view}</RowExpansionContext>
+  );
 }
 
 function alignOf(meta: ServerColumnMeta | undefined): 'start' | 'end' {
   return meta?.align ?? 'start';
 }
 
-function ariaSort<TData extends RowData>(header: Header<ServerTableFeatures, TData, unknown>) {
-  const sorted = header.column.getIsSorted();
+/** Направление сортировки столбца, как его отдаёт TanStack Table: `false` — не сортирован. */
+type SortDirection = false | 'asc' | 'desc';
+
+/** `aria-sort` заголовка столбца. */
+export function ariaSort(sorted: SortDirection) {
   if (sorted === 'asc') return 'ascending';
   if (sorted === 'desc') return 'descending';
   return undefined;
 }
 
 /** Щелчок по самой строке: не по ссылке или кнопке в ней и не выделение текста. */
-function isOwnClick(event: MouseEvent<HTMLElement>): boolean {
+export function isOwnClick(event: MouseEvent<HTMLElement>): boolean {
   if (event.target instanceof Element && event.target.closest('a, button') !== null) return false;
   return (window.getSelection()?.toString() ?? '') === '';
 }
 
-function SortButton<TData extends RowData>({
-  header,
+/**
+ * Кнопка сортировки в заголовке столбца: подпись и стрелка направления. У столбца,
+ * выровненного по правому краю (`end`), стрелка слева от подписи.
+ */
+export function SortButton({
+  sorted,
+  end,
+  onClick,
+  className,
   children,
 }: {
-  header: Header<ServerTableFeatures, TData, unknown>;
+  sorted: SortDirection;
+  end: boolean;
+  onClick: ((event: unknown) => void) | undefined;
+  className?: string;
   children: ReactNode;
 }) {
-  const sorted = header.column.getIsSorted();
-  const end = alignOf(header.column.columnDef.meta) === 'end';
   const Icon =
     sorted === 'asc' ? ArrowUpIcon : sorted === 'desc' ? ArrowDownIcon : ChevronsUpDownIcon;
   return (
     <button
       type="button"
-      onClick={header.column.getToggleSortingHandler()}
+      onClick={onClick}
       className={cn(
         buttonVariants({ variant: 'ghost', size: 'sm' }),
         end ? '-mr-2.5 flex-row-reverse' : '-ml-2.5',
+        className,
       )}
     >
       {children}
-      <Icon className={cn(sorted === false && 'text-muted-foreground')} aria-hidden />
+      <Icon className={cn(sorted === false && 'opacity-60')} aria-hidden />
     </button>
   );
 }

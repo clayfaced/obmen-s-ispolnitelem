@@ -179,6 +179,28 @@ describe('Импорт операций для демо-данных', () => {
     expect(receiver.forOperation(imported.operationKey)).toEqual([]);
   });
 
+  it('исполнил после отказа, не сообщив: доставлен только отказ № 1, результата приложение не получало', async () => {
+    const rejection = {
+      code: 'recipient_blocked',
+      message: 'Получатель заблокирован исполнителем',
+    };
+    const imported = executedOperation({ reportedRejection: rejection });
+
+    const response = await emulator.consolePost('/operations/import', { operations: [imported] });
+
+    expect(response.status).toBe(200);
+    const stored = await operation(imported.operationKey);
+    expect(stored).toMatchObject({ state: 'executed', executionCount: 1, rejection: null });
+    expect(stored.messages).toEqual([
+      expect.objectContaining({ messageNumber: 1, kind: 'rejection', deliveredAt: isoTime }),
+    ]);
+    // По контракту операция исполнена: так её увидит сверка.
+    expect((await emulator.state(imported.operationKey)).body).toMatchObject({
+      state: 'executed',
+      result: imported.result,
+    });
+  });
+
   it('повторный импорт того же ключа ничего не меняет', async () => {
     const first = executedOperation();
     await emulator.consolePost('/operations/import', { operations: [first] });

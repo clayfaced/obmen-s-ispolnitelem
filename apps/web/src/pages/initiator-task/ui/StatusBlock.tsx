@@ -1,7 +1,7 @@
 import type { InitiatorFact, InitiatorTaskCard } from '@obmen/contracts';
 import { cn } from 'cn';
 import { InfoIcon, TriangleAlertIcon } from 'lucide-react';
-import { CreateCorrectedLink } from '@/entities/task';
+import { CreateCorrectedLink, TASK_STATUS_VISUAL } from '@/entities/task';
 import {
   formatAmount,
   formatDateTime,
@@ -11,7 +11,6 @@ import {
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { Detail, DetailList } from '@/shared/ui/details';
 import { IconHint } from '@/shared/ui/icon-hint';
-import { STATUS_VISUAL } from './status-visual';
 
 /**
  * Блок статуса — начало карточки (вариант A этапа 6): значок и статус крупно, «Ваше действие»,
@@ -19,7 +18,7 @@ import { STATUS_VISUAL } from './status-visual';
  * «Создать исправленное» — последним в блоке у задания, которое требует действия (ADR-0011).
  */
 export function StatusBlock({ task, headingId }: { task: InitiatorTaskCard; headingId: string }) {
-  const { icon: Icon, tone } = STATUS_VISUAL[task.status];
+  const { icon: Icon, tone } = TASK_STATUS_VISUAL[task.status];
   return (
     <section
       aria-labelledby={headingId}

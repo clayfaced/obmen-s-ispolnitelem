@@ -1,9 +1,3 @@
-import {
-  DEFAULT_PAGE_SIZE,
-  type PageSize,
-  pageParamSchema,
-  pageSizeParamSchema,
-} from '@obmen/contracts';
 import { startOfDay, startOfMonth } from 'date-fns';
 import {
   formatDay,
@@ -11,7 +5,8 @@ import {
   writePeriodParams,
   writePeriodToApi,
 } from '@/shared/lib/period';
-import { readParam, type SearchCodec } from '@/shared/lib/use-search-state';
+import { type ListPages, readListPages, writeListPages } from '@/shared/lib/list-search';
+import type { SearchCodec } from '@/shared/lib/use-search-state';
 
 /** Период отчёта: календарные дни в поясе браузера, оба конца включительно. */
 export interface ReportPeriod {
@@ -20,10 +15,8 @@ export interface ReportPeriod {
 }
 
 /** Всё, что задаёт страницу отчёта: период и страница таблицы. Хранится в адресе. */
-export interface CompletionReportSearch {
+export interface CompletionReportSearch extends ListPages {
   period: ReportPeriod;
-  page: number;
-  size: PageSize;
 }
 
 /** Период по умолчанию — текущий месяц по сегодняшний день. */
@@ -45,15 +38,13 @@ export const completionReportSearchCodec: SearchCodec<CompletionReportSearch> = 
     const { from, to } = readPeriodParams(search);
     return {
       period: from !== null && to !== null ? { from, to } : currentMonth(),
-      page: readParam(pageParamSchema, search.get('page')) ?? 1,
-      size: readParam(pageSizeParamSchema, search.get('size')) ?? DEFAULT_PAGE_SIZE,
+      ...readListPages(search),
     };
   },
   write(state) {
     const search = new URLSearchParams();
     if (!samePeriod(state.period, currentMonth())) writePeriodParams(search, state.period);
-    if (state.size !== DEFAULT_PAGE_SIZE) search.set('size', String(state.size));
-    if (state.page !== 1) search.set('page', String(state.page));
+    writeListPages(search, state);
     return search;
   },
 };

@@ -9,7 +9,7 @@ import type { Selectable } from 'kysely';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
 import type { FaultKind, OutgoingMessagesTable } from '../db/schema.js';
-import { FaultsService } from '../faults/faults.service.js';
+import { faultCovers, FaultsService } from '../faults/faults.service.js';
 import { SETTINGS } from '../settings/settings.module.js';
 import type { Settings } from '../settings/settings.js';
 import { Ticker } from '../shared/ticker.js';
@@ -26,7 +26,8 @@ type Delivery = { delivered: true } | { delivered: false; error: string };
  * приложения. Без ответа 2xx сообщение уходит снова с тем же номером, пауза удваивается до потолка.
  *
  * Сбои пульта (ADR-0010): при «недоступности» сообщения операции не отправляются,
- * «неразбираемое сообщение» портит тело одной отправки.
+ * «неразбираемое сообщение» портит тело одной отправки, отказ «противоречивого итога» ждёт,
+ * пока доставлен результат.
  */
 @Injectable()
 export class MessageSenderService implements OnApplicationBootstrap, OnModuleDestroy {
@@ -68,14 +69,28 @@ export class MessageSenderService implements OnApplicationBootstrap, OnModuleDes
               outer
                 .selectFrom('faults')
                 .select('faults.id')
-                .where('faults.kind', '=', 'unavailable')
-                .where((eb) =>
-                  eb.or([
-                    eb('faults.operation_key', 'is', null),
-                    eb('faults.operation_key', '=', eb.ref('outgoing_messages.operation_key')),
-                  ]),
-                ),
+                .where(faultCovers('unavailable', outer.ref('outgoing_messages.operation_key'))),
             ),
+          ),
+        )
+        // Сбой «противоречивый итог»: отказ уходит только после доставки результата (ADR-0010).
+        .where((outer) =>
+          outer.not(
+            outer.and([
+              outer(
+                outer.val<FaultKind>('contradictory_outcome'),
+                '=',
+                outer.fn.any('outgoing_messages.faults'),
+              ),
+              outer.exists(
+                outer
+                  .selectFrom('outgoing_messages as earlier')
+                  .select('earlier.id')
+                  .whereRef('earlier.operation_key', '=', 'outgoing_messages.operation_key')
+                  .whereRef('earlier.message_number', '<', 'outgoing_messages.message_number')
+                  .where('earlier.delivered_at', 'is', null),
+              ),
+            ]),
           ),
         )
         .orderBy('send_at')
@@ -88,10 +103,13 @@ export class MessageSenderService implements OnApplicationBootstrap, OnModuleDes
       const faults = due.length > 0 ? await this.faults.activeKinds(trx) : new Set<FaultKind>();
       const garbled: boolean[] = [];
       for (const message of due) {
-        garbled.push(
-          faults.has('garbled_message') &&
-            (await this.faults.take('garbled_message', message.operation_key, trx)) !== null,
+        const fault = await this.faults.takeIfActive(
+          faults,
+          'garbled_message',
+          message.operation_key,
+          trx,
         );
+        garbled.push(fault !== null);
       }
       // Строки заблокированы до конца транзакции: другой шаг их не возьмёт, пока идёт отправка.
       const deliveries = await Promise.all(

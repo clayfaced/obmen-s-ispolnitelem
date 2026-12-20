@@ -8,10 +8,10 @@ import type {
 } from '@obmen/contracts';
 import { type ExpressionBuilder, sql } from 'kysely';
 import { DATABASE } from '../db/database.module.js';
-import type { Database } from '../db/database.js';
+import { type Database, readSnapshot } from '../db/database.js';
 import type { DB } from '../db/schema.generated.js';
 import { pageOf } from '../tasks/task-list-query.js';
-import { timelineText } from '../tasks/timeline-text.js';
+import { timelineText } from './timeline-text.js';
 
 type AuditTables = DB & { a: DB['audit_log'] };
 
@@ -27,64 +27,60 @@ export class AuditJournalService {
   /** Страница по фильтрам и число всех записей фильтра — одним снимком. */
   list(query: AuditListQuery): Promise<AuditList> {
     const page = pageOf(query);
-    return this.db
-      .transaction()
-      .setIsolationLevel('repeatable read')
-      .setAccessMode('read only')
-      .execute(async (trx) => {
-        const filtered = trx.selectFrom('audit_log as a').where((eb) => matchesFilters(eb, query));
-        const rows = await filtered
-          .leftJoin('users as u', 'u.id', 'a.actor_id')
-          .select([
-            'a.id',
-            'a.at',
-            'a.action',
-            'a.object',
-            'a.task_number',
-            'a.task_version',
-            'a.message_id',
-            'a.queue_record_id',
-            'a.reconciliation_run_id',
-            'a.summary',
-            'a.reason',
-            'a.details',
-            'u.id as actor_id',
-            'u.display_name as actor_name',
-            'u.role as actor_role',
-          ])
-          .orderBy('a.at', 'desc')
-          .orderBy('a.id', 'desc')
-          .limit(page.limit)
-          .offset(page.offset)
-          .execute();
-        const { total } = await filtered
-          .select((eb) => eb.fn.countAll<string>().as('total'))
-          .executeTakeFirstOrThrow();
+    return readSnapshot(this.db, async (trx) => {
+      const filtered = trx.selectFrom('audit_log as a').where((eb) => matchesFilters(eb, query));
+      const rows = await filtered
+        .leftJoin('users as u', 'u.id', 'a.actor_id')
+        .select([
+          'a.id',
+          'a.at',
+          'a.action',
+          'a.object',
+          'a.task_number',
+          'a.task_version',
+          'a.message_id',
+          'a.queue_record_id',
+          'a.reconciliation_run_id',
+          'a.summary',
+          'a.reason',
+          'a.details',
+          'u.id as actor_id',
+          'u.display_name as actor_name',
+          'u.role as actor_role',
+        ])
+        .orderBy('a.at', 'desc')
+        .orderBy('a.id', 'desc')
+        .limit(page.limit)
+        .offset(page.offset)
+        .execute();
+      const { total } = await filtered
+        .select((eb) => eb.fn.countAll<string>().as('total'))
+        .executeTakeFirstOrThrow();
 
-        return {
-          items: rows.map((row) => ({
-            id: row.id,
-            at: row.at.toISOString(),
-            actor:
-              row.actor_id === null || row.actor_role === null
-                ? null
-                : { id: row.actor_id, name: row.actor_name ?? '', role: row.actor_role },
-            kind: row.action,
-            text: timelineText(row.summary, row.details),
-            reason: row.reason,
-            object: row.object,
-            taskNumber: row.task_number,
-            taskVersion: row.task_version,
-            messageId: row.message_id,
-            queueRecordId: row.queue_record_id,
-            reconciliationRunId: row.reconciliation_run_id,
-            details: row.details as RawJson | null,
-          })),
-          total: Number(total),
-          page: query.page,
-          size: query.size,
-        };
-      });
+      return {
+        items: rows.map((row) => ({
+          id: row.id,
+          at: row.at.toISOString(),
+          actor:
+            row.actor_id === null || row.actor_role === null
+              ? null
+              : { id: row.actor_id, name: row.actor_name ?? '', role: row.actor_role },
+          kind: row.action,
+          text: timelineText(row.summary, row.details),
+          reason: row.reason,
+          object: row.object,
+          taskNumber: row.task_number,
+          taskVersion: row.task_version,
+          messageId: row.message_id,
+          queueRecordId: row.queue_record_id,
+          reconciliationRunId: row.reconciliation_run_id,
+          details: row.details as RawJson | null,
+        })),
+        total: Number(total),
+        page: query.page,
+        size: query.size,
+      };
+    });
   }
 
   /** Все пользователи для фильтра по автору: операторы, затем инициаторы, по имени. */

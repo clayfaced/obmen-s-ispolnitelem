@@ -3,7 +3,7 @@ import type { OperatorTaskCard, TaskChangedDetails } from '@obmen/contracts';
 import type { Transaction } from 'kysely';
 import { taskChangedMessage } from '../audit/exchange-texts.js';
 import { DATABASE } from '../db/database.module.js';
-import type { Database } from '../db/database.js';
+import { type Database, readSnapshot } from '../db/database.js';
 import type { DB } from '../db/schema.generated.js';
 import { ApiError } from '../http/api-error.js';
 import { recipientOf } from '../recipients/recipient-row.js';
@@ -21,7 +21,7 @@ import { SETTINGS } from '../settings/settings.module.js';
 import { loadChangesSince, loadExchangeJournal } from './exchange-journal.js';
 import { RUN_REF_COLUMNS, runRefOf } from './reconciliation-run-ref.js';
 import { outcomeOf } from './task-outcome.js';
-import { TASK_RULES_COLUMNS, taskRulesFromRow } from './task-row.js';
+import { TASK_RULES_COLUMNS, taskRulesFromRow } from '../task-store/task-row.js';
 
 /**
  * Карточка задания для оператора (ADR-0002, ADR-0014, ADR-0016): содержание только для чтения,
@@ -59,11 +59,7 @@ export class OperatorTaskCardService {
 
   /** Один снимок: версия карточки, записи очереди и журнал согласованы между собой. */
   private snapshot<T>(read: (trx: Transaction<DB>) => Promise<T>): Promise<T> {
-    return this.db
-      .transaction()
-      .setIsolationLevel('repeatable read')
-      .setAccessMode('read only')
-      .execute(read);
+    return readSnapshot(this.db, read);
   }
 
   /** Карточка в транзакции `trx`; несуществующее задание — `undefined`. */

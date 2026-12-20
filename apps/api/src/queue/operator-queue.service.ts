@@ -8,7 +8,7 @@ import {
 } from '@obmen/contracts';
 import { type ExpressionBuilder, sql, type Transaction } from 'kysely';
 import { DATABASE } from '../db/database.module.js';
-import type { Database } from '../db/database.js';
+import { type Database, readSnapshot } from '../db/database.js';
 import type { DB } from '../db/schema.generated.js';
 import { recipientOf } from '../recipients/recipient-row.js';
 import {
@@ -25,7 +25,7 @@ import {
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
 import { RUN_REF_COLUMNS, runRefOf } from '../tasks/reconciliation-run-ref.js';
-import { TASK_RULES_COLUMNS, taskRulesFromRow } from '../tasks/task-row.js';
+import { TASK_RULES_COLUMNS, taskRulesFromRow } from '../task-store/task-row.js';
 
 /** Причина по техническому состоянию: у задания одно состояние, поэтому и причина одна. */
 const REASON_OF_TECH_STATE = new Map(
@@ -130,11 +130,7 @@ export class OperatorQueueService {
   }
 
   private snapshot<T>(read: (trx: Trx) => Promise<T>): Promise<T> {
-    return this.db
-      .transaction()
-      .setIsolationLevel('repeatable read')
-      .setAccessMode('read only')
-      .execute(read);
+    return readSnapshot(this.db, read);
   }
 
   /** Задание в одной из причин, которые вычисляются из технического состояния и порогов. */

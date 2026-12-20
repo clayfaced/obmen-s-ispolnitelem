@@ -40,11 +40,11 @@ export const RECONCILIATION_CATEGORY_LABELS: Record<ReconciliationCategory, stri
   already_resolved: 'Уже разобрано',
 };
 
+const CRITICAL = ['rejected_executed', 'executed_twice'] as const;
+/** Критические категории — те же, что у ядра правил API. */
+export type CriticalMismatchCategory = (typeof CRITICAL)[number];
 /** Критические категории: возможна двойная выплата. */
-export const CRITICAL_MISMATCH_CATEGORIES: readonly ReconciliationCategory[] = [
-  'rejected_executed',
-  'executed_twice',
-];
+export const CRITICAL_MISMATCH_CATEGORIES: readonly ReconciliationCategory[] = CRITICAL;
 
 /** Категории несовпадений: всё, кроме «совпадает». */
 export type MismatchCategory = Exclude<ReconciliationCategory, 'match'>;

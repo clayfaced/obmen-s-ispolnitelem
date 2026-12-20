@@ -23,11 +23,7 @@ export const OPERATOR_ACTION_ICONS: Record<OperatorAction, LucideIcon> = {
  */
 export const ASKS_BEFORE_RUN: ReadonlySet<OperatorAction> = new Set(['consider_done', 'resolve']);
 
-/**
- * Ручка действия оператора в интерфейсе: запустить и признак, что запрос уже идёт.
- * Кнопка действия рисуется, только когда у действия есть ручка: на страницах нет кнопок,
- * которые ничего не делают.
- */
+/** Ручка действия оператора в интерфейсе: запустить и признак, что запрос уже идёт. */
 export interface ActionHandler<Args extends unknown[] = []> {
   run: (...args: Args) => void;
   pending: boolean;

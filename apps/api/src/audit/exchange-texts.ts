@@ -157,14 +157,46 @@ export function queryStateResultText(
 }
 
 /** «Противоречивые сведения отмечены разобранными»: суть записи журнала о разборе записи очереди. */
-export const QUEUE_RECORD_RESOLVED_SUMMARIES: Record<QueueRecordKind, string> = {
+const QUEUE_RECORD_RESOLVED_SUMMARIES: Record<QueueRecordKind, string> = {
   contradiction: 'Противоречивые сведения отмечены разобранными',
   after_close: 'Сведения после закрытия отмечены разобранными',
   discrepancy: 'Расхождение по сверке отмечено разобранным',
 };
 
+/**
+ * Запись журнала о разборе записи очереди (ADR-0014): суть по виду записи, комментарий
+ * оператора и что это была за запись. Одна для API и демо-данных.
+ */
+export function queueRecordResolvedEntry(
+  record: { id: string; kind: QueueRecordKind; summary: string },
+  comment: string,
+) {
+  return {
+    action: 'resolved' as const,
+    object: 'queue_record' as const,
+    summary: QUEUE_RECORD_RESOLVED_SUMMARIES[record.kind],
+    reason: comment,
+    details: { queueRecordId: record.id, kind: record.kind, recordSummary: record.summary },
+  };
+}
+
 /** Суть записи журнала о запуске сверки оператором. */
 export const RECONCILIATION_STARTED_SUMMARY = 'Сверка запущена';
+
+/**
+ * Почему сверка не завершена: исполнитель не отдал список операций (с подробностью сбоя) или
+ * ошибка приложения. Эта же причина видна на странице запуска.
+ */
+export function reconciliationFailureReason(executorDetail: string | null): string {
+  return executorDetail === null
+    ? 'Внутренняя ошибка приложения'
+    : `Исполнитель не отдал список операций: ${executorDetail}`;
+}
+
+/** Суть записи журнала о незавершённой сверке. */
+export function reconciliationFailedSummary(reason: string): string {
+  return `Сверка не завершена: ${reason}`;
+}
 
 /**
  * Итог сверки одной строкой для журнала действий: сколько совпало, применено и расхождений.

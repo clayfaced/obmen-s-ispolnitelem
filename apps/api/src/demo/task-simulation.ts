@@ -583,11 +583,13 @@ class ExecutorSide {
     };
     if (view.rejection !== null) return { ...common, state: 'rejected', rejection: view.rejection };
     if (view.result !== null) {
+      const { rejection } = this.behavior;
       return {
         ...common,
         state: 'executed',
         result: view.result,
         executionCount: this.executionCount(),
+        ...(this.executedAfterRejection && rejection && { reportedRejection: rejection }),
       };
     }
     return {

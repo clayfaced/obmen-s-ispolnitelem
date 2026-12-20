@@ -87,7 +87,8 @@ export function decide(
   extras: {
     queueRecords?: NewQueueRecord[];
     initiatorEvents?: InitiatorEvent[];
-    queueRecordsResolved?: boolean;
+    /** Записи очереди изменились помимо `queueRecords`: разобраны или поставлены модулем. */
+    queueRecordsChanged?: boolean;
   } = {},
 ): Decision {
   const techChanged = techStateOf(before) !== techStateOf(after);
@@ -108,7 +109,7 @@ export function decide(
     INFO_FIELDS.some((key) => !sameValue(before[key], task[key])) ||
     before.closed !== task.closed ||
     queueRecords.length > 0 ||
-    (extras.queueRecordsResolved ?? false);
+    (extras.queueRecordsChanged ?? false);
 
   return {
     task,

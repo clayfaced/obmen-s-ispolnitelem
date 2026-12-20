@@ -35,6 +35,11 @@ export type EmulatorOperation = {
       result: { paymentDocumentNumber: string; executedAt: string };
       /** Сколько раз исполнитель исполнил операцию; без поля — один. */
       executionCount?: number;
+      /**
+       * Отказ, который исполнитель сообщил при регистрации, прежде чем исполнить операцию, не
+       * сообщив: приложение получило только его, результата — нет.
+       */
+      reportedRejection?: { code: string; message: string };
     }
   | { state: 'rejected'; rejection: { code: string; message: string } }
 );

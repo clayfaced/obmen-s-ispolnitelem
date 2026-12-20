@@ -1,9 +1,10 @@
 import type { ResolvedQueueRecord } from '@obmen/contracts';
-import type { Kysely, NotNull } from 'kysely';
+import type { Kysely } from 'kysely';
 import type { DB } from '../db/schema.generated.js';
 import { ApiError } from '../http/api-error.js';
-import { QUEUE_REASON_LABELS } from '../rules/index.js';
+import { alreadyResolvedRefusal, QUEUE_REASON_LABELS } from '../rules/index.js';
 import { RUN_REF_COLUMNS, runRefOf } from './reconciliation-run-ref.js';
+import { resolutionOf } from '../db/resolution.js';
 
 /** Разбор записи очереди: кто, когда и с каким комментарием. */
 export interface RecordResolution {
@@ -29,11 +30,7 @@ export async function lockOpenRecord(trx: Kysely<DB>, id: string): Promise<void>
     .select('display_name')
     .where('id', '=', locked.resolved_by)
     .executeTakeFirstOrThrow();
-  throw new ApiError(
-    422,
-    'action_unavailable',
-    `Эту запись уже отметили разобранной: ${resolver.display_name}.`,
-  );
+  throw new ApiError(422, 'action_unavailable', alreadyResolvedRefusal(resolver.display_name));
 }
 
 /** Отмечает запись разобранной. Вызывать после {@link lockOpenRecord} в той же транзакции. */
@@ -72,8 +69,6 @@ export async function readResolvedRecord(db: Kysely<DB>, id: string): Promise<Re
       'u.display_name as resolver_name',
     ])
     .where('q.id', '=', id)
-    // У разобранной записи время и комментарий разбора заполнены вместе с автором (ограничение БД).
-    .$narrowType<{ resolved_at: NotNull; resolution_comment: NotNull }>()
     .executeTakeFirstOrThrow();
   return {
     id: row.id,
@@ -86,10 +81,7 @@ export async function readResolvedRecord(db: Kysely<DB>, id: string): Promise<Re
     reconciliationRun: runRefOf(row),
     taskNumber: row.task_number,
     operationKey: row.operation_key,
-    resolution: {
-      by: { id: row.resolver_id, name: row.resolver_name },
-      at: row.resolved_at.toISOString(),
-      comment: row.resolution_comment,
-    },
+    // Запись разобрана: автор присоединён внутренним соединением.
+    resolution: resolutionOf(row)!,
   };
 }

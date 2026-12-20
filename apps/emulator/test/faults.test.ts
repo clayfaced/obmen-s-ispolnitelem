@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { expectResponseInContract } from './support/contract.js';
+import type { ConsoleOperationDetails as ConsoleDetails } from '../src/console/console.controller.js';
 import { createEmulatorApp } from '../src/emulator-app.js';
 import { attemptBody, startTestEmulator, type TestEmulator } from './support/emulator.js';
 import { http } from './support/http.js';
@@ -12,33 +13,6 @@ import { UNTIL } from './support/wait.js';
 
 const ATTEMPTS = '/v1/operations/{operationKey}/attempts';
 const STATE = '/v1/operations/{operationKey}';
-
-/** Операция на пульте эмулятора. */
-interface ConsoleDetails {
-  state: string;
-  executionCount: number;
-  registeredAt: string;
-  executeAt: string | null;
-  lastMessageNumber: number;
-  result: { paymentDocumentNumber: string; executedAt: string } | null;
-  messages: {
-    messageNumber: number;
-    kind: string;
-    body: unknown;
-    sendAt: string;
-    sendCount: number;
-    deliveredAt: string | null;
-    faults: string[];
-  }[];
-  attempts: {
-    attemptId: string;
-    attemptNumber: number;
-    expiresAt: string;
-    receivedAt: string;
-    outcome: string;
-    faults: string[];
-  }[];
-}
 
 describe('Сбои эмулятора', () => {
   let receiver: MessageReceiver;
@@ -332,6 +306,23 @@ describe('Сбои эмулятора', () => {
       expect((await details(other)).executionCount).toBe(1);
     });
 
+    it('повтор до исполнения операцию не исполняет: счётчик — только фактические исполнения, сбой ждёт исполненной операции', async () => {
+      const key = randomUUID();
+      // Операция остаётся принятой: её срок исполнения сдвигается на час.
+      await enable({ kind: 'result_delay', operationKey: key, delaySeconds: 3600 });
+      await emulator.attempt(key, attemptBody({ attemptNumber: 1 }));
+      await enable({ kind: 'no_idempotency', operationKey: key, count: 1 });
+
+      await repeat(key, 2);
+
+      const accepted = await details(key);
+      expect(accepted).toMatchObject({ state: 'accepted', executionCount: 0 });
+      expect(accepted.attempts.at(-1)).toMatchObject({ outcome: 'known_state', faults: [] });
+      expect(await activeFaults()).toContainEqual(
+        expect.objectContaining({ kind: 'no_idempotency', remaining: 1 }),
+      );
+    });
+
     it('на N повторов для всех операций: исполняет заново N раз; отклонённая операция не исполняется', async () => {
       const key = randomUUID();
       const rejected = randomUUID();
@@ -482,6 +473,23 @@ describe('Сбои эмулятора', () => {
       });
       expect(numbersReceived(other)).toEqual([1, 2]);
       expect(await activeFaults()).toEqual([]);
+    });
+
+    it('отказ уходит только после доставки результата: результат не принят с первого раза — отказ ждёт его повтора', async () => {
+      const key = randomUUID();
+      await enable({ kind: 'contradictory_outcome', operationKey: key, count: 1 });
+      receiver.respondWith((message, nth) =>
+        message.operationKey === key && message.messageNumber === 2 && nth === 1 ? 503 : 204,
+      );
+
+      await emulator.attempt(key, attemptBody());
+      await expect.poll(() => numbersReceived(key), UNTIL).toEqual([1, 2, 2, 3]);
+
+      const arrivals = receiver
+        .forOperation(key)
+        .map((m) => m.body.messageNumber)
+        .filter((n) => n !== 1);
+      expect(arrivals).toEqual([2, 2, 3]);
     });
 
     it('до выключения для всех операций: отказ после каждого результата', async () => {

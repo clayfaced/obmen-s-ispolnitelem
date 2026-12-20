@@ -3,7 +3,7 @@ import {
   attemptSummary,
   discrepancyFoundSummary,
   messageSummary,
-  QUEUE_RECORD_RESOLVED_SUMMARIES,
+  queueRecordResolvedEntry,
   replacedSummary,
   retryNowSummary,
   statusQuerySummary,
@@ -31,8 +31,8 @@ import {
   type TaskRules,
   type Verdict,
 } from '../rules/index.js';
-import { taskRulesToRow } from '../tasks/task-row.js';
-import { timelineDetails } from '../tasks/timeline-text.js';
+import { taskRulesToRow } from '../task-store/task-row.js';
+import { timelineDetails } from '../audit/timeline-text.js';
 import type { DemoRows } from './demo-rows.js';
 
 /** Что известно о задании до его истории: содержание и кто его создал. */
@@ -340,17 +340,13 @@ export class TaskStory {
     });
     const queueRecordId = String(record.id);
     this.audit({
+      ...queueRecordResolvedEntry({ id: queueRecordId, kind, summary: record.summary }, comment),
       at,
       actorId: operatorId,
-      action: 'resolved',
-      object: 'queue_record',
       version: this.versionAfter(decision),
       queueRecordId,
       reconciliationRunId:
         record.reconciliation_run_id == null ? null : String(record.reconciliation_run_id),
-      summary: QUEUE_RECORD_RESOLVED_SUMMARIES[kind],
-      reason: comment,
-      details: { queueRecordId, kind, recordSummary: record.summary },
     });
     this.write(decision, at, operatorId);
   }

@@ -66,6 +66,13 @@ describe('Неразобранные сообщения', () => {
       .send(body as object);
   }
 
+  /** Записи журнала действий о разборе сообщения. */
+  async function resolvedAudit(messageId: string) {
+    return (await stand.audit({ kind: 'resolved' })).filter(
+      (entry) => entry.messageId === messageId,
+    );
+  }
+
   async function unparsedCount() {
     const response = await http(stand.api.app)
       .get('/api/operator/counters')
@@ -192,20 +199,23 @@ describe('Неразобранные сообщения', () => {
       },
     ]);
 
-    // Журнал действий: API его ещё не отдаёт (экран — тикет 25).
-    const audit = await stand.db
-      .selectFrom('audit_log')
-      .select(['actor_id', 'action', 'object', 'task_number', 'summary', 'reason'])
-      .where('message_id', '=', message!.id)
-      .where('action', '=', 'resolved')
-      .execute();
-    expect(audit).toEqual([
+    const audit = await resolvedAudit(message!.id);
+    expect(
+      audit.map(({ actor, kind, object, taskNumber, text, reason }) => ({
+        actorId: actor?.id,
+        kind,
+        object,
+        taskNumber,
+        text,
+        reason,
+      })),
+    ).toEqual([
       {
-        actor_id: resolved.resolution!.by.id,
-        action: 'resolved',
+        actorId: resolved.resolution!.by.id,
+        kind: 'resolved',
         object: 'executor_message',
-        task_number: number,
-        summary: 'Сообщение исполнителя отмечено разобранным',
+        taskNumber: number,
+        text: ['Сообщение исполнителя отмечено разобранным'],
         reason: 'Результат пришёл запросом состояния, задание выполнено',
       },
     ]);
@@ -261,7 +271,7 @@ describe('Неразобранные сообщения', () => {
     const refused = apiErrorSchema.parse(responses.find((r) => r.status === 422)?.body);
     expect(refused).toMatchObject({
       code: 'action_unavailable',
-      message: `Сообщение уже отметил разобранным ${winner.resolution?.by.name}.`,
+      message: `Уже отмечено разобранным: ${winner.resolution?.by.name}.`,
     });
     expect(alreadyResolvedDetailsSchema.parse(refused.details)).toEqual({ message: winner });
 
@@ -269,13 +279,8 @@ describe('Неразобранные сообщения', () => {
     const again = await resolve(message!.id, { comment: 'Ещё раз' });
     expect(again.status).toBe(422);
     expect(await marked(marker)).toEqual([winner]);
-    const audit = await stand.db
-      .selectFrom('audit_log')
-      .select('reason')
-      .where('message_id', '=', message!.id)
-      .where('action', '=', 'resolved')
-      .execute();
-    expect(audit).toEqual([{ reason: winner.resolution?.comment }]);
+    const audit = await resolvedAudit(message!.id);
+    expect(audit.map(({ reason }) => reason)).toEqual([winner.resolution?.comment]);
   });
 
   it('разобранное приложением, несуществующее и не идентификатор — 404', async () => {

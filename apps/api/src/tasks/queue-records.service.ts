@@ -1,14 +1,15 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type {
-  QueueRecordResolution,
-  QueueRecordResolveRequest,
-  ValidationErrorDetails,
+import {
+  type QueueRecordResolution,
+  type QueueRecordResolveRequest,
+  taskQueueRecordResolveRequestSchema,
 } from '@obmen/contracts';
 import { appendAudit } from '../audit/audit-log.js';
-import { QUEUE_RECORD_RESOLVED_SUMMARIES } from '../audit/exchange-texts.js';
+import { queueRecordResolvedEntry } from '../audit/exchange-texts.js';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
 import { ApiError } from '../http/api-error.js';
+import { parseOrReject } from '../http/zod-validation.pipe.js';
 import type { QueueRecordKind } from '../rules/index.js';
 import { OperatorTaskActionsService } from './operator-task-actions.service.js';
 import {
@@ -16,9 +17,6 @@ import {
   markRecordResolved,
   readResolvedRecord,
 } from './queue-record-resolution.js';
-
-/** Текст `400`, если у записи на задании нет версии карточки: тот же, что у схемы версии. */
-const VERSION_REQUIRED = 'Версия карточки — целое число от 1';
 
 /**
  * Записи очереди — причины, которые снимает только оператор (ADR-0016): «Противоречивые
@@ -43,7 +41,7 @@ export class QueueRecordsService {
   async resolve(
     id: string,
     operatorId: number,
-    { version, comment }: QueueRecordResolveRequest,
+    body: QueueRecordResolveRequest,
   ): Promise<QueueRecordResolution> {
     const found = await this.db
       .selectFrom('queue_records')
@@ -54,14 +52,10 @@ export class QueueRecordsService {
 
     let card: QueueRecordResolution['card'] = null;
     if (found.task_number === null) {
-      await this.resolveWithoutTask(found, operatorId, comment);
+      await this.resolveWithoutTask(found, operatorId, body.comment);
     } else {
-      if (version === undefined) {
-        const details: ValidationErrorDetails = {
-          issues: [{ path: ['version'], message: VERSION_REQUIRED }],
-        };
-        throw new ApiError(400, 'validation_error', VERSION_REQUIRED, details);
-      }
+      // У записи на задании версия карточки обязательна: это видно только теперь.
+      const { version, comment } = parseOrReject(taskQueueRecordResolveRequestSchema, body);
       card = await this.actions.resolveRecord(
         {
           id,
@@ -99,15 +93,11 @@ export class QueueRecordsService {
       await lockOpenRecord(trx, id);
       await markRecordResolved(trx, id, { operatorId, at: now, comment });
       await appendAudit(trx, {
+        ...queueRecordResolvedEntry({ id, kind, summary }, comment),
         at: now,
         actorId: operatorId,
-        action: 'resolved',
-        object: 'queue_record',
         queueRecordId: id,
         reconciliationRunId,
-        summary: QUEUE_RECORD_RESOLVED_SUMMARIES[kind],
-        reason: comment,
-        details: { queueRecordId: id, kind, recordSummary: summary },
       });
     });
   }

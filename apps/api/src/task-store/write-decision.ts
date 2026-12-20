@@ -3,7 +3,7 @@ import { appendAudit } from '../audit/audit-log.js';
 import type { DB, Tasks } from '../db/schema.generated.js';
 import type { Decision } from '../rules/index.js';
 import { taskRulesToRow } from './task-row.js';
-import { timelineDetails } from './timeline-text.js';
+import { timelineDetails } from '../audit/timeline-text.js';
 
 /** Задание, к которому применяется решение: прочитано в этой же транзакции под блокировкой. */
 export interface LockedTask {

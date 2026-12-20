@@ -3,7 +3,6 @@ import { operatorTaskCardSchema } from '@obmen/contracts';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createWorkerApp } from '../src/worker-app.js';
 import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
-import { http } from './support/http.js';
 import { testSettings } from './support/settings.js';
 import {
   onAttempt,
@@ -67,11 +66,7 @@ describe('Пока обмен в пути', () => {
 
   /** «Считать выполненным» через API: оператор видит карточку и закрывает с причиной. */
   async function considerDone(taskNumber: number, reason: string) {
-    const { version } = await stand.operatorCard(taskNumber);
-    const response = await http(stand.api.app)
-      .post(`/api/operator/tasks/${taskNumber}/consider-done`)
-      .set('Cookie', stand.operator)
-      .send({ version, reason });
+    const response = await stand.operatorAction(taskNumber, 'consider-done', { reason });
     expect(response.status).toBe(200);
     return operatorTaskCardSchema.parse(response.body);
   }
@@ -154,11 +149,7 @@ describe('Пока обмен в пути', () => {
     worker = await startWorker();
     await vi.waitFor(() => expect(stub.received(task.key, 'attempt')).toHaveLength(1), UNTIL);
 
-    const { version } = await stand.operatorCard(task.number);
-    const response = await http(stand.api.app)
-      .post(`/api/operator/tasks/${task.number}/retry-now`)
-      .set('Cookie', stand.operator)
-      .send({ version });
+    const response = await stand.operatorAction(task.number, 'retry-now');
     expect(response.status).toBe(200);
     // Вторая попытка не запускается, пока первая в пути: оператор видит, когда уйдёт следующая.
     const retried = operatorTaskCardSchema.parse(response.body);

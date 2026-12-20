@@ -3,7 +3,6 @@ import {
   createColumnHelper,
   createSortedRowModel,
   functionalUpdate,
-  type Header,
   type OnChangeFn,
   rowSortingFeature,
   type SortingState,
@@ -11,19 +10,10 @@ import {
   useTable,
 } from '@tanstack/react-table';
 import { cn } from 'cn';
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  CheckIcon,
-  ChevronsUpDownIcon,
-  CircleAlertIcon,
-  Loader2Icon,
-  TriangleAlertIcon,
-} from 'lucide-react';
+import { CheckIcon, CircleAlertIcon, Loader2Icon, TriangleAlertIcon } from 'lucide-react';
 import {
   type FocusEvent,
   type KeyboardEvent,
-  type MouseEvent,
   type RefObject,
   useEffect,
   useId,
@@ -32,8 +22,9 @@ import {
   useState,
 } from 'react';
 import { Link } from 'react-router';
-import { OPERATOR_ACTION_ICONS } from '@/entities/operator-action';
+import { OPERATOR_ACTION_ICONS } from '@/features/operator-action';
 import { QUEUE_REASON_META } from '@/entities/queue-reason';
+import { TASK_STATUS_VISUAL } from '@/entities/task';
 import {
   formatAmount,
   formatDateTime,
@@ -42,8 +33,8 @@ import {
 } from '@/shared/lib/format';
 import { ActionButton } from '@/shared/ui/action-button';
 import { Badge } from '@/shared/ui/badge';
-import { buttonVariants } from '@/shared/ui/button';
 import { Hint } from '@/shared/ui/hint';
+import { ariaSort, isOwnClick, SortButton } from '@/shared/ui/server-table';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip';
 import type { QueueSort } from '../model/queue-search';
@@ -124,9 +115,10 @@ interface QueueTableProps {
 }
 
 /**
- * Таблица очереди (вариант C этапа 6). У таблицы одна остановка Tab: ↑/↓ и j/k выбирают строку,
- * Enter открывает карточку (F16), щелчок по строке — тоже. Пока указатель над таблицей, строки
- * не исчезают и не сдвигаются (F7).
+ * Таблица очереди (вариант C этапа 6). У строк одна остановка Tab: ↑/↓ и j/k выбирают строку,
+ * Enter открывает карточку (F16), щелчок по строке — тоже. У выбранной строки по Tab доступны
+ * ещё время в очереди (точный момент — в подсказке) и быстрое действие. Пока указатель над
+ * таблицей, строки не исчезают и не сдвигаются (F7).
  */
 export function QueueTable({
   rows,
@@ -178,13 +170,20 @@ export function QueueTable({
               {group.headers.map((header) => (
                 <TableHead
                   key={header.id}
-                  aria-sort={ariaSort(header)}
+                  aria-sort={ariaSort(header.column.getIsSorted())}
                   className={cn('text-xs text-muted-foreground', COLUMN_CLASS[header.column.id])}
                 >
                   {header.column.id === 'action' ? (
                     <span className="sr-only">Действие или риск</span>
                   ) : header.column.getCanSort() ? (
-                    <SortButton header={header} />
+                    <SortButton
+                      sorted={header.column.getIsSorted()}
+                      end={header.column.id === 'amount' || header.column.id === 'age'}
+                      onClick={header.column.getToggleSortingHandler()}
+                      className="text-xs text-muted-foreground"
+                    >
+                      {header.column.columnDef.header as string}
+                    </SortButton>
                   ) : (
                     <table.FlexRender header={header} />
                   )}
@@ -224,7 +223,7 @@ export function QueueTable({
                   <NumberCell row={row} linkState={linkState} onLeave={onLeave} />
                 </TableCell>
                 <TableCell className="py-2.5 whitespace-normal">
-                  <RecipientCell row={row} showReason={showReason} now={now} />
+                  <RecipientCell row={row} showReason={showReason} now={now} active={active} />
                 </TableCell>
                 <TableCell className="py-2.5 text-right tabular-nums">
                   {row.item.task !== null && formatAmount(row.item.task.amountKopecks)}
@@ -233,7 +232,7 @@ export function QueueTable({
                   <StatusCell row={row} />
                 </TableCell>
                 <TableCell className="py-2.5 text-right whitespace-nowrap tabular-nums max-xl:hidden">
-                  <QueueAge since={row.item.since} now={now} />
+                  <QueueAge since={row.item.since} now={now} focusable={active} />
                 </TableCell>
                 <TableCell className="py-2 whitespace-normal">
                   {row.item.records.length > 0 ? (
@@ -300,10 +299,13 @@ function RecipientCell({
   row,
   showReason,
   now,
+  active,
 }: {
   row: ShownRow;
   showReason: boolean;
   now: number;
+  /** Строка выбрана: её «в очереди» — в порядке Tab. */
+  active: boolean;
 }) {
   const { task, operationKey } = row.item;
   const ReasonIcon = QUEUE_REASON_META[row.reason].icon;
@@ -327,21 +329,13 @@ function RecipientCell({
         )}
         <span className="tabular-nums xl:hidden">
           {showReason && '· '}
-          <QueueAge since={row.item.since} now={now} />
+          <QueueAge since={row.item.since} now={now} focusable={active} />
         </span>
       </span>
       {row.departed && <span className="sr-only">Ушло из очереди</span>}
     </div>
   );
 }
-
-const STATUS_DOT: Record<TaskStatus, string> = {
-  sending: 'border border-muted-foreground',
-  accepted: 'border border-muted-foreground',
-  done: 'bg-success',
-  rejected: 'bg-destructive',
-  closed: 'bg-muted-foreground',
-};
 
 /**
  * Статус тише причины: точка и подпись, а не яркая отметка — зелёное «Выполнено» не должно
@@ -355,7 +349,10 @@ function StatusCell({ row }: { row: ShownRow }) {
   return (
     <div className="flex flex-col gap-0.5">
       <span className="inline-flex items-center gap-1.5">
-        <span className={cn('size-2 shrink-0 rounded-full', STATUS_DOT[task.status])} aria-hidden />
+        <span
+          className={cn('size-2 shrink-0 rounded-full', TASK_STATUS_VISUAL[task.status].dot)}
+          aria-hidden
+        />
         {task.statusLabel}
       </span>
       {showTechState && (
@@ -365,11 +362,20 @@ function StatusCell({ row }: { row: ShownRow }) {
   );
 }
 
-/** Сколько строка в очереди; точный момент — в подсказке. */
-function QueueAge({ since, now }: { since: string; now: number }) {
+/**
+ * Сколько строка в очереди; точный момент — в подсказке. У выбранной строки время — в порядке
+ * Tab, как и её быстрое действие: подсказка открывается и с клавиатуры.
+ */
+function QueueAge({ since, now, focusable }: { since: string; now: number; focusable: boolean }) {
   return (
     <Hint hint={`В очереди с ${formatDateTime(since)}`}>
-      <time dateTime={since}>{formatDuration(since, now)}</time>
+      <time
+        dateTime={since}
+        tabIndex={focusable ? 0 : -1}
+        className="rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-foreground"
+      >
+        {formatDuration(since, now)}
+      </time>
     </Hint>
   );
 }
@@ -437,8 +443,8 @@ function RiskSummary({
 
 /**
  * Быстрое действие у причин, которые уходят сами (F9, F27): лёгкая кнопка с доступностью
- * от API. Рисуется, только когда у действия есть маршрут. Итог — второй строкой на несколько
- * секунд (F8), и у строки, которая уже ушла из очереди: кнопки у неё нет, итог остаётся.
+ * от API. Итог — второй строкой на несколько секунд (F8), и у строки, которая уже ушла
+ * из очереди: кнопки у неё нет, итог остаётся.
  */
 function QuickActionCell({
   row,
@@ -453,7 +459,6 @@ function QuickActionCell({
   if (quickAction === null || task === null) return null;
   if (quickAction.action !== 'retry_now' && quickAction.action !== 'query_state') return null;
   const run = quickActions.run[quickAction.action];
-  if (run === undefined) return null;
   const state = quickActions.stateOf(task.number);
   const pending = state?.phase === 'pending';
   const Icon = pending ? Loader2Icon : OPERATOR_ACTION_ICONS[quickAction.action];
@@ -493,42 +498,8 @@ function QuickActionCell({
   );
 }
 
-function SortButton({ header }: { header: Header<typeof features, ShownRow, unknown> }) {
-  const sorted = header.column.getIsSorted();
-  const end = header.column.id === 'amount' || header.column.id === 'age';
-  const Icon =
-    sorted === 'asc' ? ArrowUpIcon : sorted === 'desc' ? ArrowDownIcon : ChevronsUpDownIcon;
-  return (
-    <button
-      type="button"
-      onClick={header.column.getToggleSortingHandler()}
-      className={cn(
-        buttonVariants({ variant: 'ghost', size: 'sm' }),
-        'text-xs text-muted-foreground',
-        end ? '-mr-2.5 flex-row-reverse' : '-ml-2.5',
-      )}
-    >
-      {header.column.columnDef.header as string}
-      <Icon className={cn(sorted === false && 'opacity-60')} aria-hidden />
-    </button>
-  );
-}
-
-function ariaSort(header: Header<typeof features, ShownRow, unknown>) {
-  const sorted = header.column.getIsSorted();
-  if (sorted === 'asc') return 'ascending';
-  if (sorted === 'desc') return 'descending';
-  return undefined;
-}
-
-/** Щелчок по самой строке: не по ссылке или кнопке в ней и не выделение текста. */
-function isOwnClick(event: MouseEvent<HTMLElement>): boolean {
-  if (event.target instanceof Element && event.target.closest('a, button') !== null) return false;
-  return (window.getSelection()?.toString() ?? '') === '';
-}
-
 /**
- * Клавиатура таблицы: одна остановка Tab (фокус — на выбранной строке), ↑/↓, j/k, Home/End
+ * Клавиатура таблицы: фокус — на выбранной строке, ↑/↓, j/k, Home/End
  * выбирают строку, Enter открывает карточку. Если выбранная строка ушла из очереди, фокус
  * переходит на строку, вставшую на её место.
  */
@@ -576,9 +547,9 @@ function useRowKeyboard(
 
   const onRowFocus = (event: FocusEvent<HTMLTableRowElement>, key: string, index: number) => {
     setActive({ key, index });
-    if (event.target === event.currentTarget) {
-      setTipFor(event.currentTarget.matches(':focus-visible') ? key : null);
-    }
+    // Фокус ушёл внутрь строки — на время или кнопку: у них своя подсказка.
+    const onRow = event.target === event.currentTarget;
+    setTipFor(onRow && event.currentTarget.matches(':focus-visible') ? key : null);
   };
 
   const onFocus = () => {

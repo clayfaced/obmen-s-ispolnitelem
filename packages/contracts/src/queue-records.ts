@@ -19,6 +19,14 @@ export const queueRecordResolveRequestSchema = z.object({
 });
 export type QueueRecordResolveRequest = z.infer<typeof queueRecordResolveRequestSchema>;
 
+/**
+ * То же тело для записи на задании: версия обязательна. Есть ли у записи задание, знает только
+ * сервер, поэтому он проверяет тело этой схемой, когда нашёл запись.
+ */
+export const taskQueueRecordResolveRequestSchema = operatorTaskActionRequestSchema.extend({
+  comment: operatorCommentSchema,
+});
+
 /** Разобранная запись очереди: что это было и кто, когда, с каким комментарием её разобрал. */
 export const resolvedQueueRecordSchema = openQueueRecordSchema.extend({
   /** Задание записи; `null` — расхождение по операции, которой у нас нет. */

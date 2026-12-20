@@ -17,8 +17,9 @@ interface SendOptions {
  * Уровень 2: входящие сообщения исполнителя (ADR-0006, ADR-0018) на настоящем PostgreSQL.
  * Фонового процесса нет: задание движется только сообщениями. Итог виден в карточке инициатора,
  * вердикты сведений, записи очереди и неразобранные сообщения задания — в карточке оператора,
- * неразобранные без задания — на экране «Неразобранные сообщения». Из БД проверки читают только
- * то, чего API не отдаёт: журнал действий (экран — тикет 25) и все сохранённые сообщения.
+ * неразобранные без задания — на экране «Неразобранные сообщения», записи о сообщениях — в журнале
+ * действий. Из БД проверки читают только то, чего API не отдаёт: все сохранённые сообщения,
+ * в том числе разобранные приложением.
  */
 describe('Входящие сообщения исполнителя', () => {
   let stand: ExchangeStand;
@@ -94,25 +95,26 @@ describe('Входящие сообщения исполнителя', () => {
     );
   }
 
-  /** Записи журнала действий о сообщениях по заданию: журнал действий API ещё не отдаёт. */
+  /** Записи журнала действий о сообщениях по заданию, старые первыми: все — от Системы. */
   async function messageJournal(taskNumber: number) {
-    const rows = await db
-      .selectFrom('audit_log')
-      .select(['actor_id', 'summary'])
-      .where('task_number', '=', taskNumber)
-      .where('action', '=', 'message')
-      .orderBy('id')
-      .execute();
-    expect(rows.every((row) => row.actor_id === null)).toBe(true);
-    return rows.map((row) => row.summary);
+    const entries = (await stand.audit({ kind: 'message' }))
+      .filter((entry) => entry.taskNumber === taskNumber)
+      .toReversed();
+    expect(entries.every((entry) => entry.actor === null)).toBe(true);
+    // Суть записи о сообщении — одна строка без моментов времени.
+    return entries.flatMap((entry) => entry.text);
   }
 
   /** Последнее неразобранное сообщение — первое на экране «Неразобранные сообщения». */
-  async function lastUnparsed() {
+  async function lastUnparsedMessage() {
     const response = await http(stand.api.app)
       .get('/api/operator/unparsed-messages?state=all')
       .set('Cookie', stand.operator);
-    const [last] = unparsedMessageListSchema.parse(response.body).items;
+    return unparsedMessageListSchema.parse(response.body).items[0];
+  }
+
+  async function lastUnparsed() {
+    const last = await lastUnparsedMessage();
     return (
       last && {
         body: last.body,
@@ -363,17 +365,18 @@ describe('Входящие сообщения исполнителя', () => {
       taskNumber: null,
       parseResult: 'unknown_key',
     });
-    const journal = await db
-      .selectFrom('audit_log')
-      .innerJoin('executor_messages', 'executor_messages.id', 'audit_log.message_id')
-      .select(['audit_log.object', 'audit_log.summary', 'audit_log.task_number'])
-      .where('executor_messages.operation_key', '=', key)
-      .execute();
-    expect(journal).toEqual([
+    const last = await lastUnparsedMessage();
+    const journal = (await stand.audit({ kind: 'message' })).filter(
+      (entry) => entry.messageId === last?.id,
+    );
+    expect(
+      journal.map(({ actor, object, text, taskNumber }) => ({ actor, object, text, taskNumber })),
+    ).toEqual([
       {
+        actor: null,
         object: 'executor_message',
-        summary: 'Сообщение исполнителя: незнакомый ключ операции',
-        task_number: null,
+        text: ['Сообщение исполнителя: незнакомый ключ операции'],
+        taskNumber: null,
       },
     ]);
   });

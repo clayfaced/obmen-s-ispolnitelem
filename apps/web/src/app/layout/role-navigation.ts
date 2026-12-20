@@ -34,18 +34,18 @@ export const roleNavigation: Record<Role, NavigationItem[]> = {
       counter: NeedsActionCount,
     },
     { to: routes.initiator.newTask, label: 'Новое задание', icon: PlusIcon },
-    { to: routes.initiator.report, label: 'Отчёт', icon: FileCheckIcon },
+    { to: routes.initiator.report, label: 'Отчёт о выполнении', icon: FileCheckIcon },
   ],
   operator: [
     { to: routes.operator.queue, label: 'Очередь', icon: InboxIcon, counter: QueueCount },
     { to: routes.operator.tasks, label: 'Все задания', icon: ListIcon },
     {
       to: routes.operator.unparsedMessages,
-      label: 'Неразобранные',
+      label: 'Неразобранные сообщения',
       icon: MailWarningIcon,
       counter: UnparsedCount,
     },
     { to: routes.operator.reconciliation, label: 'Сверка', icon: ScaleIcon },
-    { to: routes.operator.audit, label: 'Журнал', icon: ScrollTextIcon },
+    { to: routes.operator.audit, label: 'Журнал действий', icon: ScrollTextIcon },
   ],
 };

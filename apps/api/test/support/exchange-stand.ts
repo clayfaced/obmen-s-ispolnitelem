@@ -3,15 +3,25 @@ import type { Server } from 'node:http';
 import { createServer, type AddressInfo } from 'node:net';
 import { type RunningEmulator, startEmulator } from '@obmen/emulator/testing';
 import {
+  type AuditEntry,
+  auditListSchema,
   type CreateTaskRequest,
   type InitiatorTaskCard,
   initiatorTaskCardSchema,
   type OperatorTaskCard,
   operatorTaskCardSchema,
   recipientListSchema,
+  type ReconciliationRun,
+  reconciliationRunSchema,
+  type StartReconciliationRequest,
 } from '@obmen/contracts';
+import type { Response } from 'supertest';
 import { createDatabase, type Database } from '../../src/db/database.js';
-import { emulatorConsole, type EmulatorOperation } from './emulator-console.js';
+import {
+  type EmulatorConsole,
+  emulatorConsole,
+  type EmulatorOperation,
+} from './emulator-console.js';
 import { http } from './http.js';
 import { type RunningEntrypoint, startEntrypoint } from './run-entrypoint.js';
 import { DEMO_LOGINS, signIn } from './session.js';
@@ -61,8 +71,9 @@ export interface ExchangeStandOptions {
 export interface ExchangeStand {
   api: TestApi;
   /**
-   * БД приложения — только для того, чего API ещё не отдаёт (журнал действий, сообщения без
-   * задания). Итог обмена проверки читают из карточек.
+   * БД приложения — только для того, чего API не отдаёт (например, разобранные сообщения без
+   * задания), с причиной в комментарии. Итог обмена проверки читают из карточек, журнал
+   * действий — из {@link audit}.
    */
   db: Database;
   /** Адрес исполнителя — `EXECUTOR_URL` приложения. Порт эмулятора занят заранее, даже если он не запущен. */
@@ -80,6 +91,8 @@ export interface ExchangeStand {
   startWorker(env?: Record<string, string>): Promise<RunningEntrypoint>;
   startEmulator(): Promise<void>;
   stopEmulator(): Promise<void>;
+  /** Пульт эмулятора стенда: сбои, операции, импорт. */
+  emulatorConsole: EmulatorConsole;
   /** Операция на пульте эмулятора; `null` — эмулятор её не получал. */
   emulatorOperation(operationKey: string): Promise<EmulatorOperation | null>;
   /** Cookie сессии демо-инициатора. */
@@ -91,6 +104,18 @@ export interface ExchangeStand {
   card(number: number): Promise<InitiatorTaskCard>;
   /** Карточка оператора: техническое состояние, расписание и журнал обмена. */
   operatorCard(number: number): Promise<OperatorTaskCard>;
+  /**
+   * Действие оператора над заданием через свой маршрут (`retry-now`, `consider-done`…) с версией
+   * карточки как сейчас. Ответ — как есть: код проверяет вызывающий.
+   */
+  operatorAction(number: number, route: string, body?: object): Promise<Response>;
+  /**
+   * Журнал действий `GET /api/operator/audit` по параметрам запроса, все страницы: новые первыми,
+   * как отдаёт API.
+   */
+  audit(params?: Record<string, string>): Promise<AuditEntry[]>;
+  /** Сверка за период от демо-оператора: ждёт `201` и отдаёт запуск. */
+  reconcile(period: StartReconciliationRequest): Promise<ReconciliationRun>;
   /** Ключ операции задания: инициатор его не видит, проверке он нужен для пульта эмулятора. */
   operationKey(number: number): Promise<string>;
   /** Сообщение исполнителя так, как его шлёт исполнитель: JSON с его токеном. Ждёт `204`. */
@@ -191,6 +216,7 @@ export async function startExchangeStand(
       startWorker,
       startEmulator: startEmulatorNow,
       stopEmulator,
+      emulatorConsole: emulatorConsole(executorUrl),
       emulatorOperation: (operationKey) => emulatorConsole(executorUrl).operation(operationKey),
       initiator,
       operator,
@@ -222,6 +248,37 @@ export async function startExchangeStand(
         return initiatorTaskCardSchema.parse(response.body);
       },
       operatorCard,
+      async operatorAction(number, route, body = {}) {
+        const { version } = await operatorCard(number);
+        return http(api.app)
+          .post(`/api/operator/tasks/${number}/${route}`)
+          .set('Cookie', operator)
+          .send({ version, ...body });
+      },
+      async audit(params = {}) {
+        const items: AuditEntry[] = [];
+        for (let page = 1; ; page++) {
+          const query = new URLSearchParams({ ...params, size: '100', page: String(page) });
+          const response = await http(api.app)
+            .get(`/api/operator/audit?${query.toString()}`)
+            .set('Cookie', operator);
+          const result = auditListSchema.parse(response.body);
+          items.push(...result.items);
+          if (items.length >= result.total || result.items.length === 0) return items;
+        }
+      },
+      async reconcile(period) {
+        const response = await http(api.app)
+          .post('/api/operator/reconciliations')
+          .set('Cookie', operator)
+          .send(period);
+        if (response.status !== 201) {
+          throw new Error(
+            `Сверка не запущена: ${response.status} ${JSON.stringify(response.body)}`,
+          );
+        }
+        return reconciliationRunSchema.parse(response.body);
+      },
       async operationKey(number) {
         return (await operatorCard(number)).operationKey;
       },

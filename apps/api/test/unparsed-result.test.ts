@@ -4,7 +4,6 @@ import {
   unparsedMessageSchema,
 } from '@obmen/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { emulatorConsole } from './support/emulator-console.js';
 import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
 import { http } from './support/http.js';
 import { UNTIL } from './support/wait.js';
@@ -47,7 +46,7 @@ describe('Неразборчивый результат и запрос сост
     const created = await stand.createTask();
     const key = await stand.operationKey(created.number);
     // Квитанция и результат уходят без порядка (ADR-0006): испорчены оба.
-    await emulatorConsole(stand.executorUrl).enableFault({
+    await stand.emulatorConsole.enableFault({
       kind: 'garbled_message',
       operationKey: key,
       count: 2,

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { TaskStatus } from '@obmen/contracts';
 import type { Database } from '../../src/db/database.js';
 import { createTask, type TaskRules, type TechState } from '../../src/rules/index.js';
-import { taskRulesToRow } from '../../src/tasks/task-row.js';
+import { taskRulesToRow } from '../../src/task-store/task-row.js';
 
 /** Техническое состояние, которое даёт статус по умолчанию. */
 const TECH_STATE_OF_STATUS: Record<TaskStatus, TechState> = {

@@ -1,6 +1,5 @@
-import type { OperatorTaskCard } from '@obmen/contracts';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { type EmulatorConsole, emulatorConsole } from './support/emulator-console.js';
+import { attemptsOf } from './support/card-journal.js';
 import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
 import { type MessageRelay, startMessageRelay } from './support/message-relay.js';
 import { UNTIL } from './support/wait.js';
@@ -19,7 +18,6 @@ const DOOMED_LEASE_SECONDS = 8;
 describe('Фоновый процесс остановлен посреди доставки', () => {
   let relay: MessageRelay;
   let stand: ExchangeStand;
-  let emulator: EmulatorConsole;
 
   beforeAll(async () => {
     // Посредник без адреса пересылки отвечает на каждое сообщение `503`.
@@ -28,13 +26,12 @@ describe('Фоновый процесс остановлен посреди до
       workers: 0,
       emulatorEnv: { APP_MESSAGES_URL: relay.url },
     });
-    emulator = emulatorConsole(stand.executorUrl);
   });
 
   afterEach(async () => {
     for (const worker of stand.workers) worker.kill('SIGKILL');
     await Promise.all(stand.workers.map((worker) => worker.exited));
-    await emulator.disableFaults();
+    await stand.emulatorConsole.disableFaults();
   });
 
   afterAll(async () => {
@@ -49,7 +46,7 @@ describe('Фоновый процесс остановлен посреди до
   async function newHeldTask(delaySeconds: number) {
     const card = await stand.createTask();
     const key = await stand.operationKey(card.number);
-    const fault = await emulator.enableFault({
+    const fault = await stand.emulatorConsole.enableFault({
       kind: 'attempt_delay',
       operationKey: key,
       count: 1,
@@ -61,7 +58,10 @@ describe('Фоновый процесс остановлен посреди до
   /** Сбой сработал — попытка дошла до исполнителя и задержана: обмен в пути. */
   async function attemptHeld(fault: number) {
     await vi.waitFor(
-      async () => expect((await emulator.faults()).map((active) => active.id)).not.toContain(fault),
+      async () =>
+        expect((await stand.emulatorConsole.faults()).map((active) => active.id)).not.toContain(
+          fault,
+        ),
       { ...UNTIL, interval: 20 },
     );
   }
@@ -127,7 +127,8 @@ describe('Фоновый процесс остановлен посреди до
   });
 
   // На Windows сигналы не доставляются процессу: kill() завершает его сразу. Проверка идёт
-  // в Linux (тикет 33); остановку в процессе проверяет delivery-in-flight.test.ts.
+  // в Linux (команда прогона в контейнере — ADR-0022); остановку в процессе проверяет
+  // delivery-in-flight.test.ts.
   it.skipIf(process.platform === 'win32')(
     'SIGTERM, пока исполнитель держит попытку: процесс дожидается ответа, записывает исход и завершается с кодом 0',
     async () => {
@@ -159,6 +160,3 @@ describe('Фоновый процесс остановлен посреди до
 type Attempt = ReturnType<typeof attemptsOf>[number];
 
 /** Попытки задания из журнала обмена карточки оператора, старые первыми. */
-function attemptsOf(card: OperatorTaskCard) {
-  return card.journal.flatMap((entry) => (entry.type === 'attempt' ? [entry] : []));
-}

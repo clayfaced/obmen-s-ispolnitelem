@@ -1,4 +1,4 @@
-import type { RuleContext } from './decision.js';
+import { decide, type Decision, type RuleContext } from './decision.js';
 import { applyInfo, DOUBLE_PAYMENT, type InfoDecision, judgeInfo, summaryOf } from './info.js';
 import { type ExecutorInfo, STATUS_LABELS, type TaskRules } from './model.js';
 import { statusOf } from './status.js';
@@ -19,17 +19,6 @@ export const RECONCILIATION_CATEGORIES = [
 ] as const;
 export type ReconciliationCategory = (typeof RECONCILIATION_CATEGORIES)[number];
 
-export const RECONCILIATION_CATEGORY_LABELS: Record<ReconciliationCategory, string> = {
-  match: 'Совпадает',
-  applied: 'Применено автоматически',
-  done_mismatch: '«Выполнено» не подтверждается',
-  rejected_executed: '«Отклонено», а исполнитель исполнил',
-  receipt_missing: 'Квитанция есть, операции нет',
-  unknown_operation: 'Операции нет у нас',
-  executed_twice: 'Исполнено больше одного раза',
-  already_resolved: 'Уже разобрано',
-};
-
 /** Категории, которые сверка не исправляет: их разбирает оператор. */
 export const DISCREPANCY_CATEGORIES = [
   'done_mismatch',
@@ -39,6 +28,13 @@ export const DISCREPANCY_CATEGORIES = [
   'executed_twice',
 ] as const satisfies readonly ReconciliationCategory[];
 export type DiscrepancyCategory = (typeof DISCREPANCY_CATEGORIES)[number];
+
+/** Критические расхождения: возможна двойная выплата. */
+export const CRITICAL_DISCREPANCY_CATEGORIES = [
+  'rejected_executed',
+  'executed_twice',
+] as const satisfies readonly DiscrepancyCategory[];
+export type CriticalDiscrepancyCategory = (typeof CRITICAL_DISCREPANCY_CATEGORIES)[number];
 
 /** Операция исполнителя, как её видит сверка: состояние сведениями и счётчик исполнений. */
 export interface ExecutorOperation {
@@ -83,7 +79,7 @@ function discrepancy(
   summary: string,
   description: string,
 ): ReconciliationItem {
-  const critical = category === 'rejected_executed' || category === 'executed_twice';
+  const critical = (CRITICAL_DISCREPANCY_CATEGORIES as readonly string[]).includes(category);
   const sides = facts.ours === undefined ? [] : [`ours=${facts.ours}`];
   const fingerprint = [category, ...sides, `theirs=${facts.theirs}`].join('|');
   return { category, critical, fingerprint, summary, description };
@@ -277,6 +273,23 @@ export function reconcileTask(
     return { decision: null, items: [doneMismatch(task, operation), ...twice] };
   }
   return { decision: null, items: twice };
+}
+
+/**
+ * Решение по заданию, если сверка поставила в очередь новые записи расхождений: применённые
+ * сведения (если были) и смена версии карточки — записи очереди меняют её (ADR-0016). Записи
+ * вставляет модуль: открытую запись с тем же отпечатком он не повторяет.
+ */
+export function discrepanciesQueued(
+  task: TaskRules,
+  applied: Decision | null,
+  now: Date,
+): Decision {
+  return decide(task, applied?.task ?? task, now, {
+    queueRecords: applied?.queueRecords,
+    initiatorEvents: applied?.initiatorEvents,
+    queueRecordsChanged: true,
+  });
 }
 
 /** Операция исполнителя, ключа которой нет ни у одного нашего задания. */

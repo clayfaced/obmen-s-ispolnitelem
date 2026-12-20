@@ -7,6 +7,7 @@ import {
   initiatorCountersSchema,
   initiatorTaskCardSchema,
   initiatorTaskListSchema,
+  MISMATCH_CATEGORIES,
   operatorCountersSchema,
   operatorQueueSchema,
   operatorTaskCardSchema,
@@ -40,14 +41,10 @@ import { UNTIL } from './support/wait.js';
 
 const EXECUTOR_TOKEN = 'test-executor-token';
 const BLOCKED_RECIPIENTS = 'RCP-018,RCP-024';
-/** Расхождения сверки (спецификация, «Сверка»): их разбирает оператор. */
-const DISCREPANCIES = [
-  'done_mismatch',
-  'rejected_executed',
-  'receipt_missing',
-  'unknown_operation',
-  'executed_twice',
-] as const;
+/** Расхождения сверки (спецификация, «Сверка»): несовпадения, которые разбирает оператор. */
+const DISCREPANCIES: readonly string[] = MISMATCH_CATEGORIES.filter(
+  (category) => category !== 'applied' && category !== 'already_resolved',
+);
 const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * Начало ключа операции для поиска на пульте. Ключ — UUIDv7: первые 6 знаков — время создания
@@ -195,7 +192,7 @@ describe('Демо-данные', () => {
   };
 
   const isDiscrepancy = (mismatch: ReconciliationMismatch) =>
-    (DISCREPANCIES as readonly string[]).includes(mismatch.category);
+    DISCREPANCIES.includes(mismatch.category);
 
   beforeAll(async () => {
     [appDb, emulatorDb, emulatorPort] = await Promise.all([
@@ -250,7 +247,7 @@ describe('Демо-данные', () => {
     const filled = migrateLogs.find((record) => record.msg.startsWith('Демо-данные заполнены'));
 
     expect(filled).toMatchObject({ level: 'info', service: 'migrate', tasks: 5000 });
-    // «Секунды, а не минуты» (тикет 11) — это время без нагрузки: 8–9 с в compose, 8–16 с здесь.
+    // «Секунды, а не минуты» — это время без нагрузки: 8–9 с в compose, 8–16 с здесь.
     // Граница ловит возврат к заполнению минутами (настоящий обмен 5000 заданий, ADR-0019), а не
     // меряет скорость: под полными прогонами параллельных стендов заполнение доходило до 76 с,
     // и граница 60 с падала от чужой нагрузки. Поэтому 120 с.
@@ -327,11 +324,17 @@ describe('Демо-данные', () => {
       ours: { status: 'done' },
       theirs: { state: 'accepted', executionCount: 0 },
     });
-    expectEach('rejected_executed', {
+    // Исполнитель отказал и исполнил, не сообщив: на пульте доставлен только отказ.
+    for (const mismatch of expectEach('rejected_executed', {
       critical: true,
       ours: { status: 'rejected' },
       theirs: { state: 'executed', executionCount: 1 },
-    });
+    })) {
+      const operation = await emulatorApi().operation(mismatch.operationKey);
+      expect(
+        operation?.messages.map((m) => [m.messageNumber, m.kind, m.deliveredAt !== null]),
+      ).toEqual([[1, 'rejection', true]]);
+    }
     expectEach('executed_twice', {
       critical: true,
       theirs: { state: 'executed', executionCount: 2 },
@@ -528,7 +531,11 @@ describe('Демо-данные', () => {
     const noResult = noResultAfterFill;
     // Свежие «Принято исполнителем» исполнятся (сверка выше могла применить их результат раньше).
     expect(acceptedAfterFill).toBeGreaterThan(noResult);
-    const slowDelivery = await groupTotal('slow_delivery');
+    // Не группа «Долго не доставляется»: к этому моменту в неё могли попасть и свежие
+    // «Передаётся» — порог в минуту от заполнения под нагрузкой уже прошёл.
+    const unavailable = (await emulatorApi().faults()).filter(
+      (fault) => fault.kind === 'unavailable' && fault.operationKey !== null,
+    ).length;
 
     // Как в compose: API принимает сообщения эмулятора, эмулятор работает в обычном цикле.
     const server = (await app.listen(0, '127.0.0.1')) as Server;
@@ -554,7 +561,7 @@ describe('Демо-данные', () => {
     const formatErrors = await groupTotal('format_error');
     await expect
       .poll(async () => (await operatorTasks('status=sending')).total, UNTIL)
-      .toBe(formatErrors + slowDelivery);
+      .toBe(formatErrors + unavailable);
     await expect
       .poll(async () => (await operatorTasks('status=accepted')).total, UNTIL)
       .toBe(noResult);

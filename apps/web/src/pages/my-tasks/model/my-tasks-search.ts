@@ -46,7 +46,7 @@ export const myTasksSearchCodec: SearchCodec<MyTasksSearch> = {
       period: readPeriodParams(search),
       q: read(params.q, search.get('q')) ?? '',
       needsAction: read(params.needsAction, search.get('needsAction')) ?? false,
-      ...readListPaging(search, params, DEFAULT_INITIATOR_TASK_SORT),
+      ...readListPaging(search, params.sort, DEFAULT_INITIATOR_TASK_SORT),
     };
   },
   write(state) {

@@ -1,6 +1,5 @@
 import { operatorQueueSchema, operatorTaskCardSchema } from '@obmen/contracts';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { emulatorConsole } from './support/emulator-console.js';
 import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
 import { http } from './support/http.js';
 import { UNTIL } from './support/wait.js';
@@ -20,7 +19,7 @@ describe('Ошибка формата и «Повторить сейчас»', (
   });
 
   afterEach(async () => {
-    await emulatorConsole(stand.executorUrl).disableFaults();
+    await stand.emulatorConsole.disableFaults();
   });
 
   afterAll(async () => {
@@ -31,7 +30,7 @@ describe('Ошибка формата и «Повторить сейчас»', (
     const created = await stand.createTask();
     const key = await stand.operationKey(created.number);
     // Ошибка формата на одну попытку: следующая, ручная, проходит.
-    await emulatorConsole(stand.executorUrl).enableFault({
+    await stand.emulatorConsole.enableFault({
       kind: 'format_error',
       operationKey: key,
       count: 1,

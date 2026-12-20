@@ -4,6 +4,7 @@ import {
   operatorTaskCardSchema,
   queueRecordResolutionSchema,
   type QueueReason,
+  reconciliationRunSchema,
   taskChangedDetailsSchema,
 } from '@obmen/contracts';
 import { randomUUID } from 'node:crypto';
@@ -11,25 +12,30 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
 import { http } from './support/http.js';
 import { DEMO_LOGINS, signIn } from './support/session.js';
+import { operationState, type StubExecutor, startStubExecutor } from './support/stub-executor.js';
 import { insertTask } from './support/task-seeds.js';
 
 /**
  * Уровень 2: «Отметить разобранным» запись очереди (ADR-0014, ADR-0016) на настоящем PostgreSQL.
- * Фонового процесса нет: записи появляются от сообщений исполнителя. Запись на задании идёт общим
- * порядком действий оператора: версия карточки в теле, `409 task_changed`, `422 action_unavailable`.
+ * Фонового процесса нет: записи появляются от сообщений исполнителя и сверки с заглушкой
+ * исполнителя. Запись на задании идёт общим порядком действий оператора: версия карточки в теле,
+ * `409 task_changed`, `422 action_unavailable`.
  */
 describe('«Отметить разобранным» запись очереди', () => {
+  let stub: StubExecutor;
   let stand: ExchangeStand;
   let otherOperator: string;
 
   beforeAll(async () => {
-    // Исполнителя по этому адресу нет, и фоновых процессов нет: задание никто не отправляет.
-    stand = await startExchangeStand({ workers: 0, executorUrl: 'http://127.0.0.1:9' });
+    // Фоновых процессов нет: задание никто не отправляет, заглушка отвечает только на сверку.
+    stub = await startStubExecutor();
+    stand = await startExchangeStand({ workers: 0, executorUrl: stub.url });
     otherOperator = await signIn(stand.api.app, DEMO_LOGINS.otherOperator);
   });
 
   afterAll(async () => {
     await stand?.close();
+    await stub?.close();
   });
 
   /**
@@ -157,7 +163,7 @@ describe('«Отметить разобранным» запись очеред�
     expect(again.status).toBe(422);
     expect(apiErrorSchema.parse(again.body)).toEqual({
       code: 'action_unavailable',
-      message: 'Эту запись уже отметили разобранной: Олег Миронов.',
+      message: 'Уже отмечено разобранным: Олег Миронов.',
     });
     expect((await stand.operatorCard(number)).version).toBe(version);
   });
@@ -200,19 +206,25 @@ describe('«Отметить разобранным» запись очеред�
 
   it('расхождение без задания разбирается без версии карточки: карточки в ответе нет', async () => {
     const operationKey = randomUUID();
-    // Расхождения создаёт сверка (тикет 24); здесь запись по операции, которой у нас нет, — прямо в БД.
-    const { id } = await stand.db
-      .insertInto('queue_records')
-      .values({
-        kind: 'discrepancy',
-        task_number: null,
-        operation_key: operationKey,
-        critical: true,
-        summary: 'Операции нет у нас · исполнено у исполнителя',
-        description: 'Исполнитель исполнил операцию, которой у нас нет.',
-      })
-      .returning('id')
-      .executeTakeFirstOrThrow();
+    // Сверка за день в прошлом, где заданий нет: у исполнителя операция, которой нет у нас.
+    const registeredAt = '2026-01-15T10:00:00.000Z';
+    stub.respondToList(() => ({
+      status: 200,
+      body: {
+        items: [
+          { ...operationState(operationKey, 'accepted', { registeredAt }), executionCount: 0 },
+        ],
+        nextCursor: null,
+      },
+    }));
+    const started = await http(stand.api.app)
+      .post('/api/operator/reconciliations')
+      .set('Cookie', stand.operator)
+      .send({ from: '2026-01-15T00:00:00.000Z', to: '2026-01-16T00:00:00.000Z' });
+    expect(started.status, JSON.stringify(started.body)).toBe(201);
+    const [mismatch] = reconciliationRunSchema.parse(started.body).mismatches;
+    expect(mismatch).toMatchObject({ category: 'unknown_operation', operationKey });
+    const id = mismatch!.record!.id;
 
     const response = await resolve(id, { comment: 'Тестовая операция исполнителя' });
     const again = await resolve(id, { comment: 'Ещё раз' }, otherOperator);
@@ -224,14 +236,14 @@ describe('«Отметить разобранным» запись очеред�
         kind: 'discrepancy',
         taskNumber: null,
         operationKey,
-        critical: true,
+        critical: false,
         resolution: { by: { name: 'Олег Миронов' }, comment: 'Тестовая операция исполнителя' },
       },
       card: null,
     });
     expect(again.status).toBe(422);
     expect(apiErrorSchema.parse(again.body).message).toBe(
-      'Эту запись уже отметили разобранной: Олег Миронов.',
+      'Уже отмечено разобранным: Олег Миронов.',
     );
     const queue = operatorQueueSchema.parse(
       (await http(stand.api.app).get('/api/operator/queue').set('Cookie', stand.operator)).body,

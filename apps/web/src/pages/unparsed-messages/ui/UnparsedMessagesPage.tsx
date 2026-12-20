@@ -1,13 +1,14 @@
-import type { UnparsedMessage, UnparsedMessageState } from '@obmen/contracts';
+import type { UnparsedMessage, UnparsedMessageList, UnparsedMessageState } from '@obmen/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleCheckIcon, MailCheckIcon } from 'lucide-react';
-import { useCallback, useId, useMemo, useState } from 'react';
-import { ApiError, operatorCountersQuery, POLL_INTERVAL_MS } from '@/shared/api';
+import { useCallback, useMemo, useState } from 'react';
+import { ApiError, operatorCountersQuery, pollingUnless } from '@/shared/api';
 import { formatEventTime } from '@/shared/lib/format';
 import { useSearchState } from '@/shared/lib/use-search-state';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/shared/ui/empty';
 import { Freshness } from '@/shared/ui/freshness';
+import { useRowExpansion } from '@/shared/ui/row-expansion';
 import {
   ServerTable,
   ServerTablePagination,
@@ -40,12 +41,6 @@ const EMPTY_TITLES: Record<UnparsedMessageState, string> = {
   all: 'Сообщений нет',
 };
 
-/** Раскрытая строка и открыта ли в ней форма комментария. */
-interface OpenRow {
-  id: string;
-  resolving: boolean;
-}
-
 /** Что сказать после разбора: живая область над таблицей. */
 type Notice = { kind: 'resolved'; message: UnparsedMessage } | { kind: 'refused'; text: string };
 
@@ -58,28 +53,33 @@ type Notice = { kind: 'resolved'; message: UnparsedMessage } | { kind: 'refused'
  */
 export function UnparsedMessagesPage() {
   const [search, update] = useSearchState(unparsedMessagesSearchCodec);
-  const [open, setOpen] = useState<OpenRow | null>(null);
+  // Сообщение, к которому пишут комментарий: форма открыта в его раскрытой строке.
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const detailsPrefix = useId();
   const queryClient = useQueryClient();
 
   const counters = useQuery(operatorCountersQuery);
   const messages = useQuery({
     ...unparsedMessagesQuery(toApiQuery(search)),
-    refetchInterval: open?.resolving === true ? false : POLL_INTERVAL_MS,
+    // Форма есть, пока её сообщение на экране и не разобрано.
+    ...pollingUnless<UnparsedMessageList>(
+      (list) =>
+        list?.items.some((message) => message.id === resolvingId && message.resolution === null) ===
+        true,
+    ),
   });
 
   const resolve = useMutation({
     mutationFn: ({ id, comment }: { id: string; comment: string }) =>
       resolveUnparsedMessage(id, comment),
     onSuccess: (message) => {
-      setOpen(null);
+      closeRow();
       setNotice({ kind: 'resolved', message });
     },
     onError: (error) => {
       // Уже разобрал другой оператор: показать, кто, и перечитать список.
       if (error instanceof ApiError && error.code === 'action_unavailable') {
-        setOpen(null);
+        closeRow();
         setNotice({ kind: 'refused', text: error.message });
       }
     },
@@ -90,29 +90,19 @@ export function UnparsedMessagesPage() {
       ]),
   });
   const resetResolve = resolve.reset;
-
-  const toggle = useCallback(
-    (message: UnparsedMessage) => {
+  const expansion = useRowExpansion({
+    onToggle: useCallback(() => {
       resetResolve();
-      setOpen((current) =>
-        current?.id === message.id ? null : { id: message.id, resolving: false },
-      );
-    },
-    [resetResolve],
-  );
+      setResolvingId(null);
+    }, [resetResolve]),
+  });
+  const closeRow = () => {
+    expansion.collapse();
+    setResolvingId(null);
+  };
 
-  const openId = open?.id ?? null;
   const showResolution = search.state !== 'unresolved';
-  const columns = useMemo(
-    () =>
-      unparsedMessagesColumns({
-        isExpanded: (message) => message.id === openId,
-        onToggle: toggle,
-        detailsIdOf: (message) => `${detailsPrefix}-${message.id}`,
-        showResolution,
-      }),
-    [openId, toggle, detailsPrefix, showResolution],
-  );
+  const columns = useMemo(() => unparsedMessagesColumns(showResolution), [showResolution]);
 
   const total = messages.data?.total;
   const table = useServerTable({
@@ -154,24 +144,21 @@ export function UnparsedMessagesPage() {
                   label={`Неразобранные сообщения: ${STATE_LABELS[search.state]}`}
                   loading={messages.isPending}
                   pending={messages.isPlaceholderData}
-                  onRowClick={toggle}
-                  renderDetails={(message) =>
-                    message.id === openId ? (
-                      <MessageDetails
-                        id={`${detailsPrefix}-${message.id}`}
-                        message={message}
-                        resolving={open?.resolving === true}
-                        pending={resolve.isPending}
-                        error={failedFor(message)}
-                        onStartResolve={() => setOpen({ id: message.id, resolving: true })}
-                        onResolve={(comment) => resolve.mutate({ id: message.id, comment })}
-                        onCancel={() => {
-                          resetResolve();
-                          setOpen({ id: message.id, resolving: false });
-                        }}
-                      />
-                    ) : null
-                  }
+                  expansion={expansion}
+                  renderDetails={(message) => (
+                    <MessageDetails
+                      message={message}
+                      resolving={resolvingId === message.id}
+                      pending={resolve.isPending}
+                      error={failedFor(message)}
+                      onStartResolve={() => setResolvingId(message.id)}
+                      onResolve={(comment) => resolve.mutate({ id: message.id, comment })}
+                      onCancel={() => {
+                        resetResolve();
+                        setResolvingId(null);
+                      }}
+                    />
+                  )}
                   empty={
                     <Empty>
                       <EmptyHeader>

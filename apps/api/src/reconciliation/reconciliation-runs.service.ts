@@ -8,17 +8,17 @@ import {
   type ReconciliationRunList,
   type ReconciliationRunListQuery,
   type ReconciliationState,
-  TASK_STATUS_LABELS,
   TECH_STATE_LABELS,
 } from '@obmen/contracts';
 import { type ExpressionBuilder, type Kysely, type Selectable, sql } from 'kysely';
 import { DATABASE } from '../db/database.module.js';
-import type { Database } from '../db/database.js';
+import { type Database, readSnapshot } from '../db/database.js';
 import type { DB, ReconciliationRuns } from '../db/schema.generated.js';
 import { ApiError } from '../http/api-error.js';
-import { DISCREPANCY_CATEGORIES } from '../rules/index.js';
+import { DISCREPANCY_CATEGORIES, STATUS_LABELS } from '../rules/index.js';
 import { pageOf } from '../tasks/task-list-query.js';
 import type { StoredExecutorOperation, StoredTaskSnapshot } from './reconciliation-snapshots.js';
+import { resolutionOf } from '../db/resolution.js';
 
 /** Строка запуска с автором и признаком «прерван». */
 type RunRow = Pick<
@@ -49,33 +49,29 @@ export class ReconciliationRunsService {
    */
   list(query: ReconciliationRunListQuery): Promise<ReconciliationRunList> {
     const { limit, offset } = pageOf(query);
-    return this.db
-      .transaction()
-      .setIsolationLevel('repeatable read')
-      .setAccessMode('read only')
-      .execute(async (trx) => {
-        const { count } = await trx
-          .selectFrom('reconciliation_runs')
-          .select((eb) => eb.fn.countAll<string>().as('count'))
-          .executeTakeFirstOrThrow();
-        const rows = await runs(trx)
-          .select((eb) => [discrepancyCount(eb, false), discrepancyCount(eb, true)])
-          .orderBy('r.started_at', 'desc')
-          .orderBy('r.id', 'desc')
-          .limit(limit)
-          .offset(offset)
-          .execute();
-        return {
-          items: rows.map((row) => ({
-            ...runView(row),
-            discrepancies: Number(row.discrepancies),
-            unresolved: Number(row.unresolved),
-          })),
-          total: Number(count),
-          page: query.page,
-          size: query.size,
-        };
-      });
+    return readSnapshot(this.db, async (trx) => {
+      const { count } = await trx
+        .selectFrom('reconciliation_runs')
+        .select((eb) => eb.fn.countAll<string>().as('count'))
+        .executeTakeFirstOrThrow();
+      const rows = await runs(trx)
+        .select((eb) => [discrepancyCount(eb, false), discrepancyCount(eb, true)])
+        .orderBy('r.started_at', 'desc')
+        .orderBy('r.id', 'desc')
+        .limit(limit)
+        .offset(offset)
+        .execute();
+      return {
+        items: rows.map((row) => ({
+          ...runView(row),
+          discrepancies: Number(row.discrepancies),
+          unresolved: Number(row.unresolved),
+        })),
+        total: Number(count),
+        page: query.page,
+        size: query.size,
+      };
+    });
   }
 
   /**
@@ -84,79 +80,68 @@ export class ReconciliationRunsService {
    * показывается прерванным: его процесс остановился, не закончив сверку.
    */
   run(id: string): Promise<ReconciliationRun> {
-    return this.db
-      .transaction()
-      .setIsolationLevel('repeatable read')
-      .setAccessMode('read only')
-      .execute(async (trx) => {
-        const run = await runs(trx).where('r.id', '=', id).executeTakeFirst();
-        if (run === undefined) throw ApiError.notFound('Запуск сверки не найден');
+    return readSnapshot(this.db, async (trx) => {
+      const run = await runs(trx).where('r.id', '=', id).executeTakeFirst();
+      if (run === undefined) throw ApiError.notFound('Запуск сверки не найден');
 
-        const mismatches = await trx
-          .selectFrom('reconciliation_mismatches as m')
-          .leftJoin('queue_records as q', 'q.id', 'm.queue_record_id')
-          .leftJoin('users as resolver', 'resolver.id', 'q.resolved_by')
-          .leftJoin('tasks as t', 't.number', 'm.task_number')
-          .selectAll('m')
-          .select([
-            'q.resolved_at',
-            'q.resolution_comment',
-            'resolver.id as resolver_id',
-            'resolver.display_name as resolver_name',
-            't.version as task_version',
-          ])
-          .where('m.run_id', '=', id)
-          .orderBy('m.critical', 'desc')
-          .orderBy('m.category')
-          .orderBy('m.id')
-          .execute();
+      const mismatches = await trx
+        .selectFrom('reconciliation_mismatches as m')
+        .leftJoin('queue_records as q', 'q.id', 'm.queue_record_id')
+        .leftJoin('users as resolver', 'resolver.id', 'q.resolved_by')
+        .leftJoin('tasks as t', 't.number', 'm.task_number')
+        .selectAll('m')
+        .select([
+          'q.resolved_at',
+          'q.resolution_comment',
+          'resolver.id as resolver_id',
+          'resolver.display_name as resolver_name',
+          't.version as task_version',
+        ])
+        .where('m.run_id', '=', id)
+        .orderBy('m.critical', 'desc')
+        .orderBy('m.category')
+        .orderBy('m.id')
+        .execute();
 
-        return {
-          ...runView(run),
-          mismatches: mismatches.map((row) => {
-            const ours = row.ours as StoredTaskSnapshot | null;
-            const theirs = row.theirs as StoredExecutorOperation['view'] | null;
-            if (row.category === 'match') throw new Error('Совпадение не хранится в несовпадениях');
-            return {
-              id: row.id,
-              category: row.category,
-              categoryLabel: RECONCILIATION_CATEGORY_LABELS[row.category],
-              critical: row.critical,
-              operationKey: row.operation_key,
-              taskNumber: row.task_number,
-              summary: row.summary,
-              description: row.description,
-              ours:
-                ours === null
-                  ? null
-                  : {
-                      ...ours,
-                      statusLabel: TASK_STATUS_LABELS[ours.status],
-                      techStateLabel: TECH_STATE_LABELS[ours.techState],
-                    },
-              theirs:
-                theirs === null
-                  ? null
-                  : { ...theirs, stateLabel: EXECUTOR_OPERATION_STATE_LABELS[theirs.state] },
-              record:
-                row.queue_record_id === null
-                  ? null
-                  : {
-                      id: row.queue_record_id,
-                      resolution:
-                        row.resolved_at === null || row.resolver_id === null
-                          ? null
-                          : {
-                              by: { id: row.resolver_id, name: row.resolver_name ?? '' },
-                              at: row.resolved_at.toISOString(),
-                              comment: row.resolution_comment ?? '',
-                            },
-                    },
-              taskVersion: row.task_version,
-            };
-          }),
-        };
-      });
+      return {
+        ...runView(run),
+        mismatches: mismatches.map((row) => {
+          const ours = row.ours as StoredTaskSnapshot | null;
+          const theirs = row.theirs as StoredExecutorOperation['view'] | null;
+          if (row.category === 'match') throw new Error('Совпадение не хранится в несовпадениях');
+          return {
+            id: row.id,
+            category: row.category,
+            categoryLabel: RECONCILIATION_CATEGORY_LABELS[row.category],
+            critical: row.critical,
+            operationKey: row.operation_key,
+            taskNumber: row.task_number,
+            summary: row.summary,
+            description: row.description,
+            ours:
+              ours === null
+                ? null
+                : {
+                    ...ours,
+                    statusLabel: STATUS_LABELS[ours.status],
+                    techStateLabel: TECH_STATE_LABELS[ours.techState],
+                  },
+            theirs:
+              theirs === null
+                ? null
+                : { ...theirs, stateLabel: EXECUTOR_OPERATION_STATE_LABELS[theirs.state] },
+            record:
+              row.queue_record_id === null
+                ? null
+                : {
+                    id: row.queue_record_id,
+                    resolution: resolutionOf(row),
+                  },
+            taskVersion: row.task_version,
+          };
+        }),
+      };
+    });
   }
 }
 

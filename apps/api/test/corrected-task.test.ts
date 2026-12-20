@@ -52,11 +52,7 @@ describe('Отказ исполнителя и исправленное зада
     });
 
     // Повторно отправить отклонённое оператор не может: исправляет только инициатор.
-    const { version } = await stand.operatorCard(original.number);
-    const retry = await http(stand.api.app)
-      .post(`/api/operator/tasks/${original.number}/retry-now`)
-      .set('Cookie', stand.operator)
-      .send({ version });
+    const retry = await stand.operatorAction(original.number, 'retry-now');
     expect(retry.status).toBe(422);
     expect(retry.body).toEqual({
       code: 'action_unavailable',

@@ -49,6 +49,8 @@ describe('Расхождения сверки в очереди и истори�
   let stand: ExchangeStand;
   let seeded = 0;
   let day = 0;
+  /** Сколько запусков сверки начала эта проверка: других на стенде нет. */
+  let started = 0;
 
   beforeAll(async () => {
     stub = await startStubExecutor();
@@ -93,12 +95,9 @@ describe('Расхождения сверки в очереди и истори�
   }
 
   async function reconcile(period: { from: string; to: string }): Promise<ReconciliationRun> {
-    const response = await http(stand.api.app)
-      .post(RUNS)
-      .set('Cookie', stand.operator)
-      .send({ from: period.from, to: period.to });
-    expect(response.status, JSON.stringify(response.body)).toBe(201);
-    return reconciliationRunSchema.parse(response.body);
+    const run = await stand.reconcile({ from: period.from, to: period.to });
+    started++;
+    return run;
   }
 
   async function readRun(id: string): Promise<ReconciliationRun> {
@@ -403,16 +402,7 @@ describe('Расхождения сверки в очереди и истори�
     ]);
     const starts = history.items.map((item) => Date.parse(item.startedAt));
     expect(starts).toEqual([...starts].sort((a, b) => b - a));
-    expect(history.total).toBe(
-      Number(
-        (
-          await stand.db
-            .selectFrom('reconciliation_runs')
-            .select((eb) => eb.fn.countAll<string>().as('count'))
-            .executeTakeFirstOrThrow()
-        ).count,
-      ),
-    );
+    expect(history.total).toBe(started);
 
     const second = reconciliationRunListSchema.parse(
       (await http(stand.api.app).get(`${RUNS}?page=2&size=25`).set('Cookie', stand.operator)).body,

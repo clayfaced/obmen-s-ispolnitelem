@@ -33,6 +33,7 @@ export {
 } from './schedule.js';
 export {
   applyOperatorAction,
+  alreadyResolvedRefusal,
   checkOperatorAction,
   operatorActions,
   quickAction,
@@ -46,9 +47,10 @@ export {
   alreadyResolved,
   DISCREPANCY_CATEGORIES,
   RECONCILIATION_CATEGORIES,
-  RECONCILIATION_CATEGORY_LABELS,
+  discrepanciesQueued,
   reconcileOperation,
   reconcileTask,
+  type CriticalDiscrepancyCategory,
   type DiscrepancyCategory,
   type ExecutorOperation,
   type ReconciliationCategory,

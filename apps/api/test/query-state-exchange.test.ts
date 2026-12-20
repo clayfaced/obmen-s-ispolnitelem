@@ -1,6 +1,5 @@
 import { queryStateResultSchema } from '@obmen/contracts';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { emulatorConsole } from './support/emulator-console.js';
 import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
 import { http } from './support/http.js';
 import { UNTIL } from './support/wait.js';
@@ -20,7 +19,7 @@ describe('«Запросить состояние» с настоящим исп
   });
 
   afterEach(async () => {
-    await emulatorConsole(stand.executorUrl).disableFaults();
+    await stand.emulatorConsole.disableFaults();
   });
 
   afterAll(async () => {
@@ -35,7 +34,7 @@ describe('«Запросить состояние» с настоящим исп
   }
 
   it('результат потерян — сообщение не разобрано; оператор запрашивает состояние, задание «Выполнено», операция исполнена один раз', async () => {
-    await emulatorConsole(stand.executorUrl).enableFault({ kind: 'garbled_message' });
+    await stand.emulatorConsole.enableFault({ kind: 'garbled_message' });
     const created = await stand.createTask();
     const key = await stand.operationKey(created.number);
 
@@ -77,14 +76,14 @@ describe('«Запросить состояние» с настоящим исп
   });
 
   it('«такой операции нет» по незакрытому заданию статус не меняет: ошибка формата, исполнитель операцию не регистрировал', async () => {
-    await emulatorConsole(stand.executorUrl).enableFault({ kind: 'format_error' });
+    await stand.emulatorConsole.enableFault({ kind: 'format_error' });
     const created = await stand.createTask();
     const stopped = await vi.waitFor(async () => {
       const card = await stand.operatorCard(created.number);
       expect(card.techState).toBe('stopped_format_error');
       return card;
     }, UNTIL);
-    await emulatorConsole(stand.executorUrl).disableFaults();
+    await stand.emulatorConsole.disableFaults();
 
     const response = await queryState(created.number, stopped.version);
 

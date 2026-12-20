@@ -22,6 +22,16 @@
 
 Уровни 1–4 написаны на Vitest во всех пакетах и запускаются одной командой `npm test`, для неё нужны только Docker и Node. В NestJS Vitest работает через плагин SWC: esbuild внутри Vitest не выдаёт метаданные декораторов, на которых держится внедрение зависимостей. Для уровней 5 и 6 в README есть свои команды. Профиль нагрузки и критерии описаны в README вместе с результатами измерений.
 
+Две проверки остановки фонового процесса по SIGTERM (`startup.test.ts` и `delivery-interrupted.test.ts` в `apps/api/test`) на Windows пропускаются: там сигнал не доставляется процессу, `kill()` завершает его сразу. В Linux они идут в общем `npm test`. На Windows их прогоняют в контейнере Linux из Git Bash, в корне репозитория:
+
+```sh
+git archive --format=tar HEAD > src.tar
+MSYS_NO_PATHCONV=1 docker run --rm -i -v /var/run/docker.sock:/var/run/docker.sock \
+  -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal --add-host host.docker.internal:host-gateway \
+  node:26.15.1-alpine sh -c 'mkdir /work && cd /work && tar -x && npm ci && cd apps/api &&
+    npx vitest run test/delivery-interrupted.test.ts test/startup.test.ts' < src.tar
+```
+
 ## Последствия
 
 CI нет, потому что у репозитория нет удалённой копии. Воспроизводимость обеспечивают одна команда запуска проверок и Testcontainers.

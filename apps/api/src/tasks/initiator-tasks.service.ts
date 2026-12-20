@@ -17,7 +17,7 @@ import type { z } from 'zod';
 import { appendAudit } from '../audit/audit-log.js';
 import { replacedSummary } from '../audit/exchange-texts.js';
 import { DATABASE } from '../db/database.module.js';
-import type { Database } from '../db/database.js';
+import { type Database, readSnapshot } from '../db/database.js';
 import type { AuditAction, DB } from '../db/schema.generated.js';
 import { ApiError } from '../http/api-error.js';
 import { recipientOf } from '../recipients/recipient-row.js';
@@ -29,9 +29,9 @@ import {
 } from '../rules/index.js';
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
-import { TASK_RULES_COLUMNS, taskRulesFromRow, taskRulesToRow } from './task-row.js';
+import { TASK_RULES_COLUMNS, taskRulesFromRow, taskRulesToRow } from '../task-store/task-row.js';
 import { outcomeOf } from './task-outcome.js';
-import { serializeText, timelineText } from './timeline-text.js';
+import { serializeText, timelineText } from '../audit/timeline-text.js';
 
 export type CreateTaskCommand = z.output<typeof createTaskRequestSchema>;
 
@@ -172,49 +172,47 @@ export class InitiatorTasksService {
   async card(initiatorId: number, number: number, now = new Date()): Promise<InitiatorTaskCard> {
     // Один снимок: статус и хронология согласованы. Отдельные запросы на разных подключениях
     // видели бы задание «Выполнено» без строки о выплате, если решение фиксируется между ними.
-    const [row, replacedBy, timeline] = await this.db
-      .transaction()
-      .setIsolationLevel('repeatable read')
-      .setAccessMode('read only')
-      .execute(
-        async (trx) =>
-          [
-            await trx
-              .selectFrom('tasks')
-              .innerJoin('recipients', 'recipients.id', 'tasks.recipient_id')
-              .leftJoin('users as closer', 'closer.id', 'tasks.closed_by')
-              .select([
-                'tasks.number',
-                'tasks.created_at',
-                'tasks.updated_at',
-                'tasks.amount_kopecks',
-                'tasks.purpose',
-                'tasks.replaces_number',
-                'recipients.id as recipient_id',
-                'recipients.code as recipient_code',
-                'recipients.name as recipient_name',
-                'closer.display_name as closer_name',
-                ...TASK_RULES_COLUMNS.map((column) => `tasks.${column}` as const),
-              ])
-              .where('tasks.number', '=', number)
-              .where('tasks.initiator_id', '=', initiatorId)
-              .executeTakeFirst(),
-            await trx
-              .selectFrom('tasks')
-              .select('number')
-              .where('replaces_number', '=', number)
-              .where('initiator_id', '=', initiatorId)
-              .executeTakeFirst(),
-            await trx
-              .selectFrom('audit_log')
-              .select(['at', 'action', 'summary', 'details'])
-              .where('task_number', '=', number)
-              .where('action', 'in', TIMELINE_ACTIONS)
-              .orderBy('at')
-              .orderBy('id')
-              .execute(),
-          ] as const,
-      );
+    const [row, replacedBy, timeline] = await readSnapshot(
+      this.db,
+
+      async (trx) =>
+        [
+          await trx
+            .selectFrom('tasks')
+            .innerJoin('recipients', 'recipients.id', 'tasks.recipient_id')
+            .leftJoin('users as closer', 'closer.id', 'tasks.closed_by')
+            .select([
+              'tasks.number',
+              'tasks.created_at',
+              'tasks.updated_at',
+              'tasks.amount_kopecks',
+              'tasks.purpose',
+              'tasks.replaces_number',
+              'recipients.id as recipient_id',
+              'recipients.code as recipient_code',
+              'recipients.name as recipient_name',
+              'closer.display_name as closer_name',
+              ...TASK_RULES_COLUMNS.map((column) => `tasks.${column}` as const),
+            ])
+            .where('tasks.number', '=', number)
+            .where('tasks.initiator_id', '=', initiatorId)
+            .executeTakeFirst(),
+          await trx
+            .selectFrom('tasks')
+            .select('number')
+            .where('replaces_number', '=', number)
+            .where('initiator_id', '=', initiatorId)
+            .executeTakeFirst(),
+          await trx
+            .selectFrom('audit_log')
+            .select(['at', 'action', 'summary', 'details'])
+            .where('task_number', '=', number)
+            .where('action', 'in', TIMELINE_ACTIONS)
+            .orderBy('at')
+            .orderBy('id')
+            .execute(),
+        ] as const,
+    );
     if (row === undefined) throw ApiError.notFound('Задание не найдено');
 
     const rules = taskRulesFromRow(row);

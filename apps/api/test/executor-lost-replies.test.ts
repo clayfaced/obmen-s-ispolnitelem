@@ -1,10 +1,7 @@
 import type { OperatorTaskCard } from '@obmen/contracts';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import {
-  type EmulatorConsole,
-  emulatorConsole,
-  type EmulatorFault,
-} from './support/emulator-console.js';
+import type { EmulatorFault } from './support/emulator-console.js';
+import { attemptsOf } from './support/card-journal.js';
 import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
 import { type MessageRelay, startMessageRelay } from './support/message-relay.js';
 import { UNTIL } from './support/wait.js';
@@ -26,7 +23,6 @@ const ATTEMPT_TTL_SECONDS = 5;
 describe('Ответ исполнителя потерян или опоздал', () => {
   let relay: MessageRelay;
   let stand: ExchangeStand;
-  let emulator: EmulatorConsole;
 
   beforeAll(async () => {
     relay = await startMessageRelay();
@@ -43,13 +39,12 @@ describe('Ответ исполнителя потерян или опоздал
       emulatorEnv: { APP_MESSAGES_URL: relay.url, MESSAGE_RETRY_PAUSE_MAX_SECONDS: '1' },
     });
     relay.forwardTo(stand.messagesUrl);
-    emulator = emulatorConsole(stand.executorUrl);
   });
 
   afterEach(async () => {
     for (const worker of stand.workers) worker.kill('SIGKILL');
     await Promise.all(stand.workers.map((worker) => worker.exited));
-    await emulator.disableFaults();
+    await stand.emulatorConsole.disableFaults();
   });
 
   afterAll(async () => {
@@ -61,7 +56,8 @@ describe('Ответ исполнителя потерян или опоздал
   async function newTask(faults: Array<Omit<EmulatorFault, 'operationKey'>> = []) {
     const card = await stand.createTask();
     const key = await stand.operationKey(card.number);
-    for (const fault of faults) await emulator.enableFault({ ...fault, operationKey: key });
+    for (const fault of faults)
+      await stand.emulatorConsole.enableFault({ ...fault, operationKey: key });
     return { number: card.number, key };
   }
 
@@ -216,9 +212,6 @@ describe('Ответ исполнителя потерян или опоздал
 type Attempt = ReturnType<typeof attemptsOf>[number];
 
 /** Попытки задания из журнала обмена карточки оператора, старые первыми. */
-function attemptsOf(card: OperatorTaskCard) {
-  return card.journal.flatMap((entry) => (entry.type === 'attempt' ? [entry] : []));
-}
 
 /** Сведения исполнителя из журнала обмена: откуда пришли и с каким вердиктом. */
 function infoOf(card: OperatorTaskCard) {

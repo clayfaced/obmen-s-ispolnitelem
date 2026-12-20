@@ -4,36 +4,26 @@ import {
   queueRecordResolutionSchema,
 } from '@obmen/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { emulatorConsole } from './support/emulator-console.js';
 import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
 import { http } from './support/http.js';
-import { type MessageRelay, startMessageRelay } from './support/message-relay.js';
 import { UNTIL } from './support/wait.js';
 
 /**
  * Уровень 3 (ADR-0022), сценарий «Противоречивые сведения» (ADR-0006, ADR-0016): приложение,
  * два фоновых процесса и настоящий эмулятор. Сбой «противоречивый итог» включает пульт:
- * после результата исполнитель шлёт сообщение с отказом. Задание сохраняет первый итог и
+ * когда результат доставлен, исполнитель шлёт сообщение с отказом. Задание сохраняет первый итог и
  * попадает в очередь; запись снимает только оператор — «Отметить разобранным» с комментарием.
  */
 describe('Противоречивые сведения', () => {
-  let relay: MessageRelay;
   let stand: ExchangeStand;
 
   beforeAll(async () => {
-    relay = await startMessageRelay();
     // Фоновые процессы запускаются, когда сбой для ключа операции уже включён.
-    stand = await startExchangeStand({
-      workers: 0,
-      // Задержанное сообщение эмулятор отправляет снова раз в секунду.
-      emulatorEnv: { APP_MESSAGES_URL: relay.url, MESSAGE_RETRY_PAUSE_MAX_SECONDS: '1' },
-    });
-    relay.forwardTo(stand.messagesUrl);
+    stand = await startExchangeStand({ workers: 0 });
   });
 
   afterAll(async () => {
     await stand?.close();
-    await relay?.close();
   });
 
   /** Очередь оператора: номера заданий в группе «Противоречивые сведения». */
@@ -50,15 +40,11 @@ describe('Противоречивые сведения', () => {
   it('после результата исполнитель сообщил отказ: задание остаётся «Выполнено» с первым итогом, запись «Противоречивые сведения» в очереди, разбор с комментарием снимает её, операция исполнена один раз', async () => {
     const created = await stand.createTask();
     const key = await stand.operationKey(created.number);
-    await emulatorConsole(stand.executorUrl).enableFault({
+    await stand.emulatorConsole.enableFault({
       kind: 'contradictory_outcome',
       operationKey: key,
       count: 1,
     });
-    // Порядок прихода сообщений одной операции не обещан (ADR-0006): эмулятор шлёт результат
-    // и отказ одним шагом. Сообщения задержаны в пути, пока задание не узнает результат
-    // запросом состояния: тогда первый итог — результат.
-    relay.hold(key);
     await Promise.all([stand.startWorker(), stand.startWorker()]);
 
     const done = await vi.waitFor(async () => {
@@ -66,7 +52,6 @@ describe('Противоречивые сведения', () => {
       expect(card.status).toBe('done');
       return card;
     }, UNTIL);
-    relay.release(key);
     // Эмулятор доставил все три сообщения: отметку о доставке он ставит после ответа
     // приложения, а приложение отвечает после фиксации.
     const operation = await vi.waitFor(async () => {

@@ -1,17 +1,19 @@
 import {
-  DEFAULT_PAGE_SIZE,
   DEFAULT_UNPARSED_MESSAGE_STATE,
-  type PageSize,
   type UnparsedMessageState,
   unparsedMessageListQuerySchema,
 } from '@obmen/contracts';
+import {
+  type ListPages,
+  readListPages,
+  writeListPages,
+  writeListPagesToApi,
+} from '@/shared/lib/list-search';
 import { readParam, type SearchCodec } from '@/shared/lib/use-search-state';
 
 /** Фильтр и страница списка неразобранных сообщений. Хранятся в адресе. */
-export interface UnparsedMessagesSearch {
+export interface UnparsedMessagesSearch extends ListPages {
   state: UnparsedMessageState;
-  page: number;
-  size: PageSize;
 }
 
 const params = unparsedMessageListQuerySchema.shape;
@@ -24,15 +26,13 @@ export const unparsedMessagesSearchCodec: SearchCodec<UnparsedMessagesSearch> = 
   read(search) {
     return {
       state: readParam(params.state, search.get('state')) ?? DEFAULT_UNPARSED_MESSAGE_STATE,
-      page: readParam(params.page, search.get('page')) ?? 1,
-      size: readParam(params.size, search.get('size')) ?? DEFAULT_PAGE_SIZE,
+      ...readListPages(search),
     };
   },
   write(state) {
     const search = new URLSearchParams();
     if (state.state !== DEFAULT_UNPARSED_MESSAGE_STATE) search.set('state', state.state);
-    if (state.size !== DEFAULT_PAGE_SIZE) search.set('size', String(state.size));
-    if (state.page !== 1) search.set('page', String(state.page));
+    writeListPages(search, state);
     return search;
   },
 };
@@ -47,6 +47,8 @@ export function searchWithState(
 }
 
 /** Параметры запроса `GET /api/operator/unparsed-messages`. */
-export function toApiQuery({ state, page, size }: UnparsedMessagesSearch): string {
-  return new URLSearchParams({ state, page: String(page), size: String(size) }).toString();
+export function toApiQuery(state: UnparsedMessagesSearch): string {
+  const search = new URLSearchParams({ state: state.state });
+  writeListPagesToApi(search, state);
+  return search.toString();
 }
