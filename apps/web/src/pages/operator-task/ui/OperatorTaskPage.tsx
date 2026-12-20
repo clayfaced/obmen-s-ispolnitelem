@@ -112,7 +112,7 @@ function TaskCard({
   });
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <TaskHeader
         task={task}
         visit={visit}
@@ -140,14 +140,14 @@ function TaskCard({
           )}
           <TaskActions task={task} handlers={handlers} />
           <section aria-labelledby={stateId} className="flex flex-col gap-2">
-            <h2 id={stateId} className="font-semibold">
+            <h2 id={stateId} className="type-section-title font-semibold">
               Что происходит
             </h2>
             <StateDetails task={task} fetchedAt={fetchedAt} />
           </section>
           <Separator />
           <section aria-labelledby={contentId} className="flex flex-col gap-2">
-            <h2 id={contentId} className="font-semibold">
+            <h2 id={contentId} className="type-section-title font-semibold">
               Содержание
             </h2>
             <ContentDetails task={task} />

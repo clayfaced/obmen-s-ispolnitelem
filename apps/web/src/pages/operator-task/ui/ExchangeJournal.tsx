@@ -102,7 +102,7 @@ export function ExchangeJournal({
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h2 id={headingId} className="font-semibold">
+        <h2 id={headingId} className="type-section-title font-semibold">
           Журнал обмена
         </h2>
         <ToggleGroup
@@ -117,20 +117,24 @@ export function ExchangeJournal({
             <ToggleGroupItem
               key={item.value}
               value={item.value}
-              className={cn(counts[item.value] === 0 && 'text-muted-foreground')}
+              // Кнопки фильтра — белые на поле, как поля; выбранный вид — тонированным синим.
+              className={cn(
+                'bg-card aria-pressed:border-transparent aria-pressed:bg-secondary aria-pressed:text-secondary-foreground',
+                counts[item.value] === 0 && 'text-muted-foreground',
+              )}
             >
               {item.label}
-              <span className="text-muted-foreground tabular-nums">{counts[item.value]}</span>
+              <span className="tabular-nums opacity-75">{counts[item.value]}</span>
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
       </div>
       {lines.length === 0 ? (
-        <p className="rounded-lg border px-3 py-6 text-center text-sm text-muted-foreground">
+        <p className="rounded-lg border bg-card px-3 py-6 text-center text-muted-foreground">
           Записей этого вида нет
         </p>
       ) : (
-        <ol ref={listRef} aria-labelledby={headingId} className="rounded-lg border">
+        <ol ref={listRef} aria-labelledby={headingId} className="rounded-lg border bg-card">
           {lines.map((line) => (
             <li key={line.key} className="border-b last:border-b-0">
               {line.kind === 'entry' ? (
@@ -146,11 +150,13 @@ export function ExchangeJournal({
   );
 }
 
+/** Строка журнала — плотная, как строка таблицы: 13 px, табличные цифры (DESIGN.md). */
 const ROW_GRID =
-  'grid w-full grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-3 gap-y-0.5 px-3 py-2 text-left text-sm sm:grid-cols-[1rem_8.5rem_minmax(0,1fr)]';
+  'type-table grid w-full grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-3 gap-y-0.5 px-3 py-1.5 text-left sm:grid-cols-[1rem_8.5rem_minmax(0,1fr)]';
 
+/** Строка в фокусе с клавиатуры — как строка таблицы: подсветка и полоса чернилами слева. */
 const ROW_FOCUS =
-  'outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-foreground';
+  'outline-none focus-visible:bg-muted focus-visible:shadow-[inset_3px_0_0_var(--color-foreground)]';
 
 /** Серия: одна строка с подписью по содержанию; раскрывается в свои записи. */
 function SeriesRow({ line }: { line: Extract<JournalLine, { kind: 'series' }> }) {
@@ -160,14 +166,14 @@ function SeriesRow({ line }: { line: Extract<JournalLine, { kind: 'series' }> })
   if (newest === undefined || oldest === undefined) return null;
   const Chevron = open ? ChevronDownIcon : ChevronRightIcon;
   return (
-    <div className={cn(line.quiet && 'bg-muted/30')}>
+    <div>
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className={cn(ROW_GRID, ROW_FOCUS, 'hover:bg-muted/50')}
+        className={cn(ROW_GRID, ROW_FOCUS, 'hover:bg-muted')}
       >
-        <Chevron className="mt-0.5 size-4 text-muted-foreground" aria-hidden />
+        <Chevron className="mt-px size-4 text-muted-foreground" aria-hidden />
         <EventTime iso={newest.at} />
         <span className="col-start-2 flex min-w-0 flex-wrap items-center gap-x-2 sm:col-start-auto">
           <span className={cn('font-medium', line.quiet && 'text-muted-foreground')}>
@@ -205,7 +211,7 @@ const ENTRY_ICONS: Record<Exclude<JournalEntry['type'], 'action'>, LucideIcon> =
 
 /** Иконка записи; у действий — по автору: человек или Система. */
 function EntryIcon({ entry }: { entry: JournalEntry }) {
-  const className = 'mt-0.5 size-4 text-muted-foreground';
+  const className = 'mt-px size-4 text-muted-foreground';
   if (entry.type !== 'action') {
     const Icon = ENTRY_ICONS[entry.type];
     return <Icon className={className} aria-hidden />;
@@ -242,7 +248,7 @@ function EntryRow({
         aria-expanded={open}
         aria-controls={open ? detailsId : undefined}
         onClick={() => setOpen(!open)}
-        className={cn(ROW_GRID, ROW_FOCUS, 'hover:bg-muted/40')}
+        className={cn(ROW_GRID, ROW_FOCUS, 'hover:bg-muted')}
       >
         <EntryIcon entry={entry} />
         <EventTime iso={entry.at} />
