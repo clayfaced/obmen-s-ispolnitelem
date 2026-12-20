@@ -27,7 +27,7 @@ import { SearchInput } from '@/shared/ui/search-input';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { matchesQuery, queueSearchCodec, queueSearchString } from '../model/queue-search';
 import { rememberQueueScroll, takeQueueScroll } from '../model/queue-scroll';
-import { useQuickActionHandlers } from '../model/quick-actions';
+import { useQuickActions } from '../model/quick-actions';
 import { useHeldRows } from '../model/use-held-rows';
 import { QueueTable } from './QueueTable';
 import { ReasonRail } from './ReasonRail';
@@ -44,7 +44,7 @@ export function OperatorQueuePage() {
   const queue = useQuery(operatorQueueQuery);
   const counters = useQuery(operatorCountersQuery);
   const [search, update] = useSearchState(queueSearchCodec);
-  const quickActions = useQuickActionHandlers();
+  const quickActions = useQuickActions();
   const navigate = useNavigate();
   const location = useLocation();
   const returned = readQueueReturn(location.state);
@@ -89,6 +89,10 @@ export function OperatorQueuePage() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="text-xl font-semibold">Очередь оператора</h1>
+        {/* Итог быстрого действия для диктора: строка с итогом может уже уйти из очереди. */}
+        <p role="status" className="sr-only">
+          {quickActions.announcement}
+        </p>
         <Freshness
           updatedAt={queue.dataUpdatedAt}
           failed={queue.isRefetchError}

@@ -1,10 +1,12 @@
 import type { INestApplicationContext } from '@nestjs/common';
+import { operatorTaskCardSchema } from '@obmen/contracts';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { applyOperatorAction, type OperatorAction } from '../src/rules/index.js';
 import { TASK_RULES_COLUMNS, taskRulesFromRow } from '../src/tasks/task-row.js';
 import { writeDecision } from '../src/tasks/write-decision.js';
 import { createWorkerApp } from '../src/worker-app.js';
 import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
+import { http } from './support/http.js';
 import { testSettings } from './support/settings.js';
 import {
   onAttempt,
@@ -66,7 +68,10 @@ describe('Пока обмен в пути', () => {
     return { number: card.number, key: await stand.operationKey(card.number) };
   }
 
-  /** Действие оператора так, как его применит модуль действий: под блокировкой, по правилам ядра. */
+  /**
+   * «Считать выполненным» так, как его применит модуль действий: под блокировкой, по правилам
+   * ядра. Маршрута ещё нет (тикет 18); «Повторить сейчас» проверка шлёт через API.
+   */
   async function operatorAction(taskNumber: number, action: OperatorAction) {
     const now = new Date();
     await stand.db.transaction().execute(async (trx) => {
@@ -165,7 +170,19 @@ describe('Пока обмен в пути', () => {
     worker = await startWorker();
     await vi.waitFor(() => expect(stub.received(task.key, 'attempt')).toHaveLength(1), UNTIL);
 
-    await operatorAction(task.number, { kind: 'retry_now' });
+    const { version } = await stand.operatorCard(task.number);
+    const response = await http(stand.api.app)
+      .post(`/api/operator/tasks/${task.number}/retry-now`)
+      .set('Cookie', stand.operator)
+      .send({ version });
+    expect(response.status).toBe(200);
+    // Вторая попытка не запускается, пока первая в пути: оператор видит, когда уйдёт следующая.
+    const retried = operatorTaskCardSchema.parse(response.body);
+    expect(retried.exchangeInProgress).toBe(true);
+    expect(retried.journal.at(-1)).toMatchObject({
+      action: 'retry_now',
+      text: ['Повторить сейчас — попытка уйдёт после исхода текущей'],
+    });
     gate.resolve();
 
     await vi.waitFor(

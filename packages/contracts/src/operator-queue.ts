@@ -28,6 +28,11 @@ export const QUEUE_GROUP_LIMIT = 100;
 /** Задание в очереди: по чему его узнать и в каком оно состоянии. */
 export const queueTaskSchema = z.object({
   number: z.number().int(),
+  /**
+   * Версия карточки на момент чтения очереди: быстрое действие строки отправляет её, и действие
+   * отвергается, если задание изменилось с тех пор, как оператор увидел строку (ADR-0013).
+   */
+  version: z.number().int(),
   recipient: recipientSchema,
   amountKopecks: z.number().int(),
   status: taskStatusSchema,

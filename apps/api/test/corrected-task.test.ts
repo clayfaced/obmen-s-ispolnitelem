@@ -9,7 +9,8 @@ const BLOCKED_CODE = 'RCP-007';
 
 /**
  * Уровень 3 (ADR-0022): отказ исполнителя и исправленное задание (ADR-0011) на приложении,
- * двух фоновых процессах и настоящем эмуляторе. Итог проверяется и по счётчику исполнений.
+ * двух фоновых процессах и настоящем эмуляторе. Итог проверяется и по счётчику исполнений:
+ * «Повторить сейчас» оператора отклонённое не отправляет.
  */
 describe('Отказ исполнителя и исправленное задание', () => {
   let stand: ExchangeStand;
@@ -48,6 +49,19 @@ describe('Отказ исполнителя и исправленное зада
     expect(await stand.emulatorOperation(await stand.operationKey(original.number))).toMatchObject({
       state: 'rejected',
       executionCount: 0,
+    });
+
+    // Повторно отправить отклонённое оператор не может: исправляет только инициатор.
+    const { version } = await stand.operatorCard(original.number);
+    const retry = await http(stand.api.app)
+      .post(`/api/operator/tasks/${original.number}/retry-now`)
+      .set('Cookie', stand.operator)
+      .send({ version });
+    expect(retry.status).toBe(422);
+    expect(retry.body).toEqual({
+      code: 'action_unavailable',
+      message:
+        'Отклонённое задание повторно не отправляется: исправить его может только инициатор, создав исправленное задание.',
     });
 
     const corrected = await stand.createTask({

@@ -398,3 +398,32 @@ export const operatorTaskCardSchema = z.object({
   journal: z.array(journalEntrySchema),
 });
 export type OperatorTaskCard = z.infer<typeof operatorTaskCardSchema>;
+
+// ---------------------------------------------------------------------------------------------
+// Действия оператора над заданием.
+
+const VERSION_MESSAGE = 'Версия карточки — целое число от 1';
+
+/**
+ * Тело действия оператора над заданием: версия карточки, которую оператор видел, когда решал
+ * (ADR-0013). Действия с причиной добавляют её поле к этой схеме (`.extend`).
+ */
+export const operatorTaskActionRequestSchema = z.object({
+  version: z
+    .number({ error: VERSION_MESSAGE })
+    .int(VERSION_MESSAGE)
+    .min(1, VERSION_MESSAGE)
+    // Столбец `integer`, как у номера задания.
+    .max(MAX_TASK_NUMBER, VERSION_MESSAGE),
+});
+export type OperatorTaskActionRequest = z.infer<typeof operatorTaskActionRequestSchema>;
+
+/**
+ * Подробности `409 task_changed`: свежая карточка и что изменилось после версии клиента —
+ * записи журнала действий, которые меняли версию, старые первыми.
+ */
+export const taskChangedDetailsSchema = z.object({
+  card: operatorTaskCardSchema,
+  changes: z.array(actionJournalEntrySchema),
+});
+export type TaskChangedDetails = z.infer<typeof taskChangedDetailsSchema>;

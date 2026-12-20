@@ -352,7 +352,7 @@ describe('Очередь оператора', () => {
       });
     });
 
-    it('элемент: задание с получателем, суммой, статусом и техническим состоянием', async () => {
+    it('элемент: задание с версией карточки, получателем, суммой, статусом и техническим состоянием', async () => {
       const queue = await getQueue(api, operator);
       const [item] = queue.groups.find((g) => g.reason === 'slow_delivery')?.items ?? [];
 
@@ -361,6 +361,8 @@ describe('Очередь оператора', () => {
         operationKey: key.B,
         task: {
           number: task.B,
+          // Вставленное задание ещё не менялось; быстрое действие строки отправит эту версию.
+          version: 1,
           recipient: {
             id: expect.any(Number) as unknown,
             code: 'RCP-001',

@@ -105,3 +105,23 @@ export function unparsedResolvedSummary(source: ExecutorMessageSource): string {
 export function replacedSummary(correctedNumber: number): string {
   return `Заменено исправленным заданием № ${correctedNumber}`;
 }
+
+/**
+ * Суть записи «Повторить сейчас». Если попытка уже в пути, вторая не запускается: следующая
+ * уходит сразу после исхода текущей (ADR-0020).
+ */
+export function retryNowSummary(attemptInFlight: boolean): string {
+  return attemptInFlight
+    ? 'Повторить сейчас — попытка уйдёт после исхода текущей'
+    : 'Повторить сейчас — попытка уйдёт сразу';
+}
+
+/**
+ * Текст `409 task_changed` (ADR-0013): «Задание изменилось: …» и суть изменений после версии,
+ * которую видел оператор.
+ */
+export function taskChangedMessage(summaries: readonly string[]): string {
+  return summaries.length === 0
+    ? 'Задание изменилось.'
+    : `Задание изменилось: ${summaries.join('; ')}.`;
+}

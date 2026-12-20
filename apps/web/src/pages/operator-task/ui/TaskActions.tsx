@@ -1,4 +1,5 @@
 import type { OperatorActionAvailability, OperatorTaskCard } from '@obmen/contracts';
+import { Loader2Icon } from 'lucide-react';
 import { useId } from 'react';
 import { ASKS_BEFORE_RUN, OPERATOR_ACTION_ICONS } from '@/entities/operator-action';
 import { ActionButton } from '@/shared/ui/action-button';
@@ -8,6 +9,7 @@ import {
   primaryActionOf,
   type TaskAction,
 } from '../model/action-handlers';
+import { ActionOutcome } from './ActionOutcome';
 
 type TaskActionAvailability = OperatorActionAvailability & { action: TaskAction };
 
@@ -15,19 +17,19 @@ type TaskActionAvailability = OperatorActionAvailability & { action: TaskAction 
  * «Действия» — все действия над заданием из ответа API, кроме «Отметить разобранным»: оно
  * у записи очереди. Главное по техническому состоянию — первым и основным стилем, «Считать
  * выполненным…» — последним, за разделителем (F25). Недоступное — неактивная кнопка с причиной
- * в подсказке. Рисуются только действия с ручкой.
+ * в подсказке. Рисуются только действия с ручкой. Под кнопками — итог последнего действия.
  */
 export function TaskActions({
   task,
   handlers,
 }: {
   task: OperatorTaskCard;
-  handlers: CardActionHandlers['task'];
+  handlers: CardActionHandlers;
 }) {
   const headingId = useId();
   const connected = task.actions.filter(
     (action): action is TaskActionAvailability =>
-      action.action !== 'resolve' && handlers[action.action] !== undefined,
+      action.action !== 'resolve' && handlers.task[action.action] !== undefined,
   );
   if (connected.length === 0) return null;
 
@@ -38,18 +40,23 @@ export function TaskActions({
   const closing = connected.find((action) => action.action === 'consider_done');
 
   const button = (availability: TaskActionAvailability) => {
-    const handler = handlers[availability.action];
+    const handler = handlers.task[availability.action];
     if (handler === undefined) return null;
-    const Icon = OPERATOR_ACTION_ICONS[availability.action];
+    const Icon = handler.pending ? Loader2Icon : OPERATOR_ACTION_ICONS[availability.action];
     return (
       <ActionButton
         key={availability.action}
         variant={availability.action === primary ? 'default' : 'outline'}
         className="w-full justify-start"
         unavailableReason={availability.reason}
+        aria-busy={handler.pending || undefined}
         onClick={handler.run}
       >
-        <Icon data-icon="inline-start" aria-hidden />
+        <Icon
+          data-icon="inline-start"
+          className={handler.pending ? 'animate-spin' : undefined}
+          aria-hidden
+        />
         {availability.label}
         {ASKS_BEFORE_RUN.has(availability.action) && '…'}
       </ActionButton>
@@ -68,6 +75,7 @@ export function TaskActions({
           {button(closing)}
         </>
       )}
+      <ActionOutcome outcome={handlers.outcome} onDismiss={handlers.dismissOutcome} />
     </section>
   );
 }

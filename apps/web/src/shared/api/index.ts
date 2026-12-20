@@ -2,4 +2,5 @@ export { ApiError, apiRequest } from './client';
 export { initiatorCountersQuery } from './initiator-counters';
 export { operatorCountersQuery } from './operator-counters';
 export { operatorQueueQuery } from './operator-queue';
+export { operatorTaskCardQuery } from './operator-task-card';
 export { POLL_INTERVAL_MS, polling } from './polling';
