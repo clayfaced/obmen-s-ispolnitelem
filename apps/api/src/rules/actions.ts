@@ -157,10 +157,13 @@ export function applyOperatorAction(
         ok: true,
         decision: decide(task, next, now, {
           initiatorEvents: [
-            plainEvent(
-              'closed',
-              `Оператор закрыл задание без подтверждения исполнителя. Причина: «${action.reason}»`,
-            ),
+            {
+              ...plainEvent(
+                'closed',
+                `Оператор закрыл задание без подтверждения исполнителя. Причина: «${action.reason}»`,
+              ),
+              reason: action.reason,
+            },
           ],
         }),
       };

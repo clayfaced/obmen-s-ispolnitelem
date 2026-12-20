@@ -1,9 +1,6 @@
 import type { INestApplicationContext } from '@nestjs/common';
 import { operatorTaskCardSchema } from '@obmen/contracts';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { applyOperatorAction, type OperatorAction } from '../src/rules/index.js';
-import { TASK_RULES_COLUMNS, taskRulesFromRow } from '../src/tasks/task-row.js';
-import { writeDecision } from '../src/tasks/write-decision.js';
 import { createWorkerApp } from '../src/worker-app.js';
 import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
 import { http } from './support/http.js';
@@ -68,32 +65,15 @@ describe('Пока обмен в пути', () => {
     return { number: card.number, key: await stand.operationKey(card.number) };
   }
 
-  /**
-   * «Считать выполненным» так, как его применит модуль действий: под блокировкой, по правилам
-   * ядра. Маршрута ещё нет (тикет 18); «Повторить сейчас» проверка шлёт через API.
-   */
-  async function operatorAction(taskNumber: number, action: OperatorAction) {
-    const now = new Date();
-    await stand.db.transaction().execute(async (trx) => {
-      const row = await trx
-        .selectFrom('tasks')
-        .select([...TASK_RULES_COLUMNS, 'number', 'operation_key', 'version'])
-        .where('number', '=', taskNumber)
-        .forUpdate()
-        .executeTakeFirstOrThrow();
-      const result = applyOperatorAction(taskRulesFromRow(row), action, {
-        now,
-        thresholds: testSettings(stand.workerEnv).thresholds,
-        hasOpenQueueRecords: false,
-      });
-      if (!result.ok) throw new Error(result.reason);
-      await writeDecision(
-        trx,
-        { number: row.number, operationKey: row.operation_key, version: row.version },
-        result.decision,
-        { now, actorId: null },
-      );
-    });
+  /** «Считать выполненным» через API: оператор видит карточку и закрывает с причиной. */
+  async function considerDone(taskNumber: number, reason: string) {
+    const { version } = await stand.operatorCard(taskNumber);
+    const response = await http(stand.api.app)
+      .post(`/api/operator/tasks/${taskNumber}/consider-done`)
+      .set('Cookie', stand.operator)
+      .send({ version, reason });
+    expect(response.status).toBe(200);
+    return operatorTaskCardSchema.parse(response.body);
   }
 
   /** Попытки задания из журнала обмена карточки оператора. */
@@ -116,7 +96,11 @@ describe('Пока обмен в пути', () => {
     worker = await startWorker();
     await vi.waitFor(() => expect(stub.received(task.key, 'attempt')).toHaveLength(1), UNTIL);
 
-    await operatorAction(task.number, { kind: 'consider_done', reason: 'Выплачено другим путём' });
+    // Попытка ещё в пути: закрытие её не ждёт.
+    expect(await considerDone(task.number, 'Выплачено другим путём')).toMatchObject({
+      status: 'closed',
+      exchangeInProgress: true,
+    });
     gate.resolve();
 
     await vi.waitFor(
@@ -140,7 +124,7 @@ describe('Пока обмен в пути', () => {
     worker = await startWorker();
     await vi.waitFor(() => expect(stub.received(task.key, 'attempt')).toHaveLength(1), UNTIL);
 
-    await operatorAction(task.number, { kind: 'consider_done', reason: 'Выплачено другим путём' });
+    await considerDone(task.number, 'Выплачено другим путём');
     gate.resolve();
 
     await vi.waitFor(

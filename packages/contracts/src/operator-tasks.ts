@@ -427,3 +427,19 @@ export const taskChangedDetailsSchema = z.object({
   changes: z.array(actionJournalEntrySchema),
 });
 export type TaskChangedDetails = z.infer<typeof taskChangedDetailsSchema>;
+
+/**
+ * Причина «Считать выполненным» (ADR-0008): обязательна, после обрезки пробелов не пустая,
+ * не длиннее {@link COMMENT_MAX_LENGTH} символов — то же правило, что у комментария.
+ */
+export const operatorReasonSchema = z
+  .string({ error: 'Напишите причину' })
+  .trim()
+  .min(1, 'Напишите причину')
+  .max(COMMENT_MAX_LENGTH, `Причина не длиннее ${COMMENT_MAX_LENGTH} символов`);
+
+/** Тело «Считать выполненным»: версия карточки и причина закрытия. */
+export const considerDoneRequestSchema = operatorTaskActionRequestSchema.extend({
+  reason: operatorReasonSchema,
+});
+export type ConsiderDoneRequest = z.infer<typeof considerDoneRequestSchema>;

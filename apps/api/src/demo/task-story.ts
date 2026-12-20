@@ -289,7 +289,7 @@ export class TaskStory {
     );
     if (!result.ok) return false;
     this.closedBy = operatorId;
-    this.write(result.decision, at, operatorId, reason);
+    this.write(result.decision, at, operatorId);
     return true;
   }
 
@@ -337,7 +337,7 @@ export class TaskStory {
   }
 
   /** То же, что `writeDecision`: поля задания, версия, записи очереди, хронология инициатора. */
-  private write(decision: Decision, now: Date, actorId: number | null, reason?: string): void {
+  private write(decision: Decision, now: Date, actorId: number | null): void {
     this.rules = decision.task;
     if (decision.versionChanged) {
       this.version += 1;
@@ -360,7 +360,7 @@ export class TaskStory {
         actorId,
         action: event.kind,
         summary: event.summary,
-        reason: event.kind === 'closed' ? (reason ?? null) : null,
+        reason: event.reason ?? null,
         details: timelineDetails(event.text),
       });
     }

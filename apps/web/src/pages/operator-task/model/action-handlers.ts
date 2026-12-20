@@ -21,10 +21,24 @@ export type TaskAction = Exclude<OperatorAction, 'resolve'>;
 export type CardActionOutcome =
   { kind: 'done'; text: string } | Exclude<TaskActionResult, { kind: 'done' }>;
 
+/**
+ * Диалог «Считать выполненным…» с обязательной причиной (ADR-0008). Его открывает
+ * `task.consider_done`; действие уходит с версией карточки, которую оператор видел, открывая
+ * диалог.
+ */
+export interface ConsiderDoneDialog {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Причина из прошлой отправки, если действие не выполнено: писать её заново не нужно. */
+  draft: string;
+  submit: ActionHandler<[reason: string]>;
+}
+
 export interface CardActionHandlers {
   task: Partial<Record<TaskAction, ActionHandler>>;
   /** «Отметить разобранным» запись очереди с комментарием. */
   resolve: ActionHandler<[recordId: string, comment: string]>;
+  considerDone?: ConsiderDoneDialog;
   /** Итог последнего действия; `null` — показывать нечего. */
   outcome: CardActionOutcome | null;
   dismissOutcome: () => void;
@@ -56,6 +70,9 @@ export function useCardActionHandlers(
   const [pending, setPending] = useState<OperatorAction | null>(null);
   const [outcome, setOutcome] = useState<CardActionOutcome | null>(null);
   const running = useRef(false);
+  /** Открыт диалог «Считать выполненным…»: версия карточки, которую оператор видел. */
+  const [closing, setClosing] = useState<{ version: number } | null>(null);
+  const [closingDraft, setClosingDraft] = useState('');
 
   // Строка «сделано» уходит сама; отказ остаётся, пока оператор его не закроет.
   useEffect(() => {
@@ -86,7 +103,9 @@ export function useCardActionHandlers(
     [],
   );
 
-  const handler = (action: RoutedTaskAction & TaskAction): ActionHandler => ({
+  const handler = (
+    action: Exclude<RoutedTaskAction & TaskAction, 'consider_done'>,
+  ): ActionHandler => ({
     pending: pending === action,
     run: () =>
       launch(
@@ -115,9 +134,44 @@ export function useCardActionHandlers(
     },
   };
 
+  const considerDone: ConsiderDoneDialog = {
+    open: closing !== null,
+    onOpenChange: (open) => {
+      if (!open) setClosing(null);
+    },
+    draft: closingDraft,
+    submit: {
+      pending: pending === 'consider_done',
+      run: (reason) => {
+        if (closing === null) return;
+        const body = { version: closing.version, reason };
+        launch(
+          'consider_done',
+          () => perform({ number: task.number, action: 'consider_done', body }),
+          ACTION_DONE_TEXT.consider_done,
+          (result) => {
+            // Итог — под кнопками, как у других действий: диалог закрывается в любом случае.
+            setClosing(null);
+            setClosingDraft(result.kind === 'done' ? '' : reason);
+          },
+        );
+      },
+    },
+  };
+
   return {
-    task: { retry_now: handler('retry_now') },
+    task: {
+      retry_now: handler('retry_now'),
+      resume: handler('resume'),
+      consider_done: {
+        pending: pending === 'consider_done',
+        run: () => {
+          if (!running.current) setClosing({ version: task.version });
+        },
+      },
+    },
     resolve,
+    considerDone,
     outcome,
     dismissOutcome: () => setOutcome(null),
   };

@@ -1,5 +1,7 @@
 import { Controller, Get, HttpCode, Post } from '@nestjs/common';
 import {
+  type ConsiderDoneRequest,
+  considerDoneRequestSchema,
   type InitiatorList,
   type OperatorTaskActionRequest,
   operatorTaskActionRequestSchema,
@@ -56,6 +58,32 @@ export class OperatorTasksController {
     @CurrentUser() user: SessionUser,
   ): Promise<OperatorTaskCard> {
     return this.actions.retryNow(number, { operatorId: user.id, version: body.version });
+  }
+
+  /** «Считать выполненным» с обязательной причиной. */
+  @Post(':number/consider-done')
+  @HttpCode(200)
+  considerDone(
+    @TaskNumberParam() number: number,
+    @ZodBody(considerDoneRequestSchema) body: ConsiderDoneRequest,
+    @CurrentUser() user: SessionUser,
+  ): Promise<OperatorTaskCard> {
+    return this.actions.considerDone(
+      number,
+      { operatorId: user.id, version: body.version },
+      body.reason,
+    );
+  }
+
+  /** «Возобновить доставку». */
+  @Post(':number/resume')
+  @HttpCode(200)
+  resume(
+    @TaskNumberParam() number: number,
+    @ZodBody(operatorTaskActionRequestSchema) body: OperatorTaskActionRequest,
+    @CurrentUser() user: SessionUser,
+  ): Promise<OperatorTaskCard> {
+    return this.actions.resume(number, { operatorId: user.id, version: body.version });
   }
 }
 
