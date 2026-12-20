@@ -8,7 +8,7 @@ export function TaskNotFound({ backTo, backLabel }: { backTo: string; backLabel:
     <div className="flex flex-col items-start gap-3">
       <h1 className="type-page-title font-semibold">Задание не найдено</h1>
       {/* cn сливает классы: без него `border-transparent` основы перебивает рамку варианта. */}
-      <Link to={backTo} className={cn(buttonVariants({ variant: 'outline' }))}>
+      <Link to={backTo} className={cn(buttonVariants({ variant: 'secondary' }))}>
         {backLabel}
       </Link>
     </div>

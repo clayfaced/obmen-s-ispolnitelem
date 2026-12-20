@@ -2,7 +2,6 @@ import type { UnparsedMessage, UnparsedMessageList, UnparsedMessageState } from 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleAlertIcon, CircleCheckIcon, MailCheckIcon } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router';
 import { ApiError, operatorCountersQuery, pollingUnless } from '@/shared/api';
 import { routes } from '@/shared/config/routes';
 import { formatEventTime } from '@/shared/lib/format';
@@ -18,6 +17,7 @@ import {
   useServerTable,
   useServerTablePages,
 } from '@/shared/ui/server-table';
+import { TextLink } from '@/shared/ui/text-link';
 import {
   resolveUnparsedMessage,
   UNPARSED_MESSAGES_KEY,
@@ -52,7 +52,7 @@ const EMPTY_TITLES: Record<UnparsedMessageState, string> = {
 type Notice = { kind: 'resolved'; message: UnparsedMessage } | { kind: 'refused'; text: string };
 
 /**
- * «Неразобранные сообщения» (ADR-0007, ADR-0014, ADR-0018) по варианту C этапа 6: фильтр
+ * «Неразобранные сообщения» (ADR-0007, ADR-0014, ADR-0018): фильтр
  * колонкой слева, плотная таблица, новые первыми. Щелчок по строке или Enter на времени
  * раскрывает текст целиком и разбор; там же «Отметить разобранным» с комментарием. Фильтр
  * и страница — в адресе. Пока пишется комментарий, список не опрашивается: строка не уйдёт
@@ -144,7 +144,7 @@ export function UnparsedMessagesPage() {
           ref={noticeRef}
           role="status"
           tabIndex={-1}
-          className="flex items-center gap-1.5 text-sm outline-none sm:ml-auto"
+          className="type-body flex items-center gap-1.5 outline-none sm:ml-auto"
         >
           {notice !== null && <NoticeText notice={notice} />}
         </p>
@@ -155,14 +155,13 @@ export function UnparsedMessagesPage() {
 
         <div className="flex min-w-0 flex-col gap-3">
           {search.message !== null && (
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            <p className="type-body flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="text-muted-foreground">Одно сообщение — из журнала обмена</span>
-              <Link
+              <TextLink
                 to={routes.operator.unparsedMessages + searchWithState(search, search.state)}
-                className="text-primary underline underline-offset-4"
               >
                 Показать все
-              </Link>
+              </TextLink>
             </p>
           )}
           {messages.isLoadingError ? (

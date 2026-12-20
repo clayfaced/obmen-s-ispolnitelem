@@ -6,6 +6,7 @@ import { formatEventTime, formatPreciseDateTime, formatTaskNumber } from '@/shar
 import { Badge } from '@/shared/ui/badge';
 import { RowDisclosure } from '@/shared/ui/row-expansion';
 import { createServerColumnHelper } from '@/shared/ui/server-table';
+import { textLinkVariants } from '@/shared/ui/text-link';
 
 const column = createServerColumnHelper<UnparsedMessage>();
 
@@ -16,10 +17,9 @@ function quiet(message: UnparsedMessage, state: UnparsedMessageState): boolean {
 
 /**
  * Столбцы списка неразобранных сообщений. Сортировки нет: новые всегда первыми. Время прихода —
- * кнопка раскрытия строки: Enter и щелчок открывают текст целиком и разбор (вариант C
- * этапа 6 «Разбор на месте»). В «Разобраны» и «Все» есть столбец разбора; во «Все» разобранные
- * строки тише и с галочкой, как разобранные расхождения на странице запуска сверки, —
- * неразобранные видны с первого взгляда.
+ * кнопка раскрытия строки: Enter и щелчок открывают текст целиком и разбор. В «Разобраны»
+ * и «Все» есть столбец разбора; во «Все» разобранные строки тише и с галочкой, как разобранные
+ * расхождения на странице запуска сверки, — неразобранные видны с первого взгляда.
  */
 export function unparsedMessagesColumns(state: UnparsedMessageState) {
   return column.columns([
@@ -74,7 +74,7 @@ export function unparsedMessagesColumns(state: UnparsedMessageState) {
           <OperatorTaskLink
             number={number}
             backLabel="К неразобранным сообщениям"
-            className="font-medium underline-offset-4 hover:underline"
+            className={textLinkVariants({ className: 'font-medium tabular-nums' })}
           >
             {formatTaskNumber(number)}
           </OperatorTaskLink>

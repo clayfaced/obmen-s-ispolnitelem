@@ -17,8 +17,13 @@ interface TaskStatusVisual {
   icon: LucideIcon;
   /** Цвет значка в карточке. */
   tone: string;
-  /** Цвет слова статуса в тексте: чернила исхода, а не цвет значка — контраст 4,5:1 (DESIGN.md). */
+  /** Цвет слова статуса в тексте: чернила исхода, а не цвет значка — контраст 4,5:1. */
   text: string;
+  /**
+   * Пройденная станция статуса на пути задания: исход закрашен цветом статуса, «Закрыто без
+   * подтверждения» — пунктирный круг (исход неизвестен); до исхода — чернилами.
+   */
+  station: string;
   /** Точка перед статусом в строке очереди: тише причины рядом. */
   dot: string;
 }
@@ -36,6 +41,7 @@ export const TASK_STATUS_VISUAL: Record<TaskStatus, TaskStatusVisual> = {
     tone: 'text-foreground',
     text: 'text-foreground',
     dot: 'border border-muted-foreground',
+    station: 'border-foreground bg-foreground',
   },
   accepted: {
     badge: 'outline',
@@ -43,6 +49,7 @@ export const TASK_STATUS_VISUAL: Record<TaskStatus, TaskStatusVisual> = {
     tone: 'text-foreground',
     text: 'text-foreground',
     dot: 'border border-muted-foreground',
+    station: 'border-foreground bg-foreground',
   },
   done: {
     badge: 'success',
@@ -50,6 +57,7 @@ export const TASK_STATUS_VISUAL: Record<TaskStatus, TaskStatusVisual> = {
     tone: 'text-success',
     text: 'text-success-ink',
     dot: 'bg-success',
+    station: 'border-success bg-success',
   },
   rejected: {
     badge: 'destructive',
@@ -57,6 +65,7 @@ export const TASK_STATUS_VISUAL: Record<TaskStatus, TaskStatusVisual> = {
     tone: 'text-destructive',
     text: 'text-destructive-ink',
     dot: 'bg-destructive',
+    station: 'border-destructive bg-destructive',
   },
   closed: {
     badge: 'secondary',
@@ -64,5 +73,6 @@ export const TASK_STATUS_VISUAL: Record<TaskStatus, TaskStatusVisual> = {
     tone: 'text-muted-foreground',
     text: 'text-closed-ink',
     dot: 'bg-muted-foreground',
+    station: 'border-dashed border-closed-ink bg-card',
   },
 };

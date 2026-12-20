@@ -1,7 +1,7 @@
 import type { InitiatorTaskCard } from '@obmen/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { CircleAlertIcon } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { initiatorTaskCardQuery, parseTaskNumber, TaskNotFound } from '@/entities/task';
 import { ApiError } from '@/shared/api';
 import { initiatorTaskPath, REPLACES_PARAM, routes } from '@/shared/config/routes';
@@ -9,6 +9,7 @@ import { formatTaskNumber } from '@/shared/lib/format';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Skeleton } from '@/shared/ui/skeleton';
+import { TextLink } from '@/shared/ui/text-link';
 import { CORRECTED_TASK_TITLE, NewTaskFrame } from './NewTaskFrame';
 import { TaskForm } from './TaskForm';
 
@@ -95,9 +96,9 @@ function NotReplaceable({ task }: { task: InitiatorTaskCard }) {
           : `Задание ${formatTaskNumber(task.number)} уже заменено исправленным заданием ${formatTaskNumber(task.replacedByNumber)}.`}
       </AlertTitle>
       <AlertDescription>
-        <Link to={initiatorTaskPath(opened)} className="text-primary">
+        <TextLink to={initiatorTaskPath(opened)}>
           Открыть задание {formatTaskNumber(opened)}
-        </Link>
+        </TextLink>
       </AlertDescription>
     </Alert>
   );

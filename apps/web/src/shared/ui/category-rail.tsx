@@ -1,13 +1,12 @@
 import { cn } from 'cn';
 import { type ReactNode, useId } from 'react';
 import { Link } from 'react-router';
+import { formatCount } from '@/shared/lib/format';
 import { Hint } from '@/shared/ui/hint';
 import { Separator } from '@/shared/ui/separator';
 
-const countFormat = new Intl.NumberFormat('ru-RU');
-
 /**
- * Раскладка страницы с рельсой (DESIGN.md, «Layout → Рельса слева»): с 1280 px рельса — колонка
+ * Раскладка страницы с рельсой: с 1280 px рельса — колонка
  * 16rem слева, промежуток 24 px; уже — рельса строкой над таблицей. Первый ребёнок — рельса,
  * второй — содержимое страницы.
  */
@@ -25,7 +24,7 @@ export function RailLayout({ children, className }: { children: ReactNode; class
 }
 
 /**
- * Рельса категорий со счётчиками (DESIGN.md, «Рельса причин»): очередь, неразобранные сообщения,
+ * Рельса категорий со счётчиками: очередь, неразобранные сообщения,
  * запуск сверки. Пункты — ссылки на ту же страницу с фильтром в адресе: «назад» возвращает
  * прежний выбор. С 1280 px — колонка, уже — строка с переносом.
  */
@@ -33,7 +32,7 @@ export function CategoryRail({ label, children }: { label: string; children: Rea
   return (
     <nav
       aria-label={label}
-      className="flex flex-wrap items-center gap-1 text-sm xl:flex-col xl:flex-nowrap xl:items-stretch xl:gap-0.5"
+      className="type-body flex flex-wrap items-center gap-1 xl:flex-col xl:flex-nowrap xl:items-stretch xl:gap-0.5"
     >
       {children}
     </nav>
@@ -52,7 +51,7 @@ export function RailGroup({ label, children }: { label?: string; children: React
   if (label === undefined) return <div className={className}>{children}</div>;
   return (
     <section aria-labelledby={headingId} className={className}>
-      <h2 id={headingId} className="px-2 pb-1 text-xs text-muted-foreground max-xl:sr-only">
+      <h2 id={headingId} className="type-label px-2 pb-1 text-muted-foreground max-xl:sr-only">
         {label}
       </h2>
       {children}
@@ -110,7 +109,7 @@ export function RailItem({ to, icon, label, count, active, hint, compact = false
         {label}
       </span>
       <span className="ml-auto pl-1 tabular-nums">
-        {count === undefined ? '' : countFormat.format(count)}
+        {count === undefined ? '' : formatCount(count)}
       </span>
     </Link>
   );

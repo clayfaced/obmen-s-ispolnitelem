@@ -21,7 +21,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Link } from 'react-router';
 import { OPERATOR_ACTION_ICONS } from '@/features/operator-action';
 import { QUEUE_REASON_META } from '@/entities/queue-reason';
 import { TASK_STATUS_VISUAL } from '@/entities/task';
@@ -33,9 +32,12 @@ import {
 } from '@/shared/lib/format';
 import { ActionButton } from '@/shared/ui/action-button';
 import { Badge } from '@/shared/ui/badge';
+import { CopyableKey } from '@/shared/ui/copyable-key';
 import { Hint } from '@/shared/ui/hint';
+import { rowStep } from '@/shared/ui/row-roving';
 import { ariaSort, isOwnClick, SortButton } from '@/shared/ui/server-table';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table';
+import { TextLink } from '@/shared/ui/text-link';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip';
 import type { QueueSort } from '../model/queue-search';
 import type { QuickActions } from '../model/quick-actions';
@@ -70,13 +72,11 @@ const columns = column.columns([
 
 /**
  * Ширина и выравнивание столбцов. Уже 1280 px «В очереди» уходит в строку причины, а таблица
- * не уже 48rem — дальше она прокручивается, и столбец получателя не схлопывается (F30).
- * Ничего не обрезается многоточием (DESIGN.md, «Ширины проверки»): риск и получатель переносятся.
- * Ширины отступают от DESIGN.md («Столбцы очереди»: номер 5,5rem, сумма 7,5rem, риск 16,5rem):
- * номеру хватает 4,5rem, сумме до миллионов — 7,25rem, риску на 1280 px — 18,75rem, получателю
- * остаётся ~12,5rem: названия и подписи причин демо-данных в одну линию, сводки риска — в две.
- * Только самая длинная причина отказа исполнителя («Выплата могла не пройти · отказ: выплата
- * возвращена банком получателя: счёт закрыт») — в три. С 1536 px риску 24rem: и она в две.
+ * не уже 48rem — дальше она прокручивается, и столбец получателя не схлопывается. Ничего
+ * не обрезается многоточием: риск и получатель переносятся. Номер — 4,25rem, сумма до
+ * миллионов — 7,25rem, статус — 11rem, риск — 17rem, получателю — остаток: названия и подписи
+ * причин демо-данных в одну линию, сводки риска — в две, только самые длинные причины отказа
+ * исполнителя — в три. С 1536 px риску 24rem: и они в две.
  */
 const COLUMN_CLASS: Record<string, string> = {
   number: 'w-17',
@@ -90,7 +90,7 @@ const COLUMN_CLASS: Record<string, string> = {
 /** Статусы, у которых больше одного технического состояния: только у них оно что-то добавляет. */
 const STATUSES_WITH_SEVERAL_STATES: ReadonlySet<TaskStatus> = new Set(['sending', 'closed']);
 
-/** Техническое состояние, которое и есть причина: повторять его в строке незачем (F28). */
+/** Техническое состояние, которое и есть причина: повторять его в строке незачем. */
 const STATE_OF_REASON: Partial<Record<QueueReason, TechState>> = {
   slow_delivery: 'awaiting_attempt',
   no_result: 'awaiting_result',
@@ -121,10 +121,10 @@ interface QueueTableProps {
 }
 
 /**
- * Таблица очереди (вариант C этапа 6). У строк одна остановка Tab: ↑/↓ и j/k выбирают строку,
- * Enter открывает карточку (F16), щелчок по строке — тоже. У выбранной строки по Tab доступны
+ * Таблица очереди. У строк одна остановка Tab: ↑/↓ и j/k выбирают строку,
+ * Enter открывает карточку, щелчок по строке — тоже. У выбранной строки по Tab доступны
  * ещё время в очереди (точный момент — в подсказке) и быстрое действие. Пока указатель над
- * таблицей, строки не исчезают и не сдвигаются (F7).
+ * таблицей, строки не исчезают и не сдвигаются.
  */
 export function QueueTable({
   rows,
@@ -213,6 +213,7 @@ export function QueueTable({
                 tabIndex={active ? 0 : -1}
                 aria-describedby={row.item.records.length > 0 ? descriptionId : undefined}
                 data-departed={row.departed || undefined}
+                data-clickable={rowPath(row) !== null || undefined}
                 onFocus={(event) => keyboard.onRowFocus(event, row.key, index)}
                 onClick={(event) => {
                   if (isOwnClick(event)) onOpen(row);
@@ -221,7 +222,6 @@ export function QueueTable({
                   // Рамка у строки таблицы не рисуется: выбранная строка — фоном и полосой слева
                   // (полосу у первой ячейки рисует `Table`).
                   'align-top focus-visible:bg-muted',
-                  rowPath(row) !== null && 'cursor-pointer',
                   row.departed && 'text-muted-foreground opacity-60',
                 )}
               >
@@ -289,18 +289,15 @@ function NumberCell({
     );
   }
   return (
-    <Link
+    <TextLink
       to={path}
       state={linkState(row)}
       tabIndex={-1}
       onClick={onLeave}
-      className={cn(
-        'underline-offset-4 hover:underline',
-        task === null && 'type-table-secondary font-normal whitespace-normal text-muted-foreground',
-      )}
+      className={cn(task === null && 'type-table-secondary font-normal whitespace-normal')}
     >
       {label}
-    </Link>
+    </TextLink>
   );
 }
 
@@ -314,7 +311,7 @@ function RecipientCell({
   row: ShownRow;
   showReason: boolean;
   now: number;
-  /** Строка выбрана: её «в очереди» — в порядке Tab. */
+  /** Строка выбрана: её «в очереди» и кнопка копирования ключа — в порядке Tab. */
   active: boolean;
 }) {
   const { task, operationKey } = row.item;
@@ -324,9 +321,11 @@ function RecipientCell({
       {task !== null ? (
         <span className="break-words">{task.recipient.name}</span>
       ) : (
-        <span className="type-table-secondary font-mono break-all" title="Ключ операции">
-          {operationKey}
-        </span>
+        <CopyableKey
+          value={operationKey}
+          label="Скопировать ключ операции"
+          tabIndex={active ? 0 : -1}
+        />
       )}
       <span className="type-table-secondary flex flex-wrap items-center gap-x-1.5 text-muted-foreground">
         {showReason && (
@@ -347,7 +346,7 @@ function RecipientCell({
 
 /**
  * Статус тише причины: точка и подпись, а не яркая отметка — зелёное «Выполнено» не должно
- * перебивать риск в той же строке (F6). Техническое состояние — только если добавляет новое (F28).
+ * перебивать риск в той же строке. Техническое состояние — только если добавляет новое.
  */
 function StatusCell({ row }: { row: ShownRow }) {
   const { task } = row.item;
@@ -391,7 +390,7 @@ function QueueAge({ since, now, focusable }: { since: string; now: number; focus
 }
 
 /**
- * Суть риска на месте кнопки у причин, которые снимает оператор (F2, F26): сводка с самого
+ * Суть риска на месте кнопки у причин, которые снимает оператор: сводка с самого
  * риска, громче статуса. Полное описание — в подсказке при наведении и, когда строка в фокусе
  * с клавиатуры, сразу; для экранного диктора — описанием строки.
  */
@@ -426,7 +425,7 @@ function RiskSummary({
                     className="mt-0.5 size-4 shrink-0 text-destructive"
                     aria-hidden
                   />
-                  {/* Сводка целиком, с риска в начале (F2): переносится, а не обрезается. */}
+                  {/* Сводка целиком, с риска в начале: переносится, а не обрезается. */}
                   <span className="min-w-0">
                     {record.critical && (
                       <Badge variant="destructive" className="mr-1.5 align-text-bottom">
@@ -452,8 +451,8 @@ function RiskSummary({
 }
 
 /**
- * Быстрое действие у причин, которые уходят сами (F9, F27): маленькая второстепенная кнопка с доступностью
- * от API. Итог — второй строкой на несколько секунд (F8), и у строки, которая уже ушла
+ * Быстрое действие у причин, которые уходят сами: маленькая второстепенная кнопка с доступностью
+ * от API. Итог — второй строкой на несколько секунд, и у строки, которая уже ушла
  * из очереди: кнопки у неё нет, итог остаётся.
  */
 function QuickActionCell({
@@ -475,7 +474,7 @@ function QuickActionCell({
   return (
     <div className="flex flex-col items-start gap-0.5">
       {!row.departed && (
-        // Второстепенная кнопка (DESIGN.md): синее — то, что нажимается, и в плотной строке.
+        // Второстепенная кнопка: синее — то, что нажимается, и в плотной строке.
         <ActionButton
           variant="secondary"
           size="sm"
@@ -494,7 +493,7 @@ function QuickActionCell({
           aria-hidden
           className={cn(
             'type-table-secondary flex items-start gap-1 px-2.5 transition-opacity duration-200 ease-out starting:opacity-0',
-            // Текст красным — только чернилами исхода (DESIGN.md): красный значка для текста бледен.
+            // Текст красным — только чернилами исхода: красный значка для текста бледен.
             state.ok ? 'text-muted-foreground' : 'text-destructive-ink',
           )}
         >
@@ -511,8 +510,8 @@ function QuickActionCell({
 }
 
 /**
- * Клавиатура таблицы: фокус — на выбранной строке, ↑/↓, j/k, Home/End
- * выбирают строку, Enter открывает карточку. Если выбранная строка ушла из очереди, фокус
+ * Клавиатура таблицы: фокус — на самой выбранной строке, клавиши строк (`rowStep`) выбирают
+ * строку, Enter открывает карточку. Если выбранная строка ушла из очереди, фокус
  * переходит на строку, вставшую на её место.
  */
 function useRowKeyboard(
@@ -580,26 +579,14 @@ function useRowKeyboard(
 
   const onKeyDown = (event: KeyboardEvent<HTMLTableSectionElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const step = rowStep(event.key, activeIndex, rows.length);
+    if (step !== null) {
+      event.preventDefault();
+      focusAt(step);
+      return;
+    }
     const onRow = event.target instanceof HTMLTableRowElement;
     switch (event.key) {
-      case 'ArrowDown':
-      case 'j':
-        event.preventDefault();
-        focusAt(activeIndex + 1);
-        return;
-      case 'ArrowUp':
-      case 'k':
-        event.preventDefault();
-        focusAt(activeIndex - 1);
-        return;
-      case 'Home':
-        event.preventDefault();
-        focusAt(0);
-        return;
-      case 'End':
-        event.preventDefault();
-        focusAt(rows.length - 1);
-        return;
       case 'Enter': {
         const row = rows[activeIndex];
         if (!onRow || row === undefined || rowPath(row) === null) return;

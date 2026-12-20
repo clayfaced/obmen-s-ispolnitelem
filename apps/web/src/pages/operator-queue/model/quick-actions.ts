@@ -3,10 +3,10 @@ import { useEffect, useRef, useState } from 'react';
 import { type TaskActionResult, useTaskAction } from '@/features/operator-action';
 import { formatTaskNumber } from '@/shared/lib/format';
 
-/** Действие прямо в строке очереди (решение этапа 6): только у причин, которые уходят сами. */
+/** Действие прямо в строке очереди: только у причин, которые уходят сами. */
 export type QuickAction = Extract<OperatorAction, 'retry_now' | 'query_state'>;
 
-/** Что с быстрым действием по заданию строки: запрос идёт или итог на несколько секунд (F8). */
+/** Что с быстрым действием по заданию строки: запрос идёт или итог на несколько секунд. */
 export type QuickActionState =
   { phase: 'pending' } | { phase: 'outcome'; ok: boolean; text: string };
 
@@ -35,7 +35,7 @@ function rowOutcome(result: TaskActionResult) {
 /**
  * Быстрые действия строк очереди. Действие отправляет версию карточки из строки: если задание
  * изменилось с тех пор, как оператор увидел строку, сервер отвергает действие. Итог — второй
- * строкой под кнопкой на несколько секунд, полный след — в журнале карточки (F8). Строки
+ * строкой под кнопкой на несколько секунд, полный след — в журнале карточки. Строки
  * действуют независимо: пока по одной идёт запрос, другие доступны.
  */
 export function useQuickActions(): QuickActions {

@@ -1,26 +1,24 @@
 import { cn } from 'cn';
 import { formatDateTime, formatShortDateTime } from '@/shared/lib/format';
 import type { PathStation } from '../model/task-path';
+import { TASK_STATUS_VISUAL } from './task-status-visual';
 
 /** Станция закрашивается за 200 мс, когда опрос приносит новый статус; без анимации — сразу. */
 const MOTION =
   'transition-[background-color,border-color,box-shadow] duration-200 ease-out motion-reduce:transition-none';
 
 function markClass({ state, tone }: PathStation): string {
-  if (state === 'passed' && tone === 'done') return 'border-success bg-success';
-  if (state === 'passed' && tone === 'rejected') return 'border-destructive bg-destructive';
-  // Исход неизвестен: пунктирный круг, не закрашенный.
-  if (state === 'passed' && tone === 'closed') return 'border-dashed border-closed-ink bg-card';
-  if (state === 'passed') return 'border-foreground bg-foreground';
+  // Пройденная станция до исхода — чернилами, как у статуса «Принято исполнителем».
+  if (state === 'passed') return TASK_STATUS_VISUAL[tone ?? 'accepted'].station;
   if (state === 'current') return 'border-foreground bg-card ring-4 ring-foreground/12';
   return 'border-input bg-card';
 }
 
 /**
- * Путь задания одной линией (DESIGN.md, Signature Component, The One Line Rule): станции 16 px
- * одного размера, линия 2 px — чернилами до достигнутой станции, дальше — линией. Под станцией —
- * подпись и время события (14/500 и 13 px); `compact` — шапка карточки оператора: подписи 12 px
- * без времени. Станции и их состояния — из `initiatorTaskStations` или `operatorTaskStations`.
+ * Путь задания одной линией: станции 16 px одного размера, без стрелок и ветвлений; линия 2 px —
+ * чернилами до достигнутой станции, дальше — линией. Под станцией — подпись и время события
+ * (14/500 и 13 px); `compact` — шапка карточки оператора: подписи 12 px без времени. Станции
+ * и их состояния — из `initiatorTaskStations` или `operatorTaskStations`.
  */
 export function TaskPath({
   stations,
@@ -77,7 +75,7 @@ export function TaskPath({
             />
             <span
               className={cn(
-                compact ? 'type-label' : 'text-sm',
+                compact ? 'type-label' : 'type-body',
                 muted ? 'text-muted-foreground' : 'font-medium',
               )}
             >

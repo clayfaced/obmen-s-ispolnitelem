@@ -1,6 +1,6 @@
 import type { OperatorTaskListItem, OperatorTaskSortField, TaskStatus } from '@obmen/contracts';
-import { TaskStatusBadge, TechStateMoment } from '@/entities/task';
-import { operatorTaskPath } from '@/shared/config/routes';
+import { cn } from 'cn';
+import { OperatorTaskLink, TaskStatusBadge, TechStateMoment } from '@/entities/task';
 import {
   formatAmount,
   formatDateTime,
@@ -8,13 +8,17 @@ import {
   formatTaskNumber,
 } from '@/shared/lib/format';
 import { createServerColumnHelper } from '@/shared/ui/server-table';
-import { RowLink } from './RowLinks';
+import { textLinkVariants } from '@/shared/ui/text-link';
+import { useRowLink } from './RowLinks';
+
+/** Подпись «назад» карточки, открытой из «Всех заданий»: ссылкой номера и щелчком по строке. */
+export const BACK_LABEL = 'Ко всем заданиям';
 
 const column = createServerColumnHelper<OperatorTaskListItem>();
 
 /**
  * Статусы, у которых больше одного технического состояния: только у них оно что-то добавляет
- * к отметке статуса (F28, как в строке очереди). У остальных строка таблицы — в одну линию.
+ * к отметке статуса (как в строке очереди). У остальных строка таблицы — в одну линию.
  */
 const STATUSES_WITH_SEVERAL_STATES: ReadonlySet<TaskStatus> = new Set(['sending', 'closed']);
 
@@ -22,7 +26,7 @@ const STATUSES_WITH_SEVERAL_STATES: ReadonlySet<TaskStatus> = new Set(['sending'
  * Столбцы «Всех заданий». `id` сортируемого столбца — поле сортировки API: состояние
  * сортировки таблицы прямо переводится в параметр `sort`. Статус и техническое состояние
  * в одном столбце: техническое состояние второй строкой, где оно уточняет статус. Номер — ссылка
- * и точка фокуса строки ({@link RowLink}).
+ * в карточку и точка фокуса строки ({@link NumberLink}).
  */
 export const operatorTasksColumns = column.columns([
   column.accessor('number', {
@@ -30,11 +34,7 @@ export const operatorTasksColumns = column.columns([
     header: 'Номер',
     sortDescFirst: true,
     meta: { width: 'w-24' },
-    cell: ({ getValue, row }) => (
-      <RowLink rowId={row.id} to={operatorTaskPath(getValue())} className="font-medium">
-        {formatTaskNumber(getValue())}
-      </RowLink>
-    ),
+    cell: ({ getValue, row }) => <NumberLink rowId={row.id} number={getValue()} />,
   }),
   column.accessor((task) => task.initiator.name, {
     id: 'initiator',
@@ -79,8 +79,8 @@ export const operatorTasksColumns = column.columns([
       );
     },
   }),
-  // Фильтр «Период создания» отбирает по этой дате — она видна в строке, как в «Моих заданиях»
-  // (F46). Сортировки по ней нет: номер растёт вместе с ней.
+  // Фильтр «Период создания» отбирает по этой дате — она видна в строке, как в «Моих заданиях».
+  // Сортировки по ней нет: номер растёт вместе с ней.
   column.accessor('createdAt', {
     id: 'createdAt',
     header: 'Создано',
@@ -102,5 +102,22 @@ function ShortDateTime({ iso }: { iso: string }) {
     <time dateTime={iso} title={formatDateTime(iso)}>
       {formatShortDateTime(iso)}
     </time>
+  );
+}
+
+/**
+ * Номер — ссылка в карточку и точка фокуса строки: «назад» карточки вернёт на «Все задания»
+ * с теми же фильтрами и страницей.
+ */
+function NumberLink({ rowId, number }: { rowId: string; number: number }) {
+  return (
+    <OperatorTaskLink
+      number={number}
+      backLabel={BACK_LABEL}
+      {...useRowLink(rowId)}
+      className={cn(textLinkVariants(), 'font-medium tabular-nums focus-visible:ring-0')}
+    >
+      {formatTaskNumber(number)}
+    </OperatorTaskLink>
   );
 }

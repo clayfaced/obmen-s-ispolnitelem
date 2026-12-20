@@ -1,11 +1,11 @@
 import type { OperatorTaskCard } from '@obmen/contracts';
-import { Link } from 'react-router';
-import { operatorTaskPath } from '@/shared/config/routes';
+import { OperatorTaskLink } from '@/entities/task';
 import { formatAmount, formatDateTime, formatTaskNumber } from '@/shared/lib/format';
 import { Badge } from '@/shared/ui/badge';
 import { CopyableKey } from '@/shared/ui/copyable-key';
 import { Detail, DetailList } from '@/shared/ui/details';
 import { Moment } from '@/shared/ui/moment';
+import { textLinkVariants } from '@/shared/ui/text-link';
 import { RunRef } from './RunRef';
 
 /**
@@ -131,22 +131,27 @@ export function ContentDetails({ task }: { task: OperatorTaskCard }) {
       </Detail>
       {task.replacesNumber !== null && (
         <Detail term="Заменяет">
-          <TaskLink number={task.replacesNumber} />
+          <TaskLink number={task.replacesNumber} from={task.number} />
         </Detail>
       )}
       {task.replacedByNumber !== null && (
         <Detail term="Заменено">
-          <TaskLink number={task.replacedByNumber} />
+          <TaskLink number={task.replacedByNumber} from={task.number} />
         </Detail>
       )}
     </DetailList>
   );
 }
 
-function TaskLink({ number }: { number: number }) {
+/** Ссылка на связанное задание: «назад» его карточки вернёт в карточку `from`. */
+function TaskLink({ number, from }: { number: number; from: number }) {
   return (
-    <Link to={operatorTaskPath(number)} className="text-primary underline underline-offset-4">
+    <OperatorTaskLink
+      number={number}
+      backLabel={`К заданию ${formatTaskNumber(from)}`}
+      className={textLinkVariants({ className: 'tabular-nums' })}
+    >
       {formatTaskNumber(number)}
-    </Link>
+    </OperatorTaskLink>
   );
 }

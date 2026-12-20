@@ -1,10 +1,8 @@
 import { AUDIT_OBJECT_LABELS, type AuditEntry } from '@obmen/contracts';
-import { Link } from 'react-router';
 import { OperatorTaskLink } from '@/entities/task';
 import { reconciliationRunPath, routes } from '@/shared/config/routes';
 import { formatTaskNumber } from '@/shared/lib/format';
-
-const LINK = 'font-medium underline-offset-4 hover:underline';
+import { TextLink, textLinkVariants } from '@/shared/ui/text-link';
 
 /** Все неразобранные сообщения: там видно сообщение и его разбор. */
 const UNPARSED_MESSAGES = `${routes.operator.unparsedMessages}?state=all`;
@@ -29,9 +27,9 @@ export function AuditObjectRef({ entry }: { entry: AuditEntry }) {
     case 'executor_message':
       return (
         <span className="flex flex-wrap items-baseline gap-x-1.5 whitespace-normal">
-          <Link to={UNPARSED_MESSAGES} className={LINK}>
+          <TextLink to={UNPARSED_MESSAGES} className="font-medium">
             {AUDIT_OBJECT_LABELS.executor_message}
-          </Link>
+          </TextLink>
           {entry.taskNumber !== null && <TaskLink number={entry.taskNumber} />}
         </span>
       );
@@ -51,7 +49,11 @@ export function AuditObjectRef({ entry }: { entry: AuditEntry }) {
 function TaskLink({ number }: { number: number | null }) {
   if (number === null) return null;
   return (
-    <OperatorTaskLink number={number} backLabel="В журнал действий" className={LINK}>
+    <OperatorTaskLink
+      number={number}
+      backLabel="В журнал действий"
+      className={textLinkVariants({ className: 'font-medium tabular-nums' })}
+    >
       {formatTaskNumber(number)}
     </OperatorTaskLink>
   );
@@ -60,8 +62,8 @@ function TaskLink({ number }: { number: number | null }) {
 function RunLink({ id }: { id: string | null }) {
   if (id === null) return <span>{AUDIT_OBJECT_LABELS.reconciliation_run}</span>;
   return (
-    <Link to={reconciliationRunPath(id)} className={LINK}>
+    <TextLink to={reconciliationRunPath(id)} className="font-medium">
       {AUDIT_OBJECT_LABELS.reconciliation_run}
-    </Link>
+    </TextLink>
   );
 }

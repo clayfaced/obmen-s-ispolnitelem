@@ -5,7 +5,7 @@ import { DownloadIcon } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import { initiatorTaskPath } from '@/shared/config/routes';
-import { formatAmount } from '@/shared/lib/format';
+import { formatAmount, formatCount } from '@/shared/lib/format';
 import { useSearchState } from '@/shared/lib/use-search-state';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { ActionButton } from '@/shared/ui/action-button';
@@ -28,10 +28,8 @@ const NO_ROWS: CompletionReportRow[] = [];
 
 const rowId = (row: CompletionReportRow) => String(row.number);
 
-const countFormat = new Intl.NumberFormat('ru-RU');
-
 /**
- * «Отчёт о выполнении» (вариант A этапа 6, как «Мои задания»): период панелью над таблицей,
+ * «Отчёт о выполнении» (как «Мои задания»): период панелью над таблицей,
  * итог по количеству и сумме и выгрузка в CSV. В отчёте только задания «Выполнено» (ADR-0004).
  * Отчёт приходит целиком одним ответом: таблица делит его на страницы сама, CSV собирается
  * из всех строк. Период и страница лежат в адресе, отчёт опрашивается раз в 5 с.
@@ -95,7 +93,7 @@ export function CompletionReportPage() {
           />
         </div>
         {/* Главное действие отчёта — справа в ряду фильтров. Недоступная кнопка остаётся
-            на месте и в порядке Tab, причина — в подсказке (DESIGN.md, «Кнопки»). */}
+            на месте и в порядке Tab, причина — в подсказке. */}
         <ActionButton unavailableReason={downloadUnavailable} onClick={download}>
           <DownloadIcon data-icon="inline-start" />
           Скачать CSV
@@ -149,11 +147,7 @@ function ReportTotal({
         )}
       >
         <TotalValue term="Заданий">
-          {total === undefined ? (
-            <Skeleton className="h-8 w-16" />
-          ) : (
-            countFormat.format(total.count)
-          )}
+          {total === undefined ? <Skeleton className="h-8 w-16" /> : formatCount(total.count)}
         </TotalValue>
         <TotalValue term="Сумма">
           {total === undefined ? (
