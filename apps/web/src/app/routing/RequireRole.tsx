@@ -4,7 +4,6 @@ import { Navigate, useLocation } from 'react-router';
 import { sessionQuery } from '@/shared/auth';
 import { homePathFor, routes } from '@/shared/config/routes';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
-import { Button } from '@/shared/ui/button';
 import { Spinner } from '@/shared/ui/spinner';
 import { AppShell } from '../layout/AppShell';
 
@@ -26,14 +25,7 @@ export function RequireRole({ role }: { role: Role }) {
   if (session.isError) {
     return (
       <div className="mx-auto flex min-h-svh max-w-sm items-center px-4">
-        <ApiErrorAlert
-          error={session.error}
-          action={
-            <Button size="sm" variant="outline" onClick={() => void session.refetch()}>
-              Повторить
-            </Button>
-          }
-        />
+        <ApiErrorAlert error={session.error} onRetry={() => void session.refetch()} />
       </div>
     );
   }

@@ -13,7 +13,7 @@ import {
 import { cn } from '@/shared/lib/utils';
 import { Alert, AlertTitle } from '@/shared/ui/alert';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
-import { Button, buttonVariants } from '@/shared/ui/button';
+import { buttonVariants } from '@/shared/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/ui/card';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { ApiError } from '@/shared/api';
@@ -29,16 +29,7 @@ export function InitiatorTaskPage() {
     return <TaskNotFound />;
   }
   if (task.isError) {
-    return (
-      <ApiErrorAlert
-        error={task.error}
-        action={
-          <Button size="sm" variant="outline" onClick={() => void task.refetch()}>
-            Повторить
-          </Button>
-        }
-      />
-    );
+    return <ApiErrorAlert error={task.error} onRetry={() => void task.refetch()} />;
   }
   if (task.data === undefined) return <TaskSkeleton />;
   return <TaskCard task={task.data} />;

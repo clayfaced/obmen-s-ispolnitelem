@@ -137,16 +137,7 @@ export function MyTasksPage() {
         )}
       </div>
 
-      {tasks.isError && (
-        <ApiErrorAlert
-          error={tasks.error}
-          action={
-            <Button size="sm" variant="outline" onClick={() => void tasks.refetch()}>
-              Повторить
-            </Button>
-          }
-        />
-      )}
+      {tasks.isError && <ApiErrorAlert error={tasks.error} onRetry={() => void tasks.refetch()} />}
 
       {!(tasks.isError && tasks.data === undefined) && (
         <>

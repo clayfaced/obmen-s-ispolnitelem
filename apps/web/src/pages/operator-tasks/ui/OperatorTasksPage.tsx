@@ -176,14 +176,7 @@ export function OperatorTasksPage() {
       ) : (
         <>
           {tasks.isError && (
-            <ApiErrorAlert
-              error={tasks.error}
-              action={
-                <Button size="sm" variant="outline" onClick={() => void tasks.refetch()}>
-                  Повторить
-                </Button>
-              }
-            />
+            <ApiErrorAlert error={tasks.error} onRetry={() => void tasks.refetch()} />
           )}
           {!(tasks.isError && tasks.data === undefined) && (
             <>

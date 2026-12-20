@@ -9,7 +9,6 @@ import { formatAmount, formatDateTime, formatMoment, formatTaskNumber } from '@/
 import { cn } from '@/shared/lib/utils';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Badge } from '@/shared/ui/badge';
-import { Button } from '@/shared/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/shared/ui/empty';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { operatorQueueQuery } from '../api/operator-queue';
@@ -36,16 +35,7 @@ export function OperatorQueuePage() {
         )}
       </div>
 
-      {queue.isError && (
-        <ApiErrorAlert
-          error={queue.error}
-          action={
-            <Button size="sm" variant="outline" onClick={() => void queue.refetch()}>
-              Повторить
-            </Button>
-          }
-        />
-      )}
+      {queue.isError && <ApiErrorAlert error={queue.error} onRetry={() => void queue.refetch()} />}
 
       {queue.isPending && <QueueSkeleton />}
 
