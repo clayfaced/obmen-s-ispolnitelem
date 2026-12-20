@@ -6,7 +6,7 @@ import { apiRequest, POLL_INTERVAL_MS, polling } from '@/shared/api';
  * Карточка задания инициатора. Данные моложе периода опроса считаются свежими: карточка,
  * которую вернуло создание задания, показывается сразу и обновляется со следующим опросом.
  */
-export function taskCardQuery(number: number) {
+export function initiatorTaskCardQuery(number: number) {
   return queryOptions({
     queryKey: ['initiator-task', number],
     queryFn: ({ signal }) =>

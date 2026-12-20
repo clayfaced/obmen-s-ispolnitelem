@@ -15,7 +15,7 @@ import { readParam as read, type SearchCodec } from '@/shared/lib/use-search-sta
 /** Фильтры над таблицей «Всех заданий». */
 export interface OperatorTasksFilters {
   /** Номер задания или ключ операции, как их ввёл оператор. */
-  find: string;
+  numberOrKey: string;
   initiatorId: number | null;
   /** Часть названия или кода получателя. */
   recipient: string;
@@ -36,14 +36,14 @@ export interface OperatorTasksSearch extends OperatorTasksFilters {
 const params = operatorTaskListQuerySchema.shape;
 
 /** Что ввёл оператор в поле «Номер или ключ операции»: номер, ключ или ни то ни другое. */
-export type FindQuery =
+export type NumberOrKey =
   | { kind: 'none' }
   | { kind: 'number'; number: number }
   | { kind: 'operationKey'; operationKey: string }
   | { kind: 'invalid' };
 
 /** «1024», «№ 1024» — номер; UUID целиком — ключ операции; пусто — поиска нет. */
-export function parseFind(text: string): FindQuery {
+export function parseNumberOrKey(text: string): NumberOrKey {
   const trimmed = text.trim();
   if (trimmed === '') return { kind: 'none' };
   const digits = /^№?\s*(\d+)$/.exec(trimmed)?.[1];
@@ -59,7 +59,7 @@ export function parseFind(text: string): FindQuery {
 
 /**
  * Адрес страницы ↔ состояние списка. Параметры те же, что у API, кроме двух:
- * - `find` — строка поля «Номер или ключ операции»; в API она уходит как `number` или `operationKey`;
+ * - `numberOrKey` — строка поля «Номер или ключ операции»; в API она уходит как `number` или `operationKey`;
  * - период — календарные дни «2026-12-01», в API — моменты.
  * Значения по умолчанию в адрес не пишутся, неверные значения из адреса заменяются ими.
  */
@@ -71,7 +71,7 @@ export const operatorTasksSearchCodec: SearchCodec<OperatorTasksSearch> = {
     let to = parseDay(search.get('to'));
     if (from !== null && to !== null && from > to) [from, to] = [to, from];
     return {
-      find: (search.get('find') ?? '').trim().slice(0, 100),
+      numberOrKey: (search.get('numberOrKey') ?? '').trim().slice(0, 100),
       initiatorId: read(params.initiatorId, search.get('initiatorId')) ?? null,
       recipient: read(params.recipient, search.get('recipient')) ?? '',
       status: read(params.status, statuses.length > 0 ? statuses : null) ?? [],
@@ -85,7 +85,7 @@ export const operatorTasksSearchCodec: SearchCodec<OperatorTasksSearch> = {
   },
   write(state) {
     const search = new URLSearchParams();
-    if (state.find !== '') search.set('find', state.find);
+    if (state.numberOrKey !== '') search.set('numberOrKey', state.numberOrKey);
     if (state.initiatorId !== null) search.set('initiatorId', String(state.initiatorId));
     if (state.recipient !== '') search.set('recipient', state.recipient);
     for (const status of state.status) search.append('status', status);
@@ -106,10 +106,10 @@ export const operatorTasksSearchCodec: SearchCodec<OperatorTasksSearch> = {
  */
 export function toApiQuery(state: OperatorTasksSearch): string | null {
   const search = new URLSearchParams();
-  const find = parseFind(state.find);
-  if (find.kind === 'invalid') return null;
-  if (find.kind === 'number') search.set('number', String(find.number));
-  if (find.kind === 'operationKey') search.set('operationKey', find.operationKey);
+  const numberOrKey = parseNumberOrKey(state.numberOrKey);
+  if (numberOrKey.kind === 'invalid') return null;
+  if (numberOrKey.kind === 'number') search.set('number', String(numberOrKey.number));
+  if (numberOrKey.kind === 'operationKey') search.set('operationKey', numberOrKey.operationKey);
   if (state.initiatorId !== null) search.set('initiatorId', String(state.initiatorId));
   if (state.recipient !== '') search.set('recipient', state.recipient);
   for (const status of state.status) search.append('status', status);
@@ -127,7 +127,7 @@ export function toApiQuery(state: OperatorTasksSearch): string | null {
 /** Задан ли хоть один фильтр: от этого зависит, что сказать при пустом списке. */
 export function hasFilters(state: OperatorTasksFilters): boolean {
   return (
-    state.find !== '' ||
+    state.numberOrKey !== '' ||
     state.initiatorId !== null ||
     state.recipient !== '' ||
     state.status.length > 0 ||
@@ -139,7 +139,7 @@ export function hasFilters(state: OperatorTasksFilters): boolean {
 }
 
 export const NO_FILTERS: OperatorTasksFilters = {
-  find: '',
+  numberOrKey: '',
   initiatorId: null,
   recipient: '',
   status: [],

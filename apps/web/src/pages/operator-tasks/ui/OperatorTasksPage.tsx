@@ -61,7 +61,7 @@ export function OperatorTasksPage() {
   );
   /** Ввод по буквам: история браузера не копит каждую строку. */
   const setText = useCallback(
-    (field: 'find' | 'recipient', text: string) =>
+    (field: 'numberOrKey' | 'recipient', text: string) =>
       update(
         (current) => (current[field] === text ? current : { ...current, [field]: text, page: 1 }),
         {
@@ -125,8 +125,8 @@ export function OperatorTasksPage() {
         <SearchInput
           className="w-72"
           placeholder="Номер или ключ операции"
-          value={search.find}
-          onValueChange={(find) => setText('find', find)}
+          value={search.numberOrKey}
+          onValueChange={(numberOrKey) => setText('numberOrKey', numberOrKey)}
         />
         <InitiatorFilter
           value={search.initiatorId}

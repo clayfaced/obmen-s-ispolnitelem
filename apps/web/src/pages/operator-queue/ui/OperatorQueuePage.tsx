@@ -95,7 +95,7 @@ function QueueGroupSection({ group, now }: { group: QueueGroup; now: number }) {
 }
 
 /** Строка элемента: номер, получатель и записи, статус, сумма, с какого момента в причине. */
-const ROW =
+const QUEUE_ROW_GRID =
   'grid grid-cols-[5rem_1fr_auto] items-center gap-x-4 px-4 py-3 text-sm sm:grid-cols-[5rem_1fr_13rem_8rem_10rem]';
 
 /**
@@ -131,7 +131,7 @@ function QueueItemRow({ item, now }: { item: QueueItem; now: number }) {
 
   if (task === null) {
     return (
-      <div className={ROW}>
+      <div className={QUEUE_ROW_GRID}>
         <span className="text-xs whitespace-nowrap text-muted-foreground">нет задания</span>
         {details}
         <span className="hidden sm:block" />
@@ -145,7 +145,7 @@ function QueueItemRow({ item, now }: { item: QueueItem; now: number }) {
     <Link
       to={operatorTaskPath(task.number)}
       className={cn(
-        ROW,
+        QUEUE_ROW_GRID,
         'transition-colors outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50',
       )}
     >

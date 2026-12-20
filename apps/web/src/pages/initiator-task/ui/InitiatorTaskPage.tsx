@@ -18,13 +18,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/sha
 import { Skeleton } from '@/shared/ui/skeleton';
 import { StaleDataNotice } from '@/shared/ui/stale-data-notice';
 import { ApiError } from '@/shared/api';
-import { TaskStatusBadge, taskCardQuery } from '@/entities/task';
+import { TaskStatusBadge, initiatorTaskCardQuery } from '@/entities/task';
 
 /** Карточка задания инициатора: статус, «Ваше действие», пояснение, содержание и хронология. */
 export function InitiatorTaskPage() {
   const number = Number(useParams().number);
   const valid = Number.isSafeInteger(number) && number > 0;
-  const task = useQuery({ ...taskCardQuery(number), enabled: valid });
+  const task = useQuery({ ...initiatorTaskCardQuery(number), enabled: valid });
 
   if (!valid || (task.error instanceof ApiError && task.error.code === 'not_found')) {
     return <TaskNotFound />;
