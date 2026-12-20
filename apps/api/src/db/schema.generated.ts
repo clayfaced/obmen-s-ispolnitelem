@@ -162,6 +162,7 @@ export interface Tasks {
   closed_at: Timestamp | null;
   closed_by: number | null;
   created_at: Generated<Timestamp>;
+  delivery_started_at: Generated<Timestamp>;
   ever_closed: Generated<boolean>;
   executed_at: Timestamp | null;
   failing_since: Timestamp | null;

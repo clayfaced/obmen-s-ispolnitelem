@@ -157,6 +157,7 @@ export function applyOperatorAction(
         notFoundFinalAt: null,
         nextActionAt: now,
         statusQueryIntervalSeconds: null,
+        deliveryStartedAt: now,
       };
       const next: TaskRules =
         task.infoKind === 'none'

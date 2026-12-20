@@ -22,6 +22,7 @@ const COLUMNS = {
   closeReason: 'close_reason',
   everClosed: 'ever_closed',
   techStateSince: 'tech_state_since',
+  deliveryStartedAt: 'delivery_started_at',
   nextActionAt: 'next_action_at',
   retryPauseSeconds: 'retry_pause_seconds',
   statusQueryIntervalSeconds: 'status_query_interval_seconds',

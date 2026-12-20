@@ -190,7 +190,8 @@ describe('«Повторить сейчас»', () => {
     const decision = act(samples.stopped_format_error, { kind: 'retry_now' }, at(30));
     expect(techStateOf(decision.task)).toBe('awaiting_attempt');
     expect(decision.task.nextActionAt).toEqual(at(30));
-    expect(decision.task.techStateSince).toEqual(at(30));
+    // «Ждёт попытки» — с создания, а не с ручного повтора (ADR-0016).
+    expect(decision.task.techStateSince).toEqual(at(0));
     expect(decision.versionChanged).toBe(true);
     expect(startAttempt(decision.task, ctx(at(30))).trigger).toBe('retry_now');
   });

@@ -53,6 +53,24 @@ describe('причины очереди, зависящие от времени 
     ]);
   });
 
+  it('«Повторить сейчас» после ошибки формата не сбрасывает отсчёт «Долго не доставляется»: он идёт с создания или возобновления', () => {
+    const stopped = attempt(createTask(at(0)), at(10), { kind: 'format_error' });
+    const retried = act(stopped, { kind: 'retry_now' }, at(12));
+    expect(stateReasons(retried, { now: at(14.9), thresholds: THRESHOLDS })).toEqual([]);
+    expect(stateReasons(retried, { now: at(15), thresholds: THRESHOLDS })).toEqual([
+      { reason: 'slow_delivery', since: at(15) },
+    ]);
+
+    const closed = act(createTask(at(0)), { kind: 'consider_done', reason: 'Причина' }, at(5));
+    const resumed = act(closed, { kind: 'resume' }, at(20));
+    const stoppedAgain = attempt(resumed, at(21), { kind: 'format_error' });
+    const retriedAgain = act(stoppedAgain, { kind: 'retry_now' }, at(22));
+    expect(stateReasons(retriedAgain, { now: at(34.9), thresholds: THRESHOLDS })).toEqual([]);
+    expect(stateReasons(retriedAgain, { now: at(35), thresholds: THRESHOLDS })).toEqual([
+      { reason: 'slow_delivery', since: at(35) },
+    ]);
+  });
+
   it('уходит сама, когда пришла квитанция; «Нет результата» — через порог после квитанции', () => {
     const accepted = info(failingUntil(20), receipt(1), at(20));
     expect(stateReasons(accepted, { now: at(20), thresholds: THRESHOLDS })).toEqual([]);
@@ -69,8 +87,8 @@ describe('причины очереди, зависящие от времени 
     expect(stateReasons(stopped, { now: at(40), thresholds: THRESHOLDS })).toEqual([
       { reason: 'format_error', since: at(3) },
     ]);
-    const retried = act(stopped, { kind: 'retry_now' }, at(40));
-    expect(stateReasons(retried, { now: at(40), thresholds: THRESHOLDS })).toEqual([]);
+    const retried = act(stopped, { kind: 'retry_now' }, at(4));
+    expect(stateReasons(retried, { now: at(4), thresholds: THRESHOLDS })).toEqual([]);
   });
 
   it('закрытое задание из очереди уходит; после возобновления отсчёт идёт заново', () => {
