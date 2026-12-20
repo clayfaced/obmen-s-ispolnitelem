@@ -9,4 +9,10 @@ export const ACTION_DONE_TEXT: Record<RoutedTaskAction, (card: OperatorTaskCard)
   // Если попытка в пути, вторая не запускается: следующая уйдёт после её исхода (ADR-0020).
   retry_now: (card) =>
     card.exchangeInProgress ? 'Попытка уйдёт после исхода текущей' : 'Попытка уйдёт сразу',
+  consider_done: () => 'Задание закрыто без подтверждения',
+  // Без квитанции сразу уходит попытка, с квитанцией — запрос состояния (ADR-0016).
+  resume: (card) =>
+    card.nextAction?.kind === 'status_query'
+      ? 'Запрос состояния уйдёт сразу'
+      : 'Попытка уйдёт сразу',
 };

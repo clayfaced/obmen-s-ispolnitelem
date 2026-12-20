@@ -21,10 +21,12 @@ export function versionAfter(task: LockedTask, decision: Decision): number {
 /**
  * Записывает решение ядра правил в той же транзакции, где задание заблокировано (ADR-0023):
  * - изменившиеся поля задания и `extra` (например, аренду), а при смене версии — версию
- *   и время последнего изменения;
+ *   и время последнего изменения. Кто закрыл задание — `actorId` решения, которое поставило
+ *   отметку о закрытии (ADR-0008); снятая отметка снимает и его;
  * - новые записи очереди;
  * - события хронологии инициатора — в журнал действий от имени `actorId` (`null` — «Система»):
- *   суть без времени в `summary`, строка с моментами времени — в `details.text`.
+ *   суть без времени в `summary`, строка с моментами времени — в `details.text`, причина
+ *   закрытия — в `reason`.
  *
  * Возвращает версию карточки после решения.
  */
@@ -38,6 +40,9 @@ export async function writeDecision(
   const version = versionAfter(task, decision);
   const set: Updateable<Tasks> = {
     ...taskRulesToRow(decision.patch),
+    ...(decision.patch.closed === undefined
+      ? {}
+      : { closed_by: decision.patch.closed ? actorId : null }),
     ...options.extra,
     ...(decision.versionChanged ? { version, updated_at: now } : {}),
   };
@@ -70,6 +75,7 @@ export async function writeDecision(
       taskNumber: task.number,
       taskVersion: version,
       summary: event.summary,
+      reason: event.reason ?? null,
       details: timelineDetails(event.text),
     });
   }
