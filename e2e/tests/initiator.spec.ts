@@ -112,8 +112,10 @@ test.describe('инициатор', () => {
 
     await test.step('форма заполнена данными отклонённого, сумма исправлена', async () => {
       await expect(heading).toHaveText('Исправленное задание');
-      const replaced = page.getByRole('note');
-      await expect(replaced).toContainText(`задание ${taskNumber(rejected.number)}`);
+      // Над формой — какое задание заменит исправленное и почему его отклонили.
+      const replaced = page
+        .getByRole('note')
+        .filter({ hasText: `задание ${taskNumber(rejected.number)}` });
       await expect(replaced).toContainText('Сумма выше лимита исполнителя');
       await expect(page.getByRole('combobox', { name: 'Получатель' })).toHaveValue(recipient.name);
       await expect(page.getByLabel('Назначение')).toHaveValue(purpose);
