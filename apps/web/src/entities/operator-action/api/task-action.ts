@@ -43,6 +43,8 @@ export type TaskActionResult =
       kind: 'changed';
       message: string;
       changes: Extract<JournalEntry, { type: 'action' }>[];
+      /** Свежая карточка из ответа — та, что уже в кэше. */
+      card: OperatorTaskCard;
     }
   /** Действие недопустимо (`422`) или запрос не прошёл: текст для оператора. */
   | { kind: 'refused'; message: string };
@@ -109,6 +111,7 @@ export function useSettleTaskAction(): (
             kind: 'changed',
             message: (error as ApiError).message,
             changes: changed.data.changes,
+            card: changed.data.card,
           };
         }
         void queryClient.invalidateQueries({ queryKey: cardKey });

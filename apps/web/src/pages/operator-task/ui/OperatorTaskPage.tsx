@@ -90,13 +90,15 @@ function TaskCard({
   const queue = useQuery(operatorQueueQuery);
   // Причина последней разобранной записи: «Следующее» — из неё, если карточка открыта не из очереди.
   const [resolvedReason, setResolvedReason] = useState<QueueReason | null>(null);
-  // После разбора форма исчезает вместе с записью. Когда карточка из ответа уже на экране, фокус —
-  // на колонку разбора, если в ней остались записи, иначе на «Следующее» (F15).
+  // Запись ушла — разобрана или её разобрал другой оператор: форма исчезает вместе с ней. Когда
+  // карточка из ответа уже на экране, фокус — на колонку разбора, если в ней остались записи,
+  // иначе на «Следующее» (F15).
   const focusAfterResolve = useRef<number | null>(null);
   const nextLink = useRef<HTMLAnchorElement>(null);
   const aside = useRef<HTMLElement>(null);
   const handlers = useCardActionHandlers(task, {
-    onResolved: (record, card) => {
+    onResolveSettled: (record, card) => {
+      if (card === null || card.queueRecords.some((open) => open.id === record.id)) return;
       setResolvedReason(record.kind);
       resolving.change(null);
       focusAfterResolve.current = card.version;

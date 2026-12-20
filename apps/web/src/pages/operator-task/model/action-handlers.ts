@@ -30,10 +30,12 @@ export interface CardActionHandlers {
   dismissOutcome: () => void;
 }
 
-/** Что делать, когда запись очереди разобрана: например, предложить следующее задание. */
 export interface CardActionOptions {
-  /** Запись разобрана; `card` — новая карточка из ответа, записи в ней уже нет. */
-  onResolved?: (record: OpenQueueRecord, card: OperatorTaskCard) => void;
+  /**
+   * Разбор записи завершён. `card` — карточка из ответа: новая, если запись разобрана, или
+   * свежая при «Задание изменилось»; `null` — отказ или сбой, карточка перечитывается.
+   */
+  onResolveSettled?: (record: OpenQueueRecord, card: OperatorTaskCard | null) => void;
 }
 
 /** Сколько видна строка «сделано»: отказ и «Задание изменилось» остаются, пока их не закроют. */
@@ -47,7 +49,7 @@ const DONE_VISIBLE_MS = 6_000;
  */
 export function useCardActionHandlers(
   task: OperatorTaskCard,
-  { onResolved }: CardActionOptions = {},
+  { onResolveSettled }: CardActionOptions = {},
 ): CardActionHandlers {
   const perform = useTaskAction();
   const resolveRecord = useResolveRecord();
@@ -68,7 +70,7 @@ export function useCardActionHandlers(
       action: OperatorAction,
       request: () => Promise<TaskActionResult>,
       doneText: (card: OperatorTaskCard) => string,
-      onDone?: (card: OperatorTaskCard) => void,
+      onSettled?: (result: TaskActionResult) => void,
     ) => {
       if (running.current) return;
       running.current = true;
@@ -78,7 +80,7 @@ export function useCardActionHandlers(
         running.current = false;
         setPending(null);
         setOutcome(result.kind === 'done' ? { kind: 'done', text: doneText(result.card) } : result);
-        if (result.kind === 'done') onDone?.(result.card);
+        onSettled?.(result);
       });
     },
     [],
@@ -108,7 +110,7 @@ export function useCardActionHandlers(
             body: { version: task.version, comment },
           }),
         () => `Отмечено разобранным: ${record.kindLabel}`,
-        (card) => onResolved?.(record, card),
+        (result) => onResolveSettled?.(record, result.kind === 'refused' ? null : result.card),
       );
     },
   };
