@@ -5,3 +5,4 @@ export { TaskCardSkeleton } from './ui/TaskCardSkeleton';
 export { TaskNotFound } from './ui/TaskNotFound';
 export { TaskStatusBadge } from './ui/TaskStatusBadge';
 export { TaskStatusFilter } from './ui/TaskStatusFilter';
+export { TASK_STATUS_VISUAL } from './ui/task-status-visual';

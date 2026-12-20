@@ -24,6 +24,7 @@ import {
 import { Link } from 'react-router';
 import { OPERATOR_ACTION_ICONS } from '@/features/operator-action';
 import { QUEUE_REASON_META } from '@/entities/queue-reason';
+import { TASK_STATUS_VISUAL } from '@/entities/task';
 import {
   formatAmount,
   formatDateTime,
@@ -336,14 +337,6 @@ function RecipientCell({
   );
 }
 
-const STATUS_DOT: Record<TaskStatus, string> = {
-  sending: 'border border-muted-foreground',
-  accepted: 'border border-muted-foreground',
-  done: 'bg-success',
-  rejected: 'bg-destructive',
-  closed: 'bg-muted-foreground',
-};
-
 /**
  * Статус тише причины: точка и подпись, а не яркая отметка — зелёное «Выполнено» не должно
  * перебивать риск в той же строке (F6). Техническое состояние — только если добавляет новое (F28).
@@ -356,7 +349,10 @@ function StatusCell({ row }: { row: ShownRow }) {
   return (
     <div className="flex flex-col gap-0.5">
       <span className="inline-flex items-center gap-1.5">
-        <span className={cn('size-2 shrink-0 rounded-full', STATUS_DOT[task.status])} aria-hidden />
+        <span
+          className={cn('size-2 shrink-0 rounded-full', TASK_STATUS_VISUAL[task.status].dot)}
+          aria-hidden
+        />
         {task.statusLabel}
       </span>
       {showTechState && (
