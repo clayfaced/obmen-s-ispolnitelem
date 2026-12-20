@@ -44,25 +44,29 @@ const UNFINISHED_VARIANTS: Record<
 /**
  * История запусков (ADR-0014): когда и кто запустил, за какой период, итог и сколько найденных
  * расхождений ещё не разобрано. Время запуска — ссылка на его страницу; щелчок по строке ведёт
- * туда же. На узком экране «Запустил» уходит.
+ * туда же. На узком экране «Запустил» уходит, а период встаёт под время запуска.
  */
 const columns = column.columns([
   column.accessor('startedAt', {
     id: 'startedAt',
     header: 'Запуск',
     enableSorting: false,
-    meta: { width: 'w-40 sm:w-44' },
+    meta: { width: 'w-32 sm:w-44' },
     cell: ({ row }) => (
-      <Link to={reconciliationRunPath(row.original.id)} className={LINK}>
-        {formatShortDateTime(row.original.startedAt)}
-      </Link>
+      <div className="flex flex-col gap-0.5 whitespace-normal">
+        <Link to={reconciliationRunPath(row.original.id)} className={LINK}>
+          {formatShortDateTime(row.original.startedAt)}
+        </Link>
+        {/* На узком экране период — под временем запуска. */}
+        <span className="text-xs text-muted-foreground sm:hidden">{periodOf(row.original)}</span>
+      </div>
     ),
   }),
   column.accessor('from', {
     id: 'period',
     header: 'Период',
     enableSorting: false,
-    meta: { width: 'w-36 sm:w-44' },
+    meta: { width: 'w-44', className: 'max-sm:hidden' },
     cell: ({ row }) => <span className="whitespace-normal">{periodOf(row.original)}</span>,
   }),
   column.accessor((run) => run.startedBy.name, {
@@ -81,7 +85,7 @@ const columns = column.columns([
     id: 'unresolved',
     header: 'Не разобрано',
     enableSorting: false,
-    meta: { width: 'w-32', align: 'end' },
+    meta: { width: 'w-28 sm:w-32', align: 'end' },
     cell: ({ row }) => <Unresolved run={row.original} />,
   }),
 ]);
@@ -108,7 +112,7 @@ function RunTotals({ run }: { run: ReconciliationRunSummary }) {
       : []),
   ];
   return (
-    <span className="line-clamp-2 whitespace-normal">
+    <span className="whitespace-normal">
       {critical > 0 && (
         <Badge variant="destructive" className="mr-1.5 align-text-bottom">
           критических {countFormat.format(critical)}

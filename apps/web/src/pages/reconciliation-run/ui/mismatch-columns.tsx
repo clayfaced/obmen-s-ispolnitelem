@@ -113,7 +113,10 @@ export const mismatchColumns = column.columns([
             </>
           )}
           {mismatch.critical && (
-            <Badge variant="destructive" className="mr-1.5 align-text-bottom">
+            <Badge
+              variant={resolved ? 'outline' : 'destructive'}
+              className="mr-1.5 align-text-bottom"
+            >
               Критично
             </Badge>
           )}
