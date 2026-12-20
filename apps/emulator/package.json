@@ -1,6 +1,6 @@
 {
   "name": "@obmen/emulator",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Эмулятор исполнителя: отдельное приложение со своей БД, без общего кода с приложением (ADR-0019)",
   "type": "module",

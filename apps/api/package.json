@@ -1,6 +1,6 @@
 {
   "name": "@obmen/api",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "private": true,
   "description": "API приложения и фоновый процесс: один код, две точки входа",
   "type": "module",
@@ -19,7 +19,7 @@
     "@nestjs/common": "12.7.3",
     "@nestjs/core": "12.7.3",
     "@nestjs/platform-express": "12.7.3",
-    "@obmen/contracts": "0.0.0",
+    "@obmen/contracts": "1.0.0",
     "kysely": "0.29.10",
     "nestjs-pino": "5.3.2",
     "pg": "8.23.1",
@@ -31,7 +31,7 @@
   },
   "devDependencies": {
     "@nestjs/testing": "12.7.3",
-    "@obmen/emulator": "0.0.0",
+    "@obmen/emulator": "1.0.0",
     "@swc-node/register": "1.12.1",
     "@swc/core": "1.16.31",
     "@testcontainers/postgresql": "12.2.3",

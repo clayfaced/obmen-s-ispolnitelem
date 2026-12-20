@@ -1,6 +1,6 @@
 {
   "name": "@obmen/contracts",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Схемы запросов и ответов API приложения, общие для API и интерфейса (ADR-0025)",
   "type": "module",
