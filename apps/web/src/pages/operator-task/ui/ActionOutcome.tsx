@@ -1,6 +1,6 @@
 import { cn } from 'cn';
 import { CheckIcon, CircleAlertIcon, TriangleAlertIcon, XIcon } from 'lucide-react';
-import { formatEventTime, formatTextParts } from '@/shared/lib/format';
+import { actorName, formatEventTime, formatTextParts } from '@/shared/lib/format';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import type { CardActionOutcome } from '../model/action-handlers';
@@ -64,8 +64,7 @@ export function ActionOutcome({
                     <time dateTime={change.at} className="tabular-nums">
                       {formatEventTime(change.at)}
                     </time>{' '}
-                    {change.actor !== null && <>{change.actor.name}: </>}
-                    {formatTextParts(change.text)}
+                    {actorName(change.actor)}: {formatTextParts(change.text)}
                   </li>
                 ))}
               </ul>

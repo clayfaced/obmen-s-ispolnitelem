@@ -1,8 +1,13 @@
-import type { AuditActor, AuditEntry } from '@obmen/contracts';
+import type { AuditEntry } from '@obmen/contracts';
 import { cn } from 'cn';
 import { ChevronRightIcon } from 'lucide-react';
 import { createContext, use } from 'react';
-import { formatEventTime, formatPreciseDateTime, formatTextParts } from '@/shared/lib/format';
+import {
+  actorName,
+  formatEventTime,
+  formatPreciseDateTime,
+  formatTextParts,
+} from '@/shared/lib/format';
 import { createServerColumnHelper } from '@/shared/ui/server-table';
 import { AuditObjectRef } from './AuditObjectRef';
 
@@ -11,11 +16,6 @@ const column = createServerColumnHelper<AuditEntry>();
 /** Кольцо фокуса кнопки раскрытия: строка таблицы рамку не рисует. */
 const DISCLOSURE =
   'inline-flex items-center gap-1.5 rounded-sm text-left tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-foreground';
-
-/** Автор записи; `null` — Система (ADR-0014). */
-export function actorName(actor: AuditActor | null): string {
-  return actor?.name ?? 'Система';
-}
 
 /** Какая запись раскрыта и как раскрыть другую: общее для кнопок раскрытия всех строк. */
 interface Expansion {

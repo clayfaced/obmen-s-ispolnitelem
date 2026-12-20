@@ -80,3 +80,11 @@ export function formatDuration(since: string, now: number): string {
   const days = Math.floor(hours / 24);
   return hours % 24 === 0 ? `${days} д` : `${days} д ${hours % 24} ч`;
 }
+
+/** Автор автоматических записей журнала (ADR-0014). */
+export const SYSTEM_ACTOR = 'Система';
+
+/** Автор записи журнала: имя пользователя, у автоматических записей — «Система». */
+export function actorName(actor: { name: string } | null): string {
+  return actor?.name ?? SYSTEM_ACTOR;
+}

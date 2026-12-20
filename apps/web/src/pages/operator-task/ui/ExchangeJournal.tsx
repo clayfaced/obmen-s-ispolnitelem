@@ -1,4 +1,4 @@
-import type { JournalEntry, Person } from '@obmen/contracts';
+import type { JournalEntry } from '@obmen/contracts';
 import { cn } from 'cn';
 import {
   ChevronDownIcon,
@@ -12,7 +12,12 @@ import {
   SendIcon,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { formatEventTime, formatPreciseDateTime, formatTextParts } from '@/shared/lib/format';
+import {
+  actorName,
+  formatEventTime,
+  formatPreciseDateTime,
+  formatTextParts,
+} from '@/shared/lib/format';
 import { Badge } from '@/shared/ui/badge';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import {
@@ -40,9 +45,6 @@ const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
   { value: 'message', label: 'Сообщения' },
   { value: 'action', label: 'Действия' },
 ];
-
-/** Автор действий, которые приложение сделало само. */
-const SYSTEM = 'Система';
 
 /**
  * Журнал обмена — центр карточки (вариант C этапа 6): попытки, запросы состояния, сведения
@@ -447,11 +449,6 @@ function EntryDetails({ entry }: { entry: JournalEntry }) {
         </Fields>
       );
   }
-}
-
-/** Автор записи; `null` — Система. */
-function actorName(actor: Person | null): string {
-  return actor?.name ?? SYSTEM;
 }
 
 function Fields({ children }: { children: ReactNode }) {

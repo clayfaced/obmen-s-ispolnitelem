@@ -1,8 +1,7 @@
 import { AUDIT_ACTION_LABELS, type AuditEntry, type Role } from '@obmen/contracts';
 import type { ReactNode } from 'react';
-import { formatPreciseDateTime, formatTextParts } from '@/shared/lib/format';
+import { actorName, formatPreciseDateTime, formatTextParts } from '@/shared/lib/format';
 import { AuditObjectRef } from './AuditObjectRef';
-import { actorName } from './journal-columns';
 
 const ROLE_LABELS: Record<Role, string> = { operator: 'оператор', initiator: 'инициатор' };
 
