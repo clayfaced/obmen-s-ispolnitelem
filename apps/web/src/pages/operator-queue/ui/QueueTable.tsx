@@ -3,7 +3,6 @@ import {
   createColumnHelper,
   createSortedRowModel,
   functionalUpdate,
-  type Header,
   type OnChangeFn,
   rowSortingFeature,
   type SortingState,
@@ -11,19 +10,10 @@ import {
   useTable,
 } from '@tanstack/react-table';
 import { cn } from 'cn';
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  CheckIcon,
-  ChevronsUpDownIcon,
-  CircleAlertIcon,
-  Loader2Icon,
-  TriangleAlertIcon,
-} from 'lucide-react';
+import { CheckIcon, CircleAlertIcon, Loader2Icon, TriangleAlertIcon } from 'lucide-react';
 import {
   type FocusEvent,
   type KeyboardEvent,
-  type MouseEvent,
   type RefObject,
   useEffect,
   useId,
@@ -42,8 +32,8 @@ import {
 } from '@/shared/lib/format';
 import { ActionButton } from '@/shared/ui/action-button';
 import { Badge } from '@/shared/ui/badge';
-import { buttonVariants } from '@/shared/ui/button';
 import { Hint } from '@/shared/ui/hint';
+import { ariaSort, isOwnClick, SortButton } from '@/shared/ui/server-table';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip';
 import type { QueueSort } from '../model/queue-search';
@@ -179,13 +169,20 @@ export function QueueTable({
               {group.headers.map((header) => (
                 <TableHead
                   key={header.id}
-                  aria-sort={ariaSort(header)}
+                  aria-sort={ariaSort(header.column.getIsSorted())}
                   className={cn('text-xs text-muted-foreground', COLUMN_CLASS[header.column.id])}
                 >
                   {header.column.id === 'action' ? (
                     <span className="sr-only">Действие или риск</span>
                   ) : header.column.getCanSort() ? (
-                    <SortButton header={header} />
+                    <SortButton
+                      sorted={header.column.getIsSorted()}
+                      end={header.column.id === 'amount' || header.column.id === 'age'}
+                      onClick={header.column.getToggleSortingHandler()}
+                      className="text-xs text-muted-foreground"
+                    >
+                      {header.column.columnDef.header as string}
+                    </SortButton>
                   ) : (
                     <table.FlexRender header={header} />
                   )}
@@ -503,40 +500,6 @@ function QuickActionCell({
       )}
     </div>
   );
-}
-
-function SortButton({ header }: { header: Header<typeof features, ShownRow, unknown> }) {
-  const sorted = header.column.getIsSorted();
-  const end = header.column.id === 'amount' || header.column.id === 'age';
-  const Icon =
-    sorted === 'asc' ? ArrowUpIcon : sorted === 'desc' ? ArrowDownIcon : ChevronsUpDownIcon;
-  return (
-    <button
-      type="button"
-      onClick={header.column.getToggleSortingHandler()}
-      className={cn(
-        buttonVariants({ variant: 'ghost', size: 'sm' }),
-        'text-xs text-muted-foreground',
-        end ? '-mr-2.5 flex-row-reverse' : '-ml-2.5',
-      )}
-    >
-      {header.column.columnDef.header as string}
-      <Icon className={cn(sorted === false && 'opacity-60')} aria-hidden />
-    </button>
-  );
-}
-
-function ariaSort(header: Header<typeof features, ShownRow, unknown>) {
-  const sorted = header.column.getIsSorted();
-  if (sorted === 'asc') return 'ascending';
-  if (sorted === 'desc') return 'descending';
-  return undefined;
-}
-
-/** Щелчок по самой строке: не по ссылке или кнопке в ней и не выделение текста. */
-function isOwnClick(event: MouseEvent<HTMLElement>): boolean {
-  if (event.target instanceof Element && event.target.closest('a, button') !== null) return false;
-  return (window.getSelection()?.toString() ?? '') === '';
 }
 
 /**

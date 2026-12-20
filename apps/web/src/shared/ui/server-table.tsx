@@ -2,7 +2,6 @@ import { formatSort, PAGE_SIZES, type PageSize, parseSort } from '@obmen/contrac
 import {
   createTableHook,
   functionalUpdate,
-  type Header,
   metaHelper,
   type OnChangeFn,
   type PaginationState,
@@ -196,7 +195,7 @@ export function ServerTable<TData extends RowData>({
             {group.headers.map((header) => (
               <TableHead
                 key={header.id}
-                aria-sort={ariaSort(header)}
+                aria-sort={ariaSort(header.column.getIsSorted())}
                 className={cn(
                   header.column.columnDef.meta?.width,
                   header.column.columnDef.meta?.className,
@@ -204,7 +203,11 @@ export function ServerTable<TData extends RowData>({
                 )}
               >
                 {header.isPlaceholder ? null : header.column.getCanSort() ? (
-                  <SortButton header={header}>
+                  <SortButton
+                    sorted={header.column.getIsSorted()}
+                    end={alignOf(header.column.columnDef.meta) === 'end'}
+                    onClick={header.column.getToggleSortingHandler()}
+                  >
                     <table.FlexRender header={header} />
                   </SortButton>
                 ) : (
@@ -293,41 +296,53 @@ function alignOf(meta: ServerColumnMeta | undefined): 'start' | 'end' {
   return meta?.align ?? 'start';
 }
 
-function ariaSort<TData extends RowData>(header: Header<ServerTableFeatures, TData, unknown>) {
-  const sorted = header.column.getIsSorted();
+/** Направление сортировки столбца, как его отдаёт TanStack Table: `false` — не сортирован. */
+type SortDirection = false | 'asc' | 'desc';
+
+/** `aria-sort` заголовка столбца. */
+export function ariaSort(sorted: SortDirection) {
   if (sorted === 'asc') return 'ascending';
   if (sorted === 'desc') return 'descending';
   return undefined;
 }
 
 /** Щелчок по самой строке: не по ссылке или кнопке в ней и не выделение текста. */
-function isOwnClick(event: MouseEvent<HTMLElement>): boolean {
+export function isOwnClick(event: MouseEvent<HTMLElement>): boolean {
   if (event.target instanceof Element && event.target.closest('a, button') !== null) return false;
   return (window.getSelection()?.toString() ?? '') === '';
 }
 
-function SortButton<TData extends RowData>({
-  header,
+/**
+ * Кнопка сортировки в заголовке столбца: подпись и стрелка направления. У столбца,
+ * выровненного по правому краю (`end`), стрелка слева от подписи.
+ */
+export function SortButton({
+  sorted,
+  end,
+  onClick,
+  className,
   children,
 }: {
-  header: Header<ServerTableFeatures, TData, unknown>;
+  sorted: SortDirection;
+  end: boolean;
+  onClick: ((event: unknown) => void) | undefined;
+  className?: string;
   children: ReactNode;
 }) {
-  const sorted = header.column.getIsSorted();
-  const end = alignOf(header.column.columnDef.meta) === 'end';
   const Icon =
     sorted === 'asc' ? ArrowUpIcon : sorted === 'desc' ? ArrowDownIcon : ChevronsUpDownIcon;
   return (
     <button
       type="button"
-      onClick={header.column.getToggleSortingHandler()}
+      onClick={onClick}
       className={cn(
         buttonVariants({ variant: 'ghost', size: 'sm' }),
         end ? '-mr-2.5 flex-row-reverse' : '-ml-2.5',
+        className,
       )}
     >
       {children}
-      <Icon className={cn(sorted === false && 'text-muted-foreground')} aria-hidden />
+      <Icon className={cn(sorted === false && 'opacity-60')} aria-hidden />
     </button>
   );
 }
