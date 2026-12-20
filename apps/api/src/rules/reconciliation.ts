@@ -2,6 +2,7 @@ import { decide, type Decision, type RuleContext } from './decision.js';
 import { applyInfo, DOUBLE_PAYMENT, type InfoDecision, judgeInfo, summaryOf } from './info.js';
 import { type ExecutorInfo, STATUS_LABELS, type TaskRules } from './model.js';
 import { statusOf } from './status.js';
+import { afterColon } from './phrase.js';
 
 /**
  * Категории сверки (спецификация, «Сверка»; ADR-0009, ADR-0016). Порядок — порядок итогов
@@ -167,7 +168,7 @@ function appliedItem(
         ]
       : info.kind === 'rejection'
         ? [
-            `отказ: ${info.reasonText}`,
+            `отказ: ${afterColon(info.reasonText)}`,
             `Исполнитель отказал (${info.reasonText}), а у нас отказа не было. Отказ применён`,
           ]
         : [
@@ -208,8 +209,8 @@ function doneMismatch(task: TaskRules, operation: ExecutorOperation | null): Rec
       return discrepancy(
         'done_mismatch',
         facts,
-        summaryOf('Выплата под сомнением', `у исполнителя отказ: ${info.reasonText}`),
-        `${ours}, а исполнитель отказал: ${info.reasonText}`,
+        summaryOf('Выплата под сомнением', `у исполнителя отказ: ${afterColon(info.reasonText)}`),
+        `${ours}, а исполнитель отказал: ${afterColon(info.reasonText)}`,
       );
     case 'result':
       return discrepancy(

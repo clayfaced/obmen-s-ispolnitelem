@@ -182,6 +182,17 @@ describe('текст для инициатора', () => {
     );
   });
 
+  it('причина отказа после двоеточия — со строчной буквы, аббревиатура — как есть (F52)', () => {
+    const rejected = info(createTask(at(0)), rejection(1, 'Получатель заблокирован'), at(0));
+    expect(text(rejected, at(1))).toBe(
+      'Исполнитель отказал: получатель заблокирован. Создайте исправленное задание.',
+    );
+    const wrongInn = info(createTask(at(0)), rejection(1, 'ИНН получателя неверен'), at(0));
+    expect(text(wrongInn, at(1))).toBe(
+      'Исполнитель отказал: ИНН получателя неверен. Создайте исправленное задание.',
+    );
+  });
+
   it('«Отклонено» с заменой — действие не требуется, ссылка на исправленное', () => {
     const rejected = info(createTask(at(0)), rejection(1, 'получатель заблокирован'), at(0));
     expect(view(rejected, at(1), { replacedByNumber: 1025 }).actionRequired).toBe(false);

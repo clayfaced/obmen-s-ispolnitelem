@@ -146,6 +146,26 @@ describe('применение сведений', () => {
     ]);
   });
 
+  it('отказ: причина исполнителя после двоеточия — со строчной буквы (F52), в самом задании — как пришла', () => {
+    const decision = applyInfo(
+      createTask(at(0)),
+      {
+        info: rejection(1, 'Сумма выше лимита исполнителя', 'over_limit'),
+        source: 'attempt',
+        received: [],
+      },
+      ctx(1),
+    );
+    expect(decision.task.rejectionText).toBe('Сумма выше лимита исполнителя');
+    expect(decision.initiatorEvents).toEqual([
+      {
+        kind: 'rejection',
+        text: ['Исполнитель отказал: сумма выше лимита исполнителя'],
+        summary: 'Исполнитель отказал: сумма выше лимита исполнителя',
+      },
+    ]);
+  });
+
   it('повтор и устаревшие сведения ничего не меняют, версия та же', () => {
     const { task, received } = taskAfter(receipt(1), result(2));
     for (const info of [receipt(1), result(2)]) {
