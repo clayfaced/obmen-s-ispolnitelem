@@ -3,10 +3,20 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from 'cn';
 
 /**
- * Блоки внимания по DESIGN.md (Components → Блоки внимания): тонированный фон 5 % и рамка того же
- * цвета, значок слева, заголовок 600. Красный — «Требуют моего действия», ошибки, риск; янтарный —
- * предупреждение (текст предупреждения тёмным янтарным, значок и рамка — янтарным); зелёный —
- * только «Выполнено» в карточке инициатора. Описание — чернилами: приглушённый текст на цветной
+ * Тон блока внимания: фон 5 % и рамка того же цвета. Его же берёт блок статуса карточки
+ * инициатора, у которого своя раскладка.
+ */
+export const ALERT_TONE = {
+  destructive: 'border-destructive/45 bg-destructive/5',
+  warning: 'border-warning/50 bg-warning/5',
+  success: 'border-success/45 bg-success/5',
+} as const;
+
+/**
+ * Блоки внимания: тонированный фон 5 % и рамка того же цвета, значок слева, заголовок 600.
+ * Красный — «Требуют моего действия», ошибки, риск; янтарный — предупреждение (текст
+ * предупреждения тёмным янтарным, значок и рамка — янтарным); зелёный — только «Выполнено»
+ * в карточке инициатора. Описание — чернилами: приглушённый текст на цветной
  * подложке теряет контраст. Тонированный блок — только где ждут действия или показан исход.
  */
 const alertVariants = cva(
@@ -15,12 +25,18 @@ const alertVariants = cva(
     variants: {
       variant: {
         default: 'bg-card text-card-foreground',
-        destructive:
-          'border-destructive/45 bg-destructive/5 text-foreground *:data-[slot=alert-description]:text-foreground *:data-[slot=alert-title]:text-destructive-ink *:[svg]:text-destructive',
-        warning:
-          'border-warning/50 bg-warning/5 text-foreground *:data-[slot=alert-description]:text-foreground *:data-[slot=alert-title]:text-warning-ink *:[svg]:text-warning',
-        success:
-          'border-success/45 bg-success/5 text-foreground *:data-[slot=alert-description]:text-foreground *:data-[slot=alert-title]:text-success-ink *:[svg]:text-success',
+        destructive: [
+          ALERT_TONE.destructive,
+          'text-foreground *:data-[slot=alert-description]:text-foreground *:data-[slot=alert-title]:text-destructive-ink *:[svg]:text-destructive',
+        ],
+        warning: [
+          ALERT_TONE.warning,
+          'text-foreground *:data-[slot=alert-description]:text-foreground *:data-[slot=alert-title]:text-warning-ink *:[svg]:text-warning',
+        ],
+        success: [
+          ALERT_TONE.success,
+          'text-foreground *:data-[slot=alert-description]:text-foreground *:data-[slot=alert-title]:text-success-ink *:[svg]:text-success',
+        ],
       },
     },
     defaultVariants: {
