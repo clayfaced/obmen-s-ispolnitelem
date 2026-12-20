@@ -1,7 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-
-/** Демо-оператор (`apps/api/src/auth/demo-accounts.ts`). */
-const DEMO_OPERATOR = 'Олег Миронов';
+import { mironov } from '../support/accounts.js';
+import { section, signIn } from '../support/ui.js';
 
 /**
  * Строки журнала действий, неразобранных сообщений и несовпадений сверки раскрываются кнопкой
@@ -10,28 +9,16 @@ const DEMO_OPERATOR = 'Олег Миронов';
  */
 test.describe('оператор раскрывает строку таблицы с клавиатуры', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/');
-    await page
-      .getByRole('list', { name: 'Демо-доступ' })
-      .getByRole('button', { name: DEMO_OPERATOR })
-      .click();
-    await page.getByRole('button', { name: 'Войти' }).click();
-    await expect(page.getByRole('navigation', { name: 'Разделы' })).toBeVisible();
+    await signIn(page, mironov);
   });
 
   test('журнал действий', async ({ page }) => {
-    await page
-      .getByRole('navigation', { name: 'Разделы' })
-      .getByRole('link', { name: 'Журнал действий' })
-      .click();
+    await section(page, 'Журнал действий').click();
     await expectEnterKeepsFocus(page, page.getByRole('table', { name: 'Журнал действий' }));
   });
 
   test('неразобранные сообщения', async ({ page }) => {
-    await page
-      .getByRole('navigation', { name: 'Разделы' })
-      .getByRole('link', { name: /^Неразобранные сообщения/ })
-      .click();
+    await section(page, 'Неразобранные сообщения').click();
     await page
       .getByRole('navigation', { name: 'Фильтр сообщений' })
       .getByRole('link', { name: 'Все', exact: true })
