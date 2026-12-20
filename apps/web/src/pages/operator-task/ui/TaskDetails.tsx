@@ -61,10 +61,15 @@ export function StateDetails({ task, fetchedAt }: { task: OperatorTaskCard; fetc
 
 const NEXT_ACTION_LABELS = { attempt: 'попытка', status_query: 'запрос состояния' } as const;
 
-/** Что система сделает сама: «попытка в 12:05», «идёт запрос состояния», «ничего». */
+/**
+ * Что система сделает сама: «попытка в 12:05», «идёт запрос состояния», «опрос завершён» —
+ * у закрытого задания после окончательного «такой операции нет» (ADR-0016), «ничего».
+ */
 function NextAction({ task, fetchedAt }: { task: OperatorTaskCard; fetchedAt: number }) {
   const { nextAction } = task;
-  if (nextAction === null) return <>ничего не запланировано</>;
+  if (nextAction === null) {
+    return task.notFoundFinalAt === null ? <>ничего не запланировано</> : <>опрос завершён</>;
+  }
   const what = NEXT_ACTION_LABELS[nextAction.kind];
   if (task.exchangeInProgress) return <>идёт {what}</>;
   if (Date.parse(nextAction.at) <= fetchedAt) return <>{what} сейчас</>;

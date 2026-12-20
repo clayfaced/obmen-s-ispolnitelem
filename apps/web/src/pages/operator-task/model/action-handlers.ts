@@ -1,9 +1,10 @@
 import type { OperatorAction, OperatorTaskCard, TechState } from '@obmen/contracts';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ACTION_DONE_TEXT,
   type ActionHandler,
   type RoutedTaskAction,
+  type TaskActionRequest,
   type TaskActionResult,
   useTaskAction,
 } from '@/entities/operator-action';
@@ -15,10 +16,24 @@ export type TaskAction = Exclude<OperatorAction, 'resolve'>;
 export type CardActionOutcome =
   { kind: 'done'; text: string } | Exclude<TaskActionResult, { kind: 'done' }>;
 
+/**
+ * Диалог «Считать выполненным…» с обязательной причиной (ADR-0008). Его открывает
+ * `task.consider_done`; действие уходит с версией карточки, которую оператор видел, открывая
+ * диалог.
+ */
+export interface ConsiderDoneDialog {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Причина из прошлой отправки, если действие не выполнено: писать её заново не нужно. */
+  draft: string;
+  submit: ActionHandler<[reason: string]>;
+}
+
 export interface CardActionHandlers {
   task: Partial<Record<TaskAction, ActionHandler>>;
   /** «Отметить разобранным» запись очереди с комментарием. */
   resolve?: ActionHandler<[recordId: string, comment: string]>;
+  considerDone?: ConsiderDoneDialog;
   /** Итог последнего действия; `null` — показывать нечего. */
   outcome: CardActionOutcome | null;
   dismissOutcome: () => void;
@@ -38,6 +53,9 @@ export function useCardActionHandlers(task: OperatorTaskCard): CardActionHandler
   const [pending, setPending] = useState<TaskAction | null>(null);
   const [outcome, setOutcome] = useState<CardActionOutcome | null>(null);
   const running = useRef(false);
+  /** Открыт диалог «Считать выполненным…»: версия карточки, которую оператор видел. */
+  const [closing, setClosing] = useState<{ version: number } | null>(null);
+  const [closingDraft, setClosingDraft] = useState('');
 
   // Строка «сделано» уходит сама; отказ остаётся, пока оператор его не закроет.
   useEffect(() => {
@@ -46,29 +64,65 @@ export function useCardActionHandlers(task: OperatorTaskCard): CardActionHandler
     return () => clearTimeout(timer);
   }, [outcome]);
 
-  const handler = (action: RoutedTaskAction & TaskAction): ActionHandler => ({
-    pending: pending === action,
-    run: () => {
+  const send = useCallback(
+    (request: TaskActionRequest, settled?: (result: TaskActionResult) => void) => {
       if (running.current) return;
       running.current = true;
-      setPending(action);
+      setPending(request.action);
       setOutcome(null);
-      void perform({ number: task.number, action, body: { version: task.version } }).then(
-        (result) => {
-          running.current = false;
-          setPending(null);
-          setOutcome(
-            result.kind === 'done'
-              ? { kind: 'done', text: ACTION_DONE_TEXT[action](result.card) }
-              : result,
-          );
-        },
-      );
+      void perform(request).then((result) => {
+        running.current = false;
+        setPending(null);
+        setOutcome(
+          result.kind === 'done'
+            ? { kind: 'done', text: ACTION_DONE_TEXT[request.action](result.card) }
+            : result,
+        );
+        settled?.(result);
+      });
     },
+    [perform],
+  );
+
+  const handler = (
+    action: Exclude<RoutedTaskAction & TaskAction, 'consider_done'>,
+  ): ActionHandler => ({
+    pending: pending === action,
+    run: () => send({ number: task.number, action, body: { version: task.version } }),
   });
 
+  const considerDone: ConsiderDoneDialog = {
+    open: closing !== null,
+    onOpenChange: (open) => {
+      if (!open) setClosing(null);
+    },
+    draft: closingDraft,
+    submit: {
+      pending: pending === 'consider_done',
+      run: (reason) => {
+        if (closing === null) return;
+        const body = { version: closing.version, reason };
+        send({ number: task.number, action: 'consider_done', body }, (result) => {
+          // Итог — под кнопками, как у других действий: диалог закрывается в любом случае.
+          setClosing(null);
+          setClosingDraft(result.kind === 'done' ? '' : reason);
+        });
+      },
+    },
+  };
+
   return {
-    task: { retry_now: handler('retry_now') },
+    task: {
+      retry_now: handler('retry_now'),
+      resume: handler('resume'),
+      consider_done: {
+        pending: pending === 'consider_done',
+        run: () => {
+          if (!running.current) setClosing({ version: task.version });
+        },
+      },
+    },
+    considerDone,
     outcome,
     dismissOutcome: () => setOutcome(null),
   };

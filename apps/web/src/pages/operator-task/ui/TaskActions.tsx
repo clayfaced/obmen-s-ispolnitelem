@@ -10,14 +10,16 @@ import {
   type TaskAction,
 } from '../model/action-handlers';
 import { ActionOutcome } from './ActionOutcome';
+import { ConsiderDoneDialog } from './ConsiderDoneDialog';
 
 type TaskActionAvailability = OperatorActionAvailability & { action: TaskAction };
 
 /**
  * «Действия» — все действия над заданием из ответа API, кроме «Отметить разобранным»: оно
  * у записи очереди. Главное по техническому состоянию — первым и основным стилем, «Считать
- * выполненным…» — последним, за разделителем (F25). Недоступное — неактивная кнопка с причиной
- * в подсказке. Рисуются только действия с ручкой. Под кнопками — итог последнего действия.
+ * выполненным…» — последним, за разделителем (F25), и спрашивает причину в диалоге. Недоступное —
+ * неактивная кнопка с причиной в подсказке. Рисуются только действия с ручкой. Под кнопками —
+ * итог последнего действия.
  */
 export function TaskActions({
   task,
@@ -74,6 +76,9 @@ export function TaskActions({
           <Separator className="my-1" />
           {button(closing)}
         </>
+      )}
+      {handlers.considerDone !== undefined && (
+        <ConsiderDoneDialog taskNumber={task.number} dialog={handlers.considerDone} />
       )}
       <ActionOutcome outcome={handlers.outcome} onDismiss={handlers.dismissOutcome} />
     </section>

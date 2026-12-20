@@ -1,4 +1,5 @@
 import {
+  type ConsiderDoneRequest,
   type JournalEntry,
   type OperatorAction,
   type OperatorTaskActionRequest,
@@ -23,17 +24,24 @@ import {
  */
 const TASK_ACTION_ROUTES = {
   retry_now: 'retry-now',
+  consider_done: 'consider-done',
+  resume: 'resume',
 } as const satisfies Partial<Record<OperatorAction, string>>;
 
 /** Действие над заданием, у которого в интерфейсе есть маршрут. */
 export type RoutedTaskAction = keyof typeof TASK_ACTION_ROUTES;
 
-export interface TaskActionRequest {
-  number: number;
-  action: RoutedTaskAction;
-  /** Версия карточки, которую видел оператор, когда решал (ADR-0013). */
-  body: OperatorTaskActionRequest;
-}
+/**
+ * Тело действия: версия карточки, которую видел оператор, когда решал (ADR-0013);
+ * у «Считать выполненным» — ещё причина.
+ */
+export type TaskActionBody<Action extends RoutedTaskAction> = Action extends 'consider_done'
+  ? ConsiderDoneRequest
+  : OperatorTaskActionRequest;
+
+export type TaskActionRequest = {
+  [Action in RoutedTaskAction]: { number: number; action: Action; body: TaskActionBody<Action> };
+}[RoutedTaskAction];
 
 /** Итог действия оператора для интерфейса. */
 export type TaskActionResult =
