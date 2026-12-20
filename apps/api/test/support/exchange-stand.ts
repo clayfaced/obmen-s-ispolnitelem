@@ -67,6 +67,11 @@ export interface ExchangeStand {
   db: Database;
   /** Адрес исполнителя — `EXECUTOR_URL` приложения. Порт эмулятора занят заранее, даже если он не запущен. */
   executorUrl: string;
+  /**
+   * Адрес входящих сообщений приложения — `APP_MESSAGES_URL` эмулятора, если он не задан
+   * в `emulatorEnv`: например, когда сообщения идут через посредника.
+   */
+  messagesUrl: string;
   /** Запущенные фоновые процессы: `kill()` убивает процесс, `waitForLog()` ждёт запись лога. */
   workers: RunningEntrypoint[];
   /** Окружение фоновых процессов: тем же можно запустить ещё один. */
@@ -110,11 +115,12 @@ export async function startExchangeStand(
     resources.push(() => db.destroy());
     const server = (await api.app.listen(0, '127.0.0.1')) as Server;
     const apiUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const messagesUrl = `${apiUrl}/api/executor/messages`;
 
     let emulatorDb: TestDatabase | null = null;
     const emulatorEnv = {
       EXECUTOR_TOKEN,
-      APP_MESSAGES_URL: `${apiUrl}/api/executor/messages`,
+      APP_MESSAGES_URL: messagesUrl,
       EXECUTION_DELAY_SECONDS: '0',
       ...options.emulatorEnv,
     };
@@ -179,6 +185,7 @@ export async function startExchangeStand(
       api,
       db,
       executorUrl,
+      messagesUrl,
       workers,
       workerEnv,
       startWorker,
