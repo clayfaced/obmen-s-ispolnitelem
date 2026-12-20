@@ -5,7 +5,8 @@ import { cn } from 'cn';
  * Таблицы по DESIGN.md (Components → Таблицы): белый лист, 13 px, табличные цифры, ячейка
  * 5/8 px, заголовок 36 px 13/500 приглушёнными чернилами, разделитель строк — линия.
  * Под указателем и у раскрытой строки (`aria-expanded` внутри или `data-expanded`) — подсветка;
- * строка в фокусе с клавиатуры (`tabIndex` у `TableRow`) — полоса 3 px чернилами у первой ячейки.
+ * строка в фокусе с клавиатуры (`tabIndex` у `TableRow` или кнопка раскрытия `RowDisclosure`
+ * в ней) — полоса 3 px чернилами у первой ячейки.
  * Обводку листа даёт обёртка страницы (`rounded-lg border`): контейнер наследует её скругление.
  */
 function Table({ className, ...props }: React.ComponentProps<'table'>) {
@@ -78,7 +79,7 @@ function TableCell({ className, ...props }: React.ComponentProps<'td'>) {
     <td
       data-slot="table-cell"
       className={cn(
-        'px-2 py-[5px] align-middle whitespace-nowrap first:group-focus-visible/row:shadow-[inset_3px_0_0_var(--color-foreground)] [&:has([role=checkbox])]:pr-0',
+        'px-2 py-[5px] align-middle whitespace-nowrap first:group-focus-visible/row:shadow-[inset_3px_0_0_var(--color-foreground)] first:group-has-[[data-slot=row-disclosure]:focus-visible]/row:shadow-[inset_3px_0_0_var(--color-foreground)] [&:has([role=checkbox])]:pr-0',
         className,
       )}
       {...props}
