@@ -46,7 +46,7 @@ export const journalColumns = column.columns([
     cell: ({ getValue }) => {
       const actor = getValue();
       return (
-        <span className={cn('block truncate', actor === null && 'text-muted-foreground')}>
+        <span className={cn('block whitespace-normal', actor === null && 'text-muted-foreground')}>
           {actorName(actor)}
         </span>
       );
@@ -62,14 +62,12 @@ export const journalColumns = column.columns([
       const reason = entry.reason !== null && !text.includes(entry.reason) ? entry.reason : null;
       return (
         <span className="flex flex-col whitespace-normal">
-          <span className="line-clamp-2">
+          <span>
             <span className="text-muted-foreground sm:hidden">{actorName(entry.actor)}: </span>
             {text}
           </span>
           {reason !== null && (
-            <span className="type-table-secondary line-clamp-2 text-muted-foreground">
-              «{reason}»
-            </span>
+            <span className="type-table-secondary text-muted-foreground">«{reason}»</span>
           )}
         </span>
       );

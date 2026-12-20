@@ -42,9 +42,7 @@ export const operatorTasksColumns = column.columns([
     enableSorting: false,
     meta: { width: 'w-40', className: 'hidden lg:table-cell' },
     cell: ({ getValue }) => (
-      <span className="block truncate" title={getValue()}>
-        {getValue()}
-      </span>
+      <span className="block break-words whitespace-normal">{getValue()}</span>
     ),
   }),
   column.accessor((task) => task.recipient.name, {
@@ -52,9 +50,7 @@ export const operatorTasksColumns = column.columns([
     header: 'Получатель',
     enableSorting: false,
     cell: ({ getValue }) => (
-      <span className="block truncate" title={getValue()}>
-        {getValue()}
-      </span>
+      <span className="block break-words whitespace-normal">{getValue()}</span>
     ),
   }),
   column.accessor('amountKopecks', {

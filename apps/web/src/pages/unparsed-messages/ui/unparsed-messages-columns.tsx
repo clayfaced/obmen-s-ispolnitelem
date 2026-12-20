@@ -124,12 +124,11 @@ export function unparsedMessagesColumns(state: UnparsedMessageState) {
                   >
                     <CheckIcon className="size-3.5 shrink-0" aria-hidden />
                     <span className="sr-only">Разобрал </span>
-                    <span
-                      className={cn('truncate', !quiet(row.original, state) && 'text-foreground')}
-                    >
+                    <span className={cn(!quiet(row.original, state) && 'text-foreground')}>
                       {resolution.by.name}
                     </span>
                   </span>
+                  {/* Комментарий — до 1000 знаков: в строке начало, целиком — в раскрытой строке. */}
                   <span className="type-table-secondary truncate" title={resolution.comment}>
                     {resolution.comment}
                   </span>

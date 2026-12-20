@@ -66,12 +66,7 @@ export function mismatchColumns(showCategory: boolean) {
         const warning = WARNING_MISMATCH_CATEGORIES.includes(mismatch.category);
         return (
           <span className="flex flex-col gap-0.5 whitespace-normal">
-            <span
-              className={cn(
-                'line-clamp-2',
-                resolved ? 'text-muted-foreground' : warning && 'font-medium',
-              )}
-            >
+            <span className={cn(resolved ? 'text-muted-foreground' : warning && 'font-medium')}>
               {resolved && (
                 <>
                   <CheckIcon className="mr-1 inline size-4 align-text-bottom" aria-hidden />
@@ -114,7 +109,7 @@ export function mismatchColumns(showCategory: boolean) {
         return label === null ? (
           <span className="text-muted-foreground">задания нет</span>
         ) : (
-          <span className="block truncate">{label}</span>
+          <span className="block whitespace-normal">{label}</span>
         );
       },
     }),
@@ -125,7 +120,10 @@ export function mismatchColumns(showCategory: boolean) {
       meta: { width: 'w-44', className: COLLAPSED_BELOW_MD },
       cell: ({ row, getValue }) => (
         <span
-          className={cn('block truncate', row.original.theirs === null && 'text-muted-foreground')}
+          className={cn(
+            'block whitespace-normal',
+            row.original.theirs === null && 'text-muted-foreground',
+          )}
         >
           {getValue()}
         </span>

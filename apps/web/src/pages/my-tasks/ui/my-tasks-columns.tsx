@@ -50,9 +50,7 @@ export const myTasksColumns = column.columns([
     enableSorting: false,
     meta: { className: WIDE_ONLY },
     cell: ({ getValue }) => (
-      <span className="block truncate" title={getValue()}>
-        {getValue()}
-      </span>
+      <span className="block break-words whitespace-normal">{getValue()}</span>
     ),
   }),
   column.accessor('amountKopecks', {
