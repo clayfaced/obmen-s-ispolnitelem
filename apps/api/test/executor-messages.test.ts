@@ -3,6 +3,8 @@ import {
   apiErrorSchema,
   type InitiatorTaskCard,
   initiatorTaskCardSchema,
+  type OperatorTaskCard,
+  operatorTaskCardSchema,
   recipientListSchema,
 } from '@obmen/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -29,6 +31,7 @@ describe('Входящие сообщения исполнителя', () => {
   let api: TestApi;
   let db: Database;
   let initiator: string;
+  let operator: string;
   let recipients: number[];
   let created = 0;
 
@@ -36,6 +39,7 @@ describe('Входящие сообщения исполнителя', () => {
     api = await startTestApi();
     db = createDatabase(api.databaseUrl);
     initiator = await signIn(api.app, DEMO_LOGINS.initiator);
+    operator = await signIn(api.app, DEMO_LOGINS.operator);
     const list = await http(api.app).get('/api/recipients').set('Cookie', initiator);
     recipients = recipientListSchema.parse(list.body).items.map((item) => item.id);
   });
@@ -72,6 +76,13 @@ describe('Входящие сообщения исполнителя', () => {
       .get(`/api/initiator/tasks/${number}`)
       .set('Cookie', initiator);
     return initiatorTaskCardSchema.parse(response.body);
+  }
+
+  async function operatorCard(number: number): Promise<OperatorTaskCard> {
+    const response = await http(api.app)
+      .get(`/api/operator/tasks/${number}`)
+      .set('Cookie', operator);
+    return operatorTaskCardSchema.parse(response.body);
   }
 
   /**
@@ -333,6 +344,26 @@ describe('Входящие сообщения исполнителя', () => {
       }
     },
   );
+
+  it('сообщение больше предела разбора — 204, сохранено усечённым с пометкой как «не разобрано», задание не меняется', async () => {
+    const { number, key } = await newTask();
+    const before = await card(number);
+    const head = `Квитанция по операции ${key}. `;
+    const body = head + 'x'.repeat(300 * 1024);
+
+    const response = await send(body, { contentType: 'text/plain' });
+
+    expect(response.status).toBe(204);
+    const messages = (await operatorCard(number)).journal.flatMap((entry) =>
+      entry.type === 'message' ? [entry] : [],
+    );
+    expect(messages).toHaveLength(1);
+    expect(messages[0]?.parseResult).toBe('unparsed');
+    expect(messages[0]?.body.startsWith(head + 'xxx')).toBe(true);
+    expect(messages[0]?.body.length).toBeLessThan(body.length);
+    expect(messages[0]?.body).toMatch(/обрезано/);
+    expect(await card(number)).toEqual(before);
+  });
 
   it('незнакомый ключ операции — 204, сообщение сохранено с ключом и итогом «незнакомый ключ»', async () => {
     const key = randomUUID();

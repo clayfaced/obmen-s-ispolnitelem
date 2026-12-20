@@ -10,7 +10,12 @@ import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
 import { TASK_RULES_COLUMNS, taskRulesFromRow } from '../tasks/task-row.js';
 import { type LockedTask, versionAfter, writeDecision } from '../tasks/write-decision.js';
-import { type IncomingMessage, readIncomingMessage } from './incoming-message.js';
+import {
+  type IncomingMessage,
+  type MessageBody,
+  readIncomingMessage,
+  storedBody,
+} from './incoming-message.js';
 
 /** Вид сведений в сообщении — для журнала и лога. */
 const KIND_LABELS: Record<ExecutorInfo['kind'], string> = {
@@ -56,17 +61,18 @@ export class ExecutorMessagesService {
   ) {}
 
   /** Принимает тело сообщения как пришло. Возвращается после фиксации транзакции. */
-  async receive(body: string): Promise<void> {
+  async receive(received: MessageBody): Promise<void> {
     const now = new Date();
-    const message = readIncomingMessage(body);
-    const received = await this.db
+    const message = readIncomingMessage(received);
+    const body = storedBody(received);
+    const outcome = await this.db
       .transaction()
       .execute((trx) =>
         message.parsed
           ? this.apply(trx, message, body, now)
           : this.keepUnparsed(trx, message.operationKey, 'unparsed', body, now),
       );
-    this.log(message, received);
+    this.log(message, outcome);
   }
 
   /** Разобранное сообщение: задание блокируется, сведения применяются по правилам ядра. */
