@@ -13,10 +13,7 @@ const column = createServerColumnHelper<ReconciliationMismatch>();
  * сжимается до нуля: раскрытая строка занимает все столбцы (`colSpan`), и исчезнувшие столбцы
  * таблица создала бы заново — с долей ширины, отнятой у сути.
  */
-const collapsedBelow = {
-  md: 'max-md:w-0 max-md:px-0 max-md:invisible',
-  lg: 'max-lg:w-0 max-lg:px-0 max-lg:invisible',
-};
+const COLLAPSED_BELOW_MD = 'max-md:w-0 max-md:px-0 max-md:invisible';
 
 /** «2 раза», «5 раз». */
 function times(count: number): string {
@@ -38,95 +35,102 @@ export function theirsText(mismatch: ReconciliationMismatch): string {
  * Столбцы несовпадений запуска. Первый — кнопка раскрытия с номером задания: Enter и щелчок по
  * строке открывают несовпадение целиком (вариант C этапа 6). Суть — с риска, критические
  * отмечены, предупреждение о двойной выплате — знаком и жирным, как суть риска в строке очереди.
- * На узком экране категория и обе стороны уходят в раскрытую строку.
+ * Во «Всех несовпадениях» под сутью — категория второй строкой, как причина под получателем
+ * в «Все» очереди; выбрана одна категория — её называет рельса. На узком экране обе стороны
+ * уходят в раскрытую строку.
  */
-export const mismatchColumns = column.columns([
-  column.accessor('taskNumber', {
-    id: 'task',
-    header: 'Задание',
-    enableSorting: false,
-    meta: { width: 'w-32 sm:w-36' },
-    cell: ({ row }) => (
-      <RowDisclosure rowId={row.id}>
-        {row.original.taskNumber === null ? (
-          <span className="text-muted-foreground">нет задания</span>
-        ) : (
-          <span className="font-medium">{formatTaskNumber(row.original.taskNumber)}</span>
-        )}
-      </RowDisclosure>
-    ),
-  }),
-  column.accessor('summary', {
-    id: 'summary',
-    header: 'Суть',
-    enableSorting: false,
-    cell: ({ row }) => {
-      const mismatch = row.original;
-      // Разобранное — тише: в очереди его уже нет, решение принято.
-      const resolved = mismatch.record?.resolution != null;
-      const warning = WARNING_MISMATCH_CATEGORIES.includes(mismatch.category);
-      return (
-        <span
-          className={cn(
-            'line-clamp-2 whitespace-normal',
-            resolved ? 'text-muted-foreground' : warning && 'font-medium',
+export function mismatchColumns(showCategory: boolean) {
+  return column.columns([
+    column.accessor('taskNumber', {
+      id: 'task',
+      header: 'Задание',
+      enableSorting: false,
+      meta: { width: 'w-32 sm:w-36' },
+      cell: ({ row }) => (
+        <RowDisclosure rowId={row.id}>
+          {row.original.taskNumber === null ? (
+            <span className="text-muted-foreground">нет задания</span>
+          ) : (
+            <span className="font-medium">{formatTaskNumber(row.original.taskNumber)}</span>
           )}
-        >
-          {resolved && (
-            <>
-              <CheckIcon className="mr-1 inline size-4 align-text-bottom" aria-hidden />
-              <span className="sr-only">Разобрано. </span>
-            </>
-          )}
-          {mismatch.critical && (
-            <Badge
-              variant={resolved ? 'outline' : 'destructive'}
-              className="mr-1.5 align-text-bottom"
+        </RowDisclosure>
+      ),
+    }),
+    column.accessor('summary', {
+      id: 'summary',
+      header: 'Суть',
+      enableSorting: false,
+      cell: ({ row }) => {
+        const mismatch = row.original;
+        // Разобранное — тише: в очереди его уже нет, решение принято.
+        const resolved = mismatch.record?.resolution != null;
+        const warning = WARNING_MISMATCH_CATEGORIES.includes(mismatch.category);
+        return (
+          <span className="flex flex-col gap-0.5 whitespace-normal">
+            <span
+              className={cn(
+                'line-clamp-2',
+                resolved ? 'text-muted-foreground' : warning && 'font-medium',
+              )}
             >
-              Критично
-            </Badge>
-          )}
-          {/* Сводка начинается с риска: знак только привлекает внимание. */}
-          {warning && (
-            <TriangleAlertIcon className="mr-1 inline size-4 align-text-bottom" aria-hidden />
-          )}
-          {mismatch.summary}
+              {resolved && (
+                <>
+                  <CheckIcon className="mr-1 inline size-4 align-text-bottom" aria-hidden />
+                  <span className="sr-only">Разобрано. </span>
+                </>
+              )}
+              {mismatch.critical && (
+                <Badge
+                  variant={resolved ? 'outline' : 'destructive'}
+                  className="mr-1.5 align-text-bottom"
+                >
+                  Критично
+                </Badge>
+              )}
+              {/* Сводка начинается с риска: знак (янтарный, как в рельсе) только привлекает внимание. */}
+              {warning && (
+                <TriangleAlertIcon
+                  className="mr-1 inline size-4 align-text-bottom text-warning"
+                  aria-hidden
+                />
+              )}
+              {mismatch.summary}
+            </span>
+            {showCategory && (
+              <span className="type-table-secondary text-muted-foreground">
+                {mismatch.categoryLabel}
+              </span>
+            )}
+          </span>
+        );
+      },
+    }),
+    column.accessor((mismatch) => mismatch.ours?.statusLabel ?? null, {
+      id: 'ours',
+      header: 'У нас',
+      enableSorting: false,
+      meta: { width: 'w-44', className: COLLAPSED_BELOW_MD },
+      cell: ({ getValue }) => {
+        const label = getValue();
+        return label === null ? (
+          <span className="text-muted-foreground">задания нет</span>
+        ) : (
+          <span className="block truncate">{label}</span>
+        );
+      },
+    }),
+    column.accessor(theirsText, {
+      id: 'theirs',
+      header: 'У исполнителя',
+      enableSorting: false,
+      meta: { width: 'w-44', className: COLLAPSED_BELOW_MD },
+      cell: ({ row, getValue }) => (
+        <span
+          className={cn('block truncate', row.original.theirs === null && 'text-muted-foreground')}
+        >
+          {getValue()}
         </span>
-      );
-    },
-  }),
-  column.accessor('categoryLabel', {
-    id: 'category',
-    header: 'Категория',
-    enableSorting: false,
-    meta: { width: 'w-60', className: collapsedBelow.lg },
-    cell: ({ getValue }) => <span className="line-clamp-2 whitespace-normal">{getValue()}</span>,
-  }),
-  column.accessor((mismatch) => mismatch.ours?.statusLabel ?? null, {
-    id: 'ours',
-    header: 'У нас',
-    enableSorting: false,
-    meta: { width: 'w-44', className: collapsedBelow.md },
-    cell: ({ getValue }) => {
-      const label = getValue();
-      return label === null ? (
-        <span className="text-muted-foreground">задания нет</span>
-      ) : (
-        <span className="block truncate">{label}</span>
-      );
-    },
-  }),
-  column.accessor(theirsText, {
-    id: 'theirs',
-    header: 'У исполнителя',
-    enableSorting: false,
-    meta: { width: 'w-44', className: collapsedBelow.md },
-    cell: ({ row, getValue }) => (
-      <span
-        className={cn('block truncate', row.original.theirs === null && 'text-muted-foreground')}
-      >
-        {getValue()}
-      </span>
-    ),
-  }),
-]);
+      ),
+    }),
+  ]);
+}

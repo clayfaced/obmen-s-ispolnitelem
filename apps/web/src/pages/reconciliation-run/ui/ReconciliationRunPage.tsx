@@ -154,13 +154,17 @@ function RunView({
     if (outcome.ok) {
       onResolvingChange(null);
       setRefusal(null);
+      // Кнопка формы, на которой был фокус, исчезает: фокус — на строку, она остаётся раскрытой.
+      expansion.focusToggle(mismatch.id);
     } else {
       setRefusal({ id: mismatch.id, message: outcome.message });
     }
   };
 
+  const showCategory = search.category === null;
+  const columns = useMemo(() => mismatchColumns(showCategory), [showCategory]);
   const table = useServerTable({
-    columns: mismatchColumns,
+    columns,
     data: pageRows,
     rowCount: rows.length,
     getRowId: rowId,
@@ -248,7 +252,7 @@ function RunHeader({
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h1 className="text-xl font-semibold">Сверка за {periodOf(run)}</h1>
+        <h1 className="type-page-title font-semibold">Сверка за {periodOf(run)}</h1>
         <RunStateBadge run={run} />
         <Freshness updatedAt={updatedAt} failed={failed} error={error} />
         <Link
@@ -309,7 +313,7 @@ function RunStateNotice({ run }: { run: ReconciliationRun }) {
 function RunNotFound() {
   return (
     <div className="flex flex-col items-start gap-3">
-      <h1 className="text-xl font-semibold">Запуск сверки не найден</h1>
+      <h1 className="type-page-title font-semibold">Запуск сверки не найден</h1>
       <Link
         to={routes.operator.reconciliation}
         className={cn(buttonVariants({ variant: 'outline' }))}

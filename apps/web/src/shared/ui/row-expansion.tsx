@@ -11,6 +11,13 @@ export interface RowExpansion {
   collapse: () => void;
   /** Идентификатор блока подробностей строки — для `aria-controls`. */
   detailsIdOf: (id: string) => string;
+  /** Идентификатор кнопки раскрытия строки ({@link RowDisclosure}). */
+  toggleIdOf: (id: string) => string;
+  /**
+   * Вернуть фокус на кнопку раскрытия строки, если строка на экране: например, после разбора
+   * из раскрытой строки, когда кнопка формы, на которой был фокус, исчезла.
+   */
+  focusToggle: (id: string) => void;
 }
 
 interface RowExpansionOptions {
@@ -48,15 +55,17 @@ export function useRowExpansion({
     [scope, onToggle],
   );
 
-  return useMemo(
-    () => ({
+  return useMemo(() => {
+    const toggleIdOf = (id: string) => `${prefix}-toggle-${id}`;
+    return {
       openId,
       toggle,
       collapse: () => setOpen(null),
       detailsIdOf: (id: string) => `${prefix}-${id}`,
-    }),
-    [openId, toggle, prefix],
-  );
+      toggleIdOf,
+      focusToggle: (id: string) => document.getElementById(toggleIdOf(id))?.focus(),
+    };
+  }, [openId, toggle, prefix]);
 }
 
 const NO_EXPANSION: RowExpansion = {
@@ -64,6 +73,8 @@ const NO_EXPANSION: RowExpansion = {
   toggle: () => undefined,
   collapse: () => undefined,
   detailsIdOf: () => '',
+  toggleIdOf: () => '',
+  focusToggle: () => undefined,
 };
 
 /**
@@ -72,28 +83,29 @@ const NO_EXPANSION: RowExpansion = {
  */
 export const RowExpansionContext = createContext<RowExpansion>(NO_EXPANSION);
 
-/** Кольцо фокуса кнопки раскрытия: строка таблицы рамку не рисует. */
-const DISCLOSURE =
-  'inline-flex items-center gap-1.5 rounded-sm text-left tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-foreground';
-
 /**
  * Кнопка раскрытия строки в первой ячейке: стрелка и подпись строки (время, номер). Enter
- * и щелчок раскрывают строку целиком под ней (вариант C этапа 6).
+ * и щелчок раскрывают строку целиком под ней (вариант C этапа 6). Своего кольца фокуса у неё
+ * нет: в фокусе с клавиатуры строка получает полосу у первой ячейки (`TableCell`, по
+ * `data-slot`), как строка очереди, — таблицы оператора выглядят в фокусе одинаково. Стрелка
+ * поворачивается за 150 мс, при `prefers-reduced-motion` — сразу.
  */
 export function RowDisclosure({ rowId, children }: { rowId: string; children: ReactNode }) {
-  const { openId, toggle, detailsIdOf } = use(RowExpansionContext);
+  const { openId, toggle, detailsIdOf, toggleIdOf } = use(RowExpansionContext);
   const expanded = rowId === openId;
   return (
     <button
       type="button"
+      id={toggleIdOf(rowId) || undefined}
       aria-expanded={expanded}
       aria-controls={expanded ? detailsIdOf(rowId) : undefined}
       onClick={() => toggle(rowId)}
-      className={DISCLOSURE}
+      data-slot="row-disclosure"
+      className="inline-flex items-center gap-1.5 text-left tabular-nums outline-none"
     >
       <ChevronRightIcon
         className={cn(
-          'size-4 shrink-0 text-muted-foreground transition-transform duration-150',
+          'size-4 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none',
           expanded && 'rotate-90',
         )}
         aria-hidden

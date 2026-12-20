@@ -1,4 +1,6 @@
-import type { UnparsedMessage } from '@obmen/contracts';
+import type { UnparsedMessage, UnparsedMessageState } from '@obmen/contracts';
+import { cn } from 'cn';
+import { CheckIcon } from 'lucide-react';
 import { Link } from 'react-router';
 import { operatorTaskPath } from '@/shared/config/routes';
 import { formatEventTime, formatPreciseDateTime, formatTaskNumber } from '@/shared/lib/format';
@@ -8,18 +10,25 @@ import { createServerColumnHelper } from '@/shared/ui/server-table';
 
 const column = createServerColumnHelper<UnparsedMessage>();
 
+/** Разобранное сообщение рядом с неразобранными — тише: его уже сняли, решение принято. */
+function quiet(message: UnparsedMessage, state: UnparsedMessageState): boolean {
+  return state === 'all' && message.resolution !== null;
+}
+
 /**
  * Столбцы списка неразобранных сообщений. Сортировки нет: новые всегда первыми. Время прихода —
  * кнопка раскрытия строки: Enter и щелчок открывают текст целиком и разбор (вариант C
- * этапа 6 «Разбор на месте»).
+ * этапа 6 «Разбор на месте»). В «Разобраны» и «Все» есть столбец разбора; во «Все» разобранные
+ * строки тише и с галочкой, как разобранные расхождения на странице запуска сверки, —
+ * неразобранные видны с первого взгляда.
  */
-export function unparsedMessagesColumns(showResolution: boolean) {
+export function unparsedMessagesColumns(state: UnparsedMessageState) {
   return column.columns([
     column.accessor('receivedAt', {
       id: 'receivedAt',
       header: 'Пришло',
       enableSorting: false,
-      meta: { width: 'w-44' },
+      meta: { width: 'w-40' },
       cell: ({ row }) => (
         <RowDisclosure rowId={row.id}>
           <time
@@ -35,9 +44,14 @@ export function unparsedMessagesColumns(showResolution: boolean) {
       id: 'source',
       header: 'Источник',
       enableSorting: false,
-      meta: { width: 'w-52', className: 'max-lg:hidden' },
+      meta: { width: 'w-44', className: 'max-lg:hidden' },
       cell: ({ row }) => (
-        <span className="flex flex-col items-start gap-1 whitespace-normal">
+        <span
+          className={cn(
+            'flex flex-col items-start gap-1 whitespace-normal',
+            quiet(row.original, state) && 'text-muted-foreground',
+          )}
+        >
           {row.original.sourceLabel}
           {row.original.parseResult === 'unknown_key' && (
             <Badge variant="outline">Незнакомый ключ</Badge>
@@ -73,47 +87,56 @@ export function unparsedMessagesColumns(showResolution: boolean) {
       enableSorting: false,
       // На телефоне текст виден только в раскрытой строке: столбцу не хватает ширины.
       meta: { className: 'max-sm:hidden' },
-      cell: ({ getValue }) => {
+      cell: ({ row, getValue }) => {
         const body = getValue();
         return body === '' ? (
           <span className="text-muted-foreground">пусто</span>
         ) : (
-          <code className="line-clamp-2 font-mono text-xs break-all whitespace-normal">{body}</code>
+          <code
+            className={cn(
+              'type-table-secondary line-clamp-2 font-mono break-all whitespace-normal',
+              quiet(row.original, state) && 'text-muted-foreground',
+            )}
+          >
+            {body}
+          </code>
         );
       },
     }),
-    ...(showResolution
-      ? [
+    ...(state === 'unresolved'
+      ? []
+      : [
           column.accessor('resolution', {
             id: 'resolution',
             header: 'Разбор',
             enableSorting: false,
-            meta: { width: 'w-60', className: 'max-md:hidden' },
-            cell: ({ getValue }) => {
-              const resolution = getValue();
+            meta: { width: 'w-56', className: 'max-md:hidden' },
+            // Кто разобрал и с каким комментарием; когда — в раскрытой строке и в подсказке
+            // браузера: имя со временем в столбец не помещается.
+            cell: ({ row }) => {
+              const { resolution } = row.original;
               if (resolution === null) return <Badge variant="outline">Не разобрано</Badge>;
               return (
-                <span className="flex flex-col gap-0.5 whitespace-normal">
-                  <span>
-                    {resolution.by.name}
-                    <span className="text-muted-foreground">
-                      {' · '}
-                      <time dateTime={resolution.at} title={formatPreciseDateTime(resolution.at)}>
-                        {formatEventTime(resolution.at)}
-                      </time>
+                <span className="flex flex-col gap-0.5 whitespace-normal text-muted-foreground">
+                  <span
+                    className="flex min-w-0 items-center gap-1"
+                    title={`${resolution.by.name}, ${formatPreciseDateTime(resolution.at)}`}
+                  >
+                    <CheckIcon className="size-3.5 shrink-0" aria-hidden />
+                    <span className="sr-only">Разобрал </span>
+                    <span
+                      className={cn('truncate', !quiet(row.original, state) && 'text-foreground')}
+                    >
+                      {resolution.by.name}
                     </span>
                   </span>
-                  <span
-                    className="truncate text-xs text-muted-foreground"
-                    title={resolution.comment}
-                  >
+                  <span className="type-table-secondary truncate" title={resolution.comment}>
                     {resolution.comment}
                   </span>
                 </span>
               );
             },
           }),
-        ]
-      : []),
+        ]),
   ]);
 }

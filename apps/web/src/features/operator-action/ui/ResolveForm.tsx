@@ -57,7 +57,6 @@ export function ResolveForm({
               rows={3}
               aria-required
               aria-invalid={fieldState.invalid || undefined}
-              className="bg-background"
             />
             <FieldError errors={[fieldState.error]} />
           </Field>

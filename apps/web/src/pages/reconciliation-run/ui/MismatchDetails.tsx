@@ -154,9 +154,9 @@ function Side({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section
       aria-label={title}
-      className="flex min-w-0 flex-col gap-1.5 rounded-md border bg-background p-3"
+      className="flex min-w-0 flex-col gap-1.5 rounded-lg border bg-card p-3"
     >
-      <h3 className="text-sm font-medium">{title}</h3>
+      <h3 className="font-semibold">{title}</h3>
       {children}
     </section>
   );

@@ -49,7 +49,9 @@ const columns = column.columns([
           {formatShortDateTime(row.original.startedAt)}
         </Link>
         {/* На узком экране период — под временем запуска. */}
-        <span className="text-xs text-muted-foreground sm:hidden">{periodOf(row.original)}</span>
+        <span className="type-table-secondary text-muted-foreground sm:hidden">
+          {periodOf(row.original)}
+        </span>
       </div>
     ),
   }),
@@ -86,7 +88,11 @@ function periodOf(run: ReconciliationRunSummary): string {
   return formatPeriod({ from: new Date(run.from), to: new Date(Date.parse(run.to) - 1) });
 }
 
-/** Итог одной строкой: совпало, применено, расхождений и критических; у незавершённого — состояние. */
+/**
+ * Итог одной строкой: совпало, применено, расхождений и критических; у незавершённого — состояние.
+ * Критические красные, пока у запуска есть неразобранное; всё разобрано — отметка серая, как
+ * у разобранного критического на странице запуска.
+ */
 function RunTotals({ run }: { run: ReconciliationRunSummary }) {
   if (run.state !== 'completed') {
     return <RunStateBadge run={run} />;
@@ -108,7 +114,10 @@ function RunTotals({ run }: { run: ReconciliationRunSummary }) {
   return (
     <span className="whitespace-normal">
       {critical > 0 && (
-        <Badge variant="destructive" className="mr-1.5 align-text-bottom">
+        <Badge
+          variant={run.unresolved === 0 ? 'outline' : 'destructive'}
+          className="mr-1.5 align-text-bottom"
+        >
           критических {countFormat.format(critical)}
         </Badge>
       )}
@@ -155,9 +164,9 @@ export function RunHistory() {
   });
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3">
+    <section aria-labelledby={headingId} className="flex flex-col gap-3 pt-2">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h2 id={headingId} className="text-lg font-semibold">
+        <h2 id={headingId} className="type-section-title font-semibold">
           История запусков
         </h2>
         <Freshness updatedAt={runs.dataUpdatedAt} failed={runs.isRefetchError} error={runs.error} />
