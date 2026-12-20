@@ -4,6 +4,8 @@ import { appendAudit } from '../audit/audit-log.js';
 import {
   discrepancyFoundSummary,
   RECONCILIATION_STARTED_SUMMARY,
+  reconciliationFailedSummary,
+  reconciliationFailureReason,
   reconciliationFinishedSummary,
 } from '../audit/exchange-texts.js';
 import { DATABASE } from '../db/database.module.js';
@@ -19,6 +21,7 @@ import {
 import {
   addSeconds,
   alreadyResolved,
+  discrepanciesQueued,
   type ExecutorOperation,
   RECONCILIATION_CATEGORIES,
   type ReconciliationCategory,
@@ -156,10 +159,7 @@ export class ReconciliationService {
       );
     } catch (error) {
       const failed = error instanceof ExecutorRequestFailed;
-      const reason = failed
-        ? `Исполнитель не отдал список операций: ${error.detail}`
-        : 'Внутренняя ошибка приложения';
-      await this.fail(runId, operatorId, reason);
+      await this.fail(runId, operatorId, reconciliationFailureReason(failed ? error.detail : null));
       if (!failed) throw error;
       this.logger.warn({ ...fields, detail: error.detail }, 'Сверка не завершена');
     }
@@ -259,31 +259,28 @@ export class ReconciliationService {
       };
       const settled = await this.settle(trx, runId, target, items, now);
 
-      let version = task.version;
-      if (decision !== null && info !== null && operation !== null) {
+      const applied = decision !== null && info !== null && operation !== null ? decision : null;
+      if (applied !== null) {
         await saveInfo(trx, {
           taskNumber: number,
           origin: { source: 'reconciliation', reconciliationRunId: runId },
-          info,
-          raw: operation.snapshot.raw,
+          info: info!,
+          raw: operation!.snapshot.raw,
           receivedAt: now,
-          verdict: decision.verdict,
-        });
-        version = await writeDecision(trx, task, decision, {
-          now,
-          actorId: null,
-          reconciliationRunId: runId,
+          verdict: applied.verdict,
         });
       }
-      // Новая запись очереди меняет версию карточки (ADR-0016), если её не сменило решение.
-      if (version === task.version && settled.some((entry) => entry.created)) {
-        version += 1;
-        await trx
-          .updateTable('tasks')
-          .set({ version, updated_at: now })
-          .where('number', '=', number)
-          .execute();
-      }
+      const final = settled.some((entry) => entry.created)
+        ? discrepanciesQueued(rules, applied, now)
+        : applied;
+      const version =
+        final === null
+          ? task.version
+          : await writeDecision(trx, task, final, {
+              now,
+              actorId: null,
+              reconciliationRunId: runId,
+            });
       await this.recordFound(trx, runId, target, settled, { now, taskVersion: version });
       await this.saveMismatches(trx, runId, settled, target);
       return settled;
@@ -504,7 +501,7 @@ export class ReconciliationService {
         action: 'reconciliation',
         object: 'reconciliation_run',
         reconciliationRunId: runId,
-        summary: `Сверка не завершена: ${reason}`,
+        summary: reconciliationFailedSummary(reason),
       });
     });
   }

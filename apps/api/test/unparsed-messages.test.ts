@@ -271,7 +271,7 @@ describe('Неразобранные сообщения', () => {
     const refused = apiErrorSchema.parse(responses.find((r) => r.status === 422)?.body);
     expect(refused).toMatchObject({
       code: 'action_unavailable',
-      message: `Сообщение уже отметил разобранным ${winner.resolution?.by.name}.`,
+      message: `Уже отмечено разобранным: ${winner.resolution?.by.name}.`,
     });
     expect(alreadyResolvedDetailsSchema.parse(refused.details)).toEqual({ message: winner });
 

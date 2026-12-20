@@ -163,7 +163,7 @@ describe('«Отметить разобранным» запись очеред�
     expect(again.status).toBe(422);
     expect(apiErrorSchema.parse(again.body)).toEqual({
       code: 'action_unavailable',
-      message: 'Эту запись уже отметили разобранной: Олег Миронов.',
+      message: 'Уже отмечено разобранным: Олег Миронов.',
     });
     expect((await stand.operatorCard(number)).version).toBe(version);
   });
@@ -243,7 +243,7 @@ describe('«Отметить разобранным» запись очеред�
     });
     expect(again.status).toBe(422);
     expect(apiErrorSchema.parse(again.body).message).toBe(
-      'Эту запись уже отметили разобранной: Олег Миронов.',
+      'Уже отмечено разобранным: Олег Миронов.',
     );
     const queue = operatorQueueSchema.parse(
       (await http(stand.api.app).get('/api/operator/queue').set('Cookie', stand.operator)).body,

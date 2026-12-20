@@ -2,7 +2,7 @@ import type { ResolvedQueueRecord } from '@obmen/contracts';
 import type { Kysely, NotNull } from 'kysely';
 import type { DB } from '../db/schema.generated.js';
 import { ApiError } from '../http/api-error.js';
-import { QUEUE_REASON_LABELS } from '../rules/index.js';
+import { alreadyResolvedRefusal, QUEUE_REASON_LABELS } from '../rules/index.js';
 import { RUN_REF_COLUMNS, runRefOf } from './reconciliation-run-ref.js';
 
 /** Разбор записи очереди: кто, когда и с каким комментарием. */
@@ -29,11 +29,7 @@ export async function lockOpenRecord(trx: Kysely<DB>, id: string): Promise<void>
     .select('display_name')
     .where('id', '=', locked.resolved_by)
     .executeTakeFirstOrThrow();
-  throw new ApiError(
-    422,
-    'action_unavailable',
-    `Эту запись уже отметили разобранной: ${resolver.display_name}.`,
-  );
+  throw new ApiError(422, 'action_unavailable', alreadyResolvedRefusal(resolver.display_name));
 }
 
 /** Отмечает запись разобранной. Вызывать после {@link lockOpenRecord} в той же транзакции. */

@@ -17,6 +17,7 @@ import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
 import type { DB } from '../db/schema.generated.js';
 import { ApiError } from '../http/api-error.js';
+import { alreadyResolvedRefusal } from '../rules/index.js';
 import { pageOf } from '../tasks/task-list-query.js';
 
 /**
@@ -82,7 +83,7 @@ export class UnparsedMessagesService {
         throw new ApiError(
           422,
           'action_unavailable',
-          `Сообщение уже отметил разобранным ${message.resolution?.by.name ?? 'другой оператор'}.`,
+          alreadyResolvedRefusal(message.resolution?.by.name ?? 'другой оператор'),
           details,
         );
       }

@@ -1,4 +1,4 @@
-import type { RuleContext } from './decision.js';
+import { decide, type Decision, type RuleContext } from './decision.js';
 import { applyInfo, DOUBLE_PAYMENT, type InfoDecision, judgeInfo, summaryOf } from './info.js';
 import { type ExecutorInfo, STATUS_LABELS, type TaskRules } from './model.js';
 import { statusOf } from './status.js';
@@ -277,6 +277,23 @@ export function reconcileTask(
     return { decision: null, items: [doneMismatch(task, operation), ...twice] };
   }
   return { decision: null, items: twice };
+}
+
+/**
+ * Решение по заданию, если сверка поставила в очередь новые записи расхождений: применённые
+ * сведения (если были) и смена версии карточки — записи очереди меняют её (ADR-0016). Записи
+ * вставляет модуль: открытую запись с тем же отпечатком он не повторяет.
+ */
+export function discrepanciesQueued(
+  task: TaskRules,
+  applied: Decision | null,
+  now: Date,
+): Decision {
+  return decide(task, applied?.task ?? task, now, {
+    queueRecords: applied?.queueRecords,
+    initiatorEvents: applied?.initiatorEvents,
+    queueRecordsChanged: true,
+  });
 }
 
 /** Операция исполнителя, ключа которой нет ни у одного нашего задания. */

@@ -167,6 +167,21 @@ export const QUEUE_RECORD_RESOLVED_SUMMARIES: Record<QueueRecordKind, string> = 
 export const RECONCILIATION_STARTED_SUMMARY = 'Сверка запущена';
 
 /**
+ * Почему сверка не завершена: исполнитель не отдал список операций (с подробностью сбоя) или
+ * ошибка приложения. Эта же причина видна на странице запуска.
+ */
+export function reconciliationFailureReason(executorDetail: string | null): string {
+  return executorDetail === null
+    ? 'Внутренняя ошибка приложения'
+    : `Исполнитель не отдал список операций: ${executorDetail}`;
+}
+
+/** Суть записи журнала о незавершённой сверке. */
+export function reconciliationFailedSummary(reason: string): string {
+  return `Сверка не завершена: ${reason}`;
+}
+
+/**
  * Итог сверки одной строкой для журнала действий: сколько совпало, применено и расхождений.
  * Время и период в суть не входят: их интерфейс покажет в поясе браузера из записи запуска.
  */

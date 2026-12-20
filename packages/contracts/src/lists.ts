@@ -11,6 +11,15 @@ export const PAGE_SIZES = [25, 50, 100] as const;
 export type PageSize = (typeof PAGE_SIZES)[number];
 export const DEFAULT_PAGE_SIZE: PageSize = 25;
 
+/**
+ * Идентификатор строки в адресе (`…/queue-records/:id`, `…/unparsed-messages/:id`,
+ * `…/reconciliations/:id`): `bigint` PostgreSQL строкой, без ведущих нулей. Одно правило для
+ * сервера и интерфейса.
+ */
+export const rowIdParamSchema = z
+  .string({ error: 'Идентификатор — целое число от 1' })
+  .regex(/^[1-9]\d{0,17}$/, 'Идентификатор — целое число от 1');
+
 /** Номер страницы, с 1. */
 export const pageParamSchema = z.coerce
   .number({ error: 'Номер страницы — целое число от 1' })
