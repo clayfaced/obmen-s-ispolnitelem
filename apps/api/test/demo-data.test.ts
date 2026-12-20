@@ -327,11 +327,17 @@ describe('Демо-данные', () => {
       ours: { status: 'done' },
       theirs: { state: 'accepted', executionCount: 0 },
     });
-    expectEach('rejected_executed', {
+    // Исполнитель отказал и исполнил, не сообщив: на пульте доставлен только отказ.
+    for (const mismatch of expectEach('rejected_executed', {
       critical: true,
       ours: { status: 'rejected' },
       theirs: { state: 'executed', executionCount: 1 },
-    });
+    })) {
+      const operation = await emulatorApi().operation(mismatch.operationKey);
+      expect(
+        operation?.messages.map((m) => [m.messageNumber, m.kind, m.deliveredAt !== null]),
+      ).toEqual([[1, 'rejection', true]]);
+    }
     expectEach('executed_twice', {
       critical: true,
       theirs: { state: 'executed', executionCount: 2 },

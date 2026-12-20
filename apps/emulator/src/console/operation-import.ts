@@ -35,6 +35,8 @@ const noExecutionCount = z
   .undefined({ error: 'Счётчик исполнений бывает только у исполненной операции' })
   .optional();
 
+const Rejection = z.object({ code: z.string().trim().min(1), message: z.string().trim().min(1) });
+
 /**
  * Операция с её состоянием. Содержание и состояние согласованы: у исполненной есть результат
  * и счётчик исполнений (по умолчанию 1; больше — исполнитель исполнил её повторно), у отклонённой —
@@ -53,11 +55,16 @@ const ImportedOperation = z.discriminatedUnion('state', [
     state: z.literal('executed'),
     result: z.object({ paymentDocumentNumber: z.string().trim().min(1), executedAt: isoTime }),
     executionCount: z.int().min(1).default(1),
+    /**
+     * Дефект исполнителя: при регистрации он сообщил этот отказ (сообщение № 1), а затем исполнил
+     * операцию, не сообщив. Приложение получило только отказ.
+     */
+    reportedRejection: Rejection.optional(),
   }),
   z.object({
     ...common,
     state: z.literal('rejected'),
-    rejection: z.object({ code: z.string().trim().min(1), message: z.string().trim().min(1) }),
+    rejection: Rejection,
     executionCount: noExecutionCount,
   }),
 ]);
@@ -80,7 +87,8 @@ export interface ImportResult {
  * пишет сам эмулятор. Импорт идемпотентен по ключу операции: известный ключ пропускается целиком.
  *
  * Сообщения импортированной операции считаются уже доставленными: квитанция — в момент
- * регистрации, итог — в момент исполнения или отказа. Принятая операция со сроком исполнения
+ * регистрации, итог — в момент исполнения или отказа. Исполненная после сообщённого отказа
+ * доставила только отказ. Принятая операция со сроком исполнения
  * исполнится в срок, как зарегистрированная попыткой; без срока — не исполнится никогда.
  */
 export async function importOperations(
@@ -94,7 +102,7 @@ export async function importOperations(
       .onConflict((oc) => oc.column('operation_key').doNothing())
       .returningAll()
       .execute();
-    const fresh = new Set(inserted.map((row) => row.operation_key));
+    const fresh = new Map(inserted.map((row) => [row.operation_key, row]));
     const imported = operations.filter((operation) => fresh.has(operation.operationKey));
 
     const attempts = imported.flatMap((operation) =>
@@ -109,7 +117,9 @@ export async function importOperations(
     );
     if (attempts.length > 0) await trx.insertInto('received_attempts').values(attempts).execute();
 
-    const messages = inserted.flatMap(deliveredMessages);
+    const messages = imported.flatMap((operation) =>
+      deliveredMessages(operation, fresh.get(operation.operationKey)!),
+    );
     if (messages.length > 0) await trx.insertInto('outgoing_messages').values(messages).execute();
 
     // Номера платёжных документов новых исполнений продолжают импортированные.
@@ -177,8 +187,22 @@ type OperationRowValues = {
 };
 
 /** Сообщения, которые исполнитель уже отправил и приложение получило: доставлены с первой отправки. */
-function deliveredMessages(row: OperationRow) {
-  return messagesSoFar(row).map(({ message, at }) => ({
+function deliveredMessages(operation: ImportedOperation, row: OperationRow) {
+  const sent =
+    operation.state === 'executed' && operation.reportedRejection
+      ? [
+          {
+            message: {
+              operationKey: row.operation_key,
+              messageNumber: 1,
+              kind: 'rejection' as const,
+              rejection: operation.reportedRejection,
+            },
+            at: row.registered_at,
+          },
+        ]
+      : messagesSoFar(row);
+  return sent.map(({ message, at }) => ({
     ...outgoingRow(message, at),
     send_count: 1,
     delivered_at: at,
