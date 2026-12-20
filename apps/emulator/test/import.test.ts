@@ -133,6 +133,39 @@ describe('Импорт операций для демо-данных', () => {
     });
   });
 
+  it('исполненная операция приходит со счётчиком исполнений: так задаётся «исполнено дважды»', async () => {
+    const twice = executedOperation({ executionCount: 2 });
+
+    const response = await emulator.consolePost('/operations/import', { operations: [twice] });
+
+    expect(response.status).toBe(200);
+    expect(await operation(twice.operationKey)).toMatchObject({
+      state: 'executed',
+      executionCount: 2,
+      result: twice.result,
+    });
+  });
+
+  it('счётчик исполнений бывает только у исполненной операции и не меньше 1', async () => {
+    const zero = executedOperation({ executionCount: 0 });
+    const accepted = {
+      operationKey: randomUUID(),
+      ...payout,
+      registeredAt: minutesAgo(10),
+      state: 'accepted',
+      executeAt: null,
+      executionCount: 1,
+      attempts: [],
+    };
+
+    for (const bad of [zero, accepted]) {
+      const response = await emulator.consolePost('/operations/import', { operations: [bad] });
+
+      expect(response.status).toBe(400);
+      expect((await emulator.console(`/operations/${bad.operationKey}`)).status).toBe(404);
+    }
+  });
+
   it('сообщения импортированной операции уже доставлены: приложению они не отправляются', async () => {
     const imported = executedOperation();
     await emulator.consolePost('/operations/import', { operations: [imported] });

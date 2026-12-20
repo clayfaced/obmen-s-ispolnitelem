@@ -5,6 +5,8 @@ import type {
   ExecutorInfo as ExecutorInfoTable,
   ExecutorMessages,
   QueueRecords,
+  ReconciliationMismatches,
+  ReconciliationRuns,
   StatusQueries,
   Tasks,
 } from '../db/schema.generated.js';
@@ -28,7 +30,12 @@ export type EmulatorOperation = {
   }>;
 } & (
   | { state: 'accepted'; executeAt: string | null }
-  | { state: 'executed'; result: { paymentDocumentNumber: string; executedAt: string } }
+  | {
+      state: 'executed';
+      result: { paymentDocumentNumber: string; executedAt: string };
+      /** Сколько раз исполнитель исполнил операцию; без поля — один. */
+      executionCount?: number;
+    }
   | { state: 'rejected'; rejection: { code: string; message: string } }
 );
 
@@ -40,6 +47,8 @@ export interface FirstIds {
   info: number;
   queueRecord: number;
   audit: number;
+  reconciliationRun: number;
+  reconciliationMismatch: number;
 }
 
 /** Строки всех таблиц приложения, которые заполняют демо-данные, с явными идентификаторами. */
@@ -51,7 +60,14 @@ export class DemoRows {
   readonly executorInfo: Insertable<ExecutorInfoTable>[] = [];
   readonly queueRecords: Insertable<QueueRecords>[] = [];
   readonly auditLog: Insertable<AuditLog>[] = [];
+  readonly reconciliationRuns: Insertable<ReconciliationRuns>[] = [];
+  readonly reconciliationMismatches: Insertable<ReconciliationMismatches>[] = [];
   readonly operations: EmulatorOperation[] = [];
+  /**
+   * Ключи операций, для которых на пульте эмулятора включается сбой недоступности до выключения:
+   * задание остаётся в «Долго не доставляется». Импорт сбоев не несёт.
+   */
+  readonly unavailableKeys: string[] = [];
 
   private readonly next: FirstIds;
 

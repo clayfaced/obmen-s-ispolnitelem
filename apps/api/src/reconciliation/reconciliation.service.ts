@@ -1,11 +1,15 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Kysely } from 'kysely';
 import { appendAudit } from '../audit/audit-log.js';
-import { discrepancyFoundSummary, reconciliationFinishedSummary } from '../audit/exchange-texts.js';
+import {
+  discrepancyFoundSummary,
+  RECONCILIATION_STARTED_SUMMARY,
+  reconciliationFinishedSummary,
+} from '../audit/exchange-texts.js';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
 import type { DB } from '../db/schema.generated.js';
-import { type OperationState, operationStateSchema } from '../exchange/executor-contract.js';
+import { operationStateSchema } from '../exchange/executor-contract.js';
 import { receivedInfo, saveInfo } from '../exchange/executor-info.js';
 import {
   ExecutorClient,
@@ -22,15 +26,17 @@ import {
   reconcileOperation,
   reconcileTask,
   type RuleContext,
-  statusOf,
-  type TaskRules,
-  techStateOf,
 } from '../rules/index.js';
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
 import { TASK_RULES_COLUMNS, taskRulesFromRow } from '../tasks/task-row.js';
 import { type LockedTask, writeDecision } from '../tasks/write-decision.js';
-import type { StoredExecutorOperation, StoredTaskSnapshot } from './reconciliation-snapshots.js';
+import {
+  operationSnapshot,
+  type StoredExecutorOperation,
+  type StoredTaskSnapshot,
+  taskSnapshot,
+} from './reconciliation-snapshots.js';
 
 /** Период создания заданий: начало включительно, конец не включая. */
 export interface ReconciliationPeriod {
@@ -111,7 +117,7 @@ export class ReconciliationService {
         action: 'reconciliation',
         object: 'reconciliation_run',
         reconciliationRunId: run.id,
-        summary: 'Сверка запущена',
+        summary: RECONCILIATION_STARTED_SUMMARY,
         details: { from: period.from.toISOString(), to: period.to.toISOString() },
       });
       return run.id;
@@ -513,44 +519,5 @@ function known(item: PeriodOperation): KnownOperation {
   return {
     operation: { info: item.info, executionCount: item.executionCount },
     snapshot: operationSnapshot(item.info, item.raw, item.executionCount),
-  };
-}
-
-function operationSnapshot(
-  info: ExecutorOperation['info'],
-  raw: OperationState,
-  executionCount: number | null,
-): StoredExecutorOperation {
-  return {
-    raw,
-    view: {
-      state: raw.state,
-      registeredAt: raw.registeredAt,
-      lastMessageNumber: info.seq,
-      executionCount,
-      result:
-        info.kind === 'result'
-          ? { paymentDocument: info.paymentDocument, executedAt: info.executedAt.toISOString() }
-          : null,
-      rejection:
-        info.kind === 'rejection' ? { code: info.reasonCode, text: info.reasonText } : null,
-    },
-  };
-}
-
-/** Наше задание, каким сверка его увидела до применения сведений. */
-function taskSnapshot(rules: TaskRules): StoredTaskSnapshot {
-  return {
-    status: statusOf(rules),
-    techState: techStateOf(rules),
-    receiptAt: rules.receiptAt?.toISOString() ?? null,
-    result:
-      rules.infoKind === 'result' && rules.paymentDocument !== null && rules.executedAt !== null
-        ? { paymentDocument: rules.paymentDocument, executedAt: rules.executedAt.toISOString() }
-        : null,
-    rejection:
-      rules.infoKind === 'rejection' && rules.rejectionCode !== null
-        ? { code: rules.rejectionCode, text: rules.rejectionText ?? '' }
-        : null,
   };
 }

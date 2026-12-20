@@ -1,12 +1,16 @@
 import type { Insertable } from 'kysely';
 import {
   attemptSummary,
+  discrepancyFoundSummary,
   messageSummary,
+  QUEUE_RECORD_RESOLVED_SUMMARIES,
   replacedSummary,
+  retryNowSummary,
   statusQuerySummary,
   unparsedMessageSummary,
+  unparsedResolvedSummary,
 } from '../audit/exchange-texts.js';
-import type { Attempts, AuditAction, Json } from '../db/schema.generated.js';
+import type { Attempts, AuditAction, AuditObject, Json } from '../db/schema.generated.js';
 import {
   applyAttemptOutcome,
   applyInfo,
@@ -18,6 +22,9 @@ import {
   type Decision,
   type ExecutorInfo,
   type InfoSource,
+  type OperatorAction,
+  type QueueRecordKind,
+  type ReconciliationItem,
   type RuleThresholds,
   startAttempt,
   type StatusQueryOutcome,
@@ -293,6 +300,134 @@ export class TaskStory {
     return true;
   }
 
+  /**
+   * «Повторить сейчас» (ADR-0007): запись журнала о действии от оператора, затем решение ядра.
+   * Попытки в пути нет — история не начинает действие, пока обмен идёт.
+   */
+  retryNow(at: Date, operatorId: number): void {
+    const decision = this.operatorAction(at, { kind: 'retry_now' });
+    this.audit({
+      at,
+      actorId: operatorId,
+      action: 'retry_now',
+      version: this.versionAfter(decision),
+      summary: retryNowSummary(false),
+    });
+    this.write(decision, at, operatorId);
+  }
+
+  /** «Возобновить доставку» (ADR-0016): запись журнала пишет решение ядра от оператора. */
+  resume(at: Date, operatorId: number): void {
+    this.write(this.operatorAction(at, { kind: 'resume' }), at, operatorId);
+  }
+
+  /** «Отметить разобранным» открытую запись очереди этого вида с комментарием (ADR-0014). */
+  resolveRecord(at: Date, operatorId: number, kind: QueueRecordKind, comment: string): void {
+    const record = this.rows.queueRecords.find(
+      (candidate) =>
+        candidate.task_number === this.task.number &&
+        candidate.kind === kind &&
+        candidate.resolved_at == null,
+    );
+    if (record === undefined) {
+      throw new Error(`Демо-данные: у задания № ${this.task.number} нет открытой записи ${kind}`);
+    }
+    const decision = this.operatorAction(at, { kind: 'resolve' });
+    Object.assign(record, {
+      resolved_by: operatorId,
+      resolved_at: at,
+      resolution_comment: comment,
+    });
+    const queueRecordId = String(record.id);
+    this.audit({
+      at,
+      actorId: operatorId,
+      action: 'resolved',
+      object: 'queue_record',
+      version: this.versionAfter(decision),
+      queueRecordId,
+      reconciliationRunId:
+        record.reconciliation_run_id == null ? null : String(record.reconciliation_run_id),
+      summary: QUEUE_RECORD_RESOLVED_SUMMARIES[kind],
+      reason: comment,
+      details: { queueRecordId, kind, recordSummary: record.summary },
+    });
+    this.write(decision, at, operatorId);
+  }
+
+  /** Оператор отметил разобранным неразобранное сообщение по заданию: задание не меняется. */
+  resolveMessage(at: Date, operatorId: number, comment: string): void {
+    const message = this.rows.executorMessages.find(
+      (candidate) =>
+        candidate.task_number === this.task.number &&
+        candidate.parse_result !== 'parsed' &&
+        candidate.resolved_at == null,
+    );
+    if (message === undefined) {
+      throw new Error(`Демо-данные: у задания № ${this.task.number} нет неразобранного сообщения`);
+    }
+    Object.assign(message, {
+      resolved_by: operatorId,
+      resolved_at: at,
+      resolution_comment: comment,
+    });
+    const messageId = String(message.id);
+    this.audit({
+      at,
+      actorId: operatorId,
+      action: 'resolved',
+      object: 'executor_message',
+      version: null,
+      messageId,
+      summary: unparsedResolvedSummary(message.source),
+      reason: comment,
+      details: {
+        messageId,
+        source: message.source,
+        parseResult: message.parse_result ?? null,
+        operationKey: message.operation_key ?? null,
+      },
+    });
+  }
+
+  /**
+   * Сверка поставила расхождение по заданию в очередь (ADR-0009, ADR-0016): запись очереди
+   * со ссылкой на запуск, новая версия карточки и запись журнала от Системы — как
+   * `ReconciliationService`. Возвращает идентификатор записи.
+   */
+  discrepancyFound(at: Date, runId: string, item: ReconciliationItem): string {
+    const queueRecordId = this.rows.id('queueRecord');
+    this.rows.queueRecords.push({
+      id: queueRecordId,
+      kind: 'discrepancy',
+      task_number: this.task.number,
+      operation_key: this.task.operationKey,
+      critical: item.critical,
+      summary: item.summary,
+      description: item.description,
+      fingerprint: item.fingerprint,
+      reconciliation_run_id: runId,
+      created_at: at,
+    });
+    this.version += 1;
+    this.updatedAt = at;
+    this.audit({
+      at,
+      actorId: null,
+      action: 'reconciliation',
+      queueRecordId,
+      reconciliationRunId: runId,
+      summary: discrepancyFoundSummary(item),
+      details: {
+        queueRecordId,
+        category: item.category,
+        critical: item.critical,
+        operationKey: this.task.operationKey,
+      },
+    });
+    return queueRecordId;
+  }
+
   /** Инициатор создал исправленное задание взамен этого отклонённого. */
   replacedBy(at: Date, number: number): void {
     this.audit({
@@ -325,7 +460,23 @@ export class TaskStory {
   }
 
   private hasOpenQueueRecords(): boolean {
-    return this.rows.queueRecords.some((record) => record.task_number === this.task.number);
+    return this.rows.queueRecords.some(
+      (record) => record.task_number === this.task.number && record.resolved_at == null,
+    );
+  }
+
+  /** Действие оператора по правилам ядра. Недоступное — ошибка сценария демо-данных. */
+  private operatorAction(at: Date, action: OperatorAction): Decision {
+    const result = applyOperatorAction(this.rules, action, {
+      ...this.ruleContext(at),
+      hasOpenQueueRecords: this.hasOpenQueueRecords(),
+    });
+    if (!result.ok) {
+      throw new Error(
+        `Демо-данные: «${action.kind}» недоступно у задания № ${this.task.number}: ${result.reason}`,
+      );
+    }
+    return result.decision;
   }
 
   private ruleContext(now: Date) {
@@ -349,6 +500,8 @@ export class TaskStory {
         kind: record.kind,
         task_number: this.task.number,
         operation_key: this.task.operationKey,
+        // Столбец со значением по умолчанию: вставка пачкой передаёт отсутствующее поле как NULL.
+        critical: false,
         summary: record.summary,
         description: record.description,
         created_at: now,
@@ -401,10 +554,12 @@ export class TaskStory {
     at: Date;
     actorId: number | null;
     action: AuditAction;
-    object?: 'task' | 'executor_message';
+    object?: Exclude<AuditObject, 'reconciliation_run'>;
     /** Версия после действия; по умолчанию — текущая. */
     version?: number | null;
     messageId?: string;
+    queueRecordId?: string;
+    reconciliationRunId?: string | null;
     summary: string;
     reason?: string | null;
     details?: Json | null;
@@ -418,6 +573,8 @@ export class TaskStory {
       task_number: this.task.number,
       task_version: entry.version === undefined ? this.version : entry.version,
       message_id: entry.messageId ?? null,
+      queue_record_id: entry.queueRecordId ?? null,
+      reconciliation_run_id: entry.reconciliationRunId ?? null,
       summary: entry.summary,
       reason: entry.reason ?? null,
       details: entry.details ?? null,

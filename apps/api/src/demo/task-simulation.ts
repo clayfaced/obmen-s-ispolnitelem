@@ -1,4 +1,4 @@
-import { dueAction, type ExecutorInfo } from '../rules/index.js';
+import { dueAction, type ExecutorInfo, type QueueRecordKind } from '../rules/index.js';
 import type { EmulatorOperation } from './demo-rows.js';
 import type { SeededRandom } from './random.js';
 import type { AttemptInFlight, AttemptReply, StatusQueryReply, TaskStory } from './task-story.js';
@@ -33,18 +33,52 @@ export interface ExecutorBehavior {
   garbledResult?: boolean;
   /** Противоречивый итог: после результата приходит сообщение с отказом. */
   contradiction?: { at: Date; rejection: Rejection };
+  /** Нет защиты от повторов: каждая повторная попытка исполняет операцию ещё раз. */
+  noIdempotency?: boolean;
+  /** Через столько после исполнения исполнитель теряет исполнение у себя: операция снова принята. */
+  revertExecutionAfterMs?: number;
+  /** Через столько после отказа исполнитель всё же исполняет операцию и не сообщает об этом. */
+  executeAfterRejectionMs?: number;
+  /** Через столько после регистрации исполнитель теряет операцию: «такой операции нет». */
+  loseOperationAfterMs?: number;
 }
 
-export interface OperatorClose {
+/** Действие оператора в истории задания. */
+export type OperatorStep =
+  | { kind: 'close'; reason: string }
+  | { kind: 'resume' }
+  | { kind: 'retry_now' }
+  | { kind: 'resolve_record'; record: QueueRecordKind; comment: string }
+  | { kind: 'resolve_message'; comment: string };
+
+export interface OperatorAction {
   at: Date;
   operatorId: number;
-  reason: string;
+  step: OperatorStep;
+}
+
+/** Операция у исполнителя в момент истории: сведения, как их отдал бы список, и счётчик. */
+export interface ExecutorState {
+  info: ExecutorInfo;
+  raw: OperationView;
+  executionCount: number;
+}
+
+/**
+ * Событие истории вне обмена в заданный момент: сверка видит операцию исполнителя (`null` —
+ * её нет), инициатор заменяет задание исправленным.
+ */
+export interface Checkpoint {
+  at: Date;
+  run: (operation: ExecutorState | null) => void;
 }
 
 export interface SimulationOptions {
   /** До какого момента идёт история: позже ничего не происходит. */
   until: Date;
-  close?: OperatorClose;
+  /** Действия операторов по времени. */
+  operator?: readonly OperatorAction[];
+  checkpoints?: readonly Checkpoint[];
   /** Таймаут запроса к исполнителю, мс. */
   timeoutMs: number;
   random: SeededRandom;
@@ -74,9 +108,11 @@ export function simulateTask(
   const until = options.until.getTime();
   const executor = new ExecutorSide(story, behavior, options);
   const events = executor.events;
-  if (options.close !== undefined) {
-    const close = options.close;
-    events.add(close.at.getTime(), () => story.close(close.at, close.operatorId, close.reason));
+  for (const action of options.operator ?? []) {
+    events.add(action.at.getTime(), () => operatorStep(story, action));
+  }
+  for (const checkpoint of options.checkpoints ?? []) {
+    events.add(checkpoint.at.getTime(), () => checkpoint.run(executor.current()));
   }
   if (behavior.contradiction !== undefined) {
     const { at, rejection } = behavior.contradiction;
@@ -128,6 +164,26 @@ export function simulateTask(
   return executor.operation();
 }
 
+function operatorStep(story: TaskStory, { at, operatorId, step }: OperatorAction): void {
+  switch (step.kind) {
+    case 'close':
+      story.close(at, operatorId, step.reason);
+      return;
+    case 'resume':
+      story.resume(at, operatorId);
+      return;
+    case 'retry_now':
+      story.retryNow(at, operatorId);
+      return;
+    case 'resolve_record':
+      story.resolveRecord(at, operatorId, step.record, step.comment);
+      return;
+    case 'resolve_message':
+      story.resolveMessage(at, operatorId, step.comment);
+      return;
+  }
+}
+
 class EventQueue {
   private readonly items: Scheduled[] = [];
   private order = 0;
@@ -171,6 +227,12 @@ class ExecutorSide {
   private executedAt: number | null = null;
   private paymentDocument: string | null = null;
   private lastMessageNumber = 0;
+  /** Сколько раз операция исполнена сверх первого: повторные попытки без защиты от повторов. */
+  private extraExecutions = 0;
+  /** Исполнил после отказа, не сообщив: операция исполнена, отказа больше нет. */
+  private executedAfterRejection = false;
+  /** Исполнитель потерял операцию: на запросы — «такой операции нет». */
+  private lost = false;
   private readonly attempts: EmulatorOperation['attempts'] = [];
 
   constructor(
@@ -209,7 +271,12 @@ class ExecutorSide {
           detail: 'Сетевая ошибка: ECONNREFUSED',
         };
       case 'unavailable':
-        return { finishAt: arrive + this.delay(5, 30), httpStatus: 503, detail: 'Ответ 503' };
+        // Так отвечает эмулятор со сбоем «недоступность» на пульте.
+        return {
+          finishAt: arrive + this.delay(5, 30),
+          httpStatus: 503,
+          detail: 'Ответ 503: unavailable — Исполнитель недоступен',
+        };
       case 'timeout':
         return { finishAt: start + timeoutMs, httpStatus: null, detail: this.timeoutDetail() };
     }
@@ -347,6 +414,11 @@ class ExecutorSide {
       const { rejection, executeAfterMs } = this.behavior;
       if (rejection !== undefined) {
         this.send(at, 1, 'rejection', rejection);
+        const { executeAfterRejectionMs } = this.behavior;
+        if (executeAfterRejectionMs !== undefined) {
+          const executeAt = at + executeAfterRejectionMs;
+          this.events.add(executeAt, () => this.executeSilently(executeAt));
+        }
       } else {
         this.send(at, 1, 'receipt', null);
         if (executeAfterMs !== null) {
@@ -355,6 +427,14 @@ class ExecutorSide {
           this.events.add(executeAt, () => this.execute(executeAt));
         }
       }
+      const { loseOperationAfterMs } = this.behavior;
+      if (loseOperationAfterMs !== undefined) {
+        this.events.add(at + loseOperationAfterMs, () => {
+          this.lost = true;
+        });
+      }
+    } else if (this.behavior.noIdempotency === true && this.behavior.rejection === undefined) {
+      this.extraExecutions += 1;
     }
     this.attempts.push({
       attemptId: attempt.id,
@@ -370,6 +450,39 @@ class ExecutorSide {
     this.paymentDocument = this.options.nextPaymentDocument();
     this.lastMessageNumber = 2;
     this.send(at, 2, 'result', null);
+    const { revertExecutionAfterMs } = this.behavior;
+    if (revertExecutionAfterMs !== undefined) {
+      this.events.add(at + revertExecutionAfterMs, () => {
+        this.executedAt = null;
+        this.paymentDocument = null;
+        this.lastMessageNumber = 1;
+        this.plannedExecution = null;
+      });
+    }
+  }
+
+  /** Исполнение отклонённой операции без сообщения приложению. */
+  private executeSilently(at: number): void {
+    this.executedAt = at;
+    this.paymentDocument = this.options.nextPaymentDocument();
+    this.lastMessageNumber = 2;
+    this.executedAfterRejection = true;
+  }
+
+  private get executed(): boolean {
+    return this.executedAt !== null && this.paymentDocument !== null;
+  }
+
+  private executionCount(): number {
+    return this.executed ? 1 + this.extraExecutions : 0;
+  }
+
+  /** Операция у исполнителя сейчас: как её увидела бы сверка; `null` — её нет. */
+  current(): ExecutorState | null {
+    const view = this.view();
+    return view === null
+      ? null
+      : { info: infoOf(view), raw: view, executionCount: this.executionCount() };
   }
 
   /** Исполнитель отправляет сообщение на ближайшем цикле; пока он недоступен, сообщение ждёт. */
@@ -436,9 +549,9 @@ class ExecutorSide {
 
   /** Состояние операции по контракту, как его отдаёт исполнитель. */
   private view(): OperationView | null {
-    if (this.registeredAt === null) return null;
-    const { rejection } = this.behavior;
-    const executed = this.executedAt !== null && this.paymentDocument !== null;
+    if (this.registeredAt === null || this.lost) return null;
+    const rejection = this.executedAfterRejection ? undefined : this.behavior.rejection;
+    const { executed } = this;
     return {
       operationKey: this.key,
       state: rejection ? 'rejected' : executed ? 'executed' : 'accepted',
@@ -469,7 +582,14 @@ class ExecutorSide {
       attempts: this.attempts,
     };
     if (view.rejection !== null) return { ...common, state: 'rejected', rejection: view.rejection };
-    if (view.result !== null) return { ...common, state: 'executed', result: view.result };
+    if (view.result !== null) {
+      return {
+        ...common,
+        state: 'executed',
+        result: view.result,
+        executionCount: this.executionCount(),
+      };
+    }
     return {
       ...common,
       state: 'accepted',
@@ -479,7 +599,7 @@ class ExecutorSide {
   }
 }
 
-interface OperationView {
+export interface OperationView {
   operationKey: string;
   state: 'accepted' | 'executed' | 'rejected';
   lastMessageNumber: number;
