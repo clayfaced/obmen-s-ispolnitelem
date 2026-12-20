@@ -13,6 +13,8 @@ export interface AuditEntry {
   taskVersion?: number | null;
   /** Сообщение исполнителя: обязательно у записи с объектом `executor_message`. */
   messageId?: string | null;
+  /** Запись очереди: обязательна у записи с объектом `queue_record`. */
+  queueRecordId?: string | null;
   /** Суть одной строкой для человека. У видов, которые видит инициатор, — строка хронологии. */
   summary: string;
   reason?: string | null;
@@ -35,6 +37,7 @@ export async function appendAudit(db: Kysely<DB>, entry: AuditEntry): Promise<vo
       task_number: entry.taskNumber ?? null,
       task_version: entry.taskVersion ?? null,
       message_id: entry.messageId ?? null,
+      queue_record_id: entry.queueRecordId ?? null,
       summary: entry.summary,
       reason: entry.reason ?? null,
       details: entry.details ?? null,
