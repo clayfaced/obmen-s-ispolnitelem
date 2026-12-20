@@ -41,26 +41,32 @@ export class RegistrationService {
   async receive(operationKey: string, attempt: AttemptRequest): Promise<AttemptResponse> {
     const receivedAt = new Date();
     const journal: Journal = { operationKey, attempt, receivedAt, faults: [] };
+    // Обычно сбоев нет: одно чтение вместо попытки взять каждый.
+    const active = await this.faults.activeKinds();
 
     // Сбой «ошибка формата»: попытка разобрана, но получает 400 и операцию не регистрирует.
-    const formatError = await this.db.transaction().execute(async (trx) => {
-      const fault = await this.faults.take('format_error', operationKey, trx);
-      if (fault) {
-        journal.faults.push('format_error');
-        await trx
-          .insertInto('received_attempts')
-          .values(journalRow(journal, 'format_error'))
-          .execute();
-      }
-      return fault !== null;
-    });
+    const formatError =
+      active.has('format_error') &&
+      (await this.db.transaction().execute(async (trx) => {
+        const fault = await this.faults.take('format_error', operationKey, trx);
+        if (fault) {
+          journal.faults.push('format_error');
+          await trx
+            .insertInto('received_attempts')
+            .values(journalRow(journal, 'format_error'))
+            .execute();
+        }
+        return fault !== null;
+      }));
     if (formatError) {
       this.log(journal, 'format_error');
       throw ContractError.format('Запрос не разобран: на пульте эмулятора включена ошибка формата');
     }
 
     // Сбой «задержка попытки»: попытка ждёт, затем проверяется как обычно, в том числе её срок.
-    const hold = await this.faults.take('attempt_delay', operationKey);
+    const hold = active.has('attempt_delay')
+      ? await this.faults.take('attempt_delay', operationKey)
+      : null;
     if (hold) {
       journal.faults.push('attempt_delay');
       if (!(await this.holds.hold((hold.delay_seconds ?? 0) * 1_000))) {
@@ -68,7 +74,7 @@ export class RegistrationService {
       }
     }
 
-    const { response, responseLost } = await this.register(journal);
+    const { response, responseLost } = await this.register(journal, active);
     if (responseLost) {
       throw new ConnectionDropped('на пульте эмулятора включена потеря ответа');
     }
@@ -81,13 +87,16 @@ export class RegistrationService {
    */
   private async register(
     journal: Journal,
+    active: ReadonlySet<FaultKind>,
   ): Promise<{ response: AttemptResponse; responseLost: boolean }> {
     const { operationKey, attempt } = journal;
     const now = new Date();
     const expiresAt = new Date(attempt.expiresAt);
 
     const { response, outcome, responseLost } = await this.db.transaction().execute(async (trx) => {
-      const responseLost = (await this.faults.take('response_lost', operationKey, trx)) !== null;
+      const responseLost =
+        active.has('response_lost') &&
+        (await this.faults.take('response_lost', operationKey, trx)) !== null;
       if (responseLost) journal.faults.push('response_lost');
       const answer = async (row: OperationRow, outcome: AttemptOutcome) => {
         await trx.insertInto('received_attempts').values(journalRow(journal, outcome)).execute();
@@ -107,7 +116,12 @@ export class RegistrationService {
       // Повтор с известным ключом получает известное состояние раньше проверки срока: операция
       // уже зарегистрирована, срок новой попытки этого не меняет.
       const known = await knownOperation();
-      if (known) return answer(await this.executeAgainIfFaulty(trx, journal, known), 'known_state');
+      if (known) {
+        const again = active.has('no_idempotency')
+          ? await this.executeAgainIfFaulty(trx, journal, known)
+          : known;
+        return answer(again, 'known_state');
+      }
 
       // Срок действия проверяется по часам эмулятора. Просроченная попытка операцию не регистрирует.
       if (expiresAt.getTime() <= now.getTime()) {
