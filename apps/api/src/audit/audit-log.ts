@@ -15,6 +15,8 @@ export interface AuditEntry {
   messageId?: string | null;
   /** Запись очереди: обязательна у записи с объектом `queue_record`. */
   queueRecordId?: string | null;
+  /** Запуск сверки: обязателен у записи с объектом `reconciliation_run`; у сведений, которые применила сверка, — тоже. */
+  reconciliationRunId?: string | null;
   /** Суть одной строкой для человека. У видов, которые видит инициатор, — строка хронологии. */
   summary: string;
   reason?: string | null;
@@ -38,6 +40,7 @@ export async function appendAudit(db: Kysely<DB>, entry: AuditEntry): Promise<vo
       task_version: entry.taskVersion ?? null,
       message_id: entry.messageId ?? null,
       queue_record_id: entry.queueRecordId ?? null,
+      reconciliation_run_id: entry.reconciliationRunId ?? null,
       summary: entry.summary,
       reason: entry.reason ?? null,
       details: entry.details ?? null,

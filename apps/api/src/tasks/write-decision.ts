@@ -26,7 +26,7 @@ export function versionAfter(task: LockedTask, decision: Decision): number {
  * - новые записи очереди;
  * - события хронологии инициатора — в журнал действий от имени `actorId` (`null` — «Система»):
  *   суть без времени в `summary`, строка с моментами времени — в `details.text`, причина
- *   закрытия — в `reason`.
+ *   закрытия — в `reason`; у сведений, которые применила сверка, — ссылка на её запуск.
  *
  * Возвращает версию карточки после решения.
  */
@@ -34,7 +34,13 @@ export async function writeDecision(
   db: Kysely<DB>,
   task: LockedTask,
   decision: Decision,
-  options: { now: Date; actorId: number | null; extra?: Updateable<Tasks> },
+  options: {
+    now: Date;
+    actorId: number | null;
+    extra?: Updateable<Tasks>;
+    /** Запуск сверки, если решение — сведения, которые она применила. */
+    reconciliationRunId?: string;
+  },
 ): Promise<number> {
   const { now, actorId } = options;
   const version = versionAfter(task, decision);
@@ -77,6 +83,7 @@ export async function writeDecision(
       summary: event.summary,
       reason: event.reason ?? null,
       details: timelineDetails(event.text),
+      reconciliationRunId: options.reconciliationRunId ?? null,
     });
   }
   return version;

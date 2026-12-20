@@ -1,0 +1,297 @@
+import { randomUUID } from 'node:crypto';
+import {
+  auditListSchema,
+  type ReconciliationCategory,
+  type ReconciliationRun,
+  reconciliationRunSchema,
+  type TaskStatus,
+} from '@obmen/contracts';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  type EmulatorConsole,
+  emulatorConsole,
+  type ImportedOperation,
+} from './support/emulator-console.js';
+import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
+import { http } from './support/http.js';
+import { DEMO_LOGINS } from './support/session.js';
+import { insertTask } from './support/task-seeds.js';
+import { UNTIL } from './support/wait.js';
+
+/** Задание проверки: номер и ключ операции. */
+interface Seeded {
+  number: number;
+  key: string;
+}
+
+/**
+ * Уровень 3 (ADR-0022): сверка по всем категориям на стенде с фоновым процессом и настоящим
+ * эмулятором. Обычные случаи получаются обменом и сбоями пульта: потерянный результат —
+ * «неразбираемое сообщение», двойное исполнение — «без защиты от повторов». Редкие состояния
+ * (у нас «Отклонено», а исполнитель исполнил; у нас «Выполнено», а операции нет) задаются
+ * заданием прямо в БД и импортом операции в эмулятор.
+ */
+describe('Сверка с исполнителем по всем категориям', () => {
+  let stand: ExchangeStand;
+  let emulator: EmulatorConsole;
+  let periodFrom: string;
+  let seeded = 0;
+  /** Задания и операции проверки по случаям. */
+  const cases = {} as Record<
+    | 'matched'
+    | 'lostResult'
+    | 'closedLostResult'
+    | 'executedTwice'
+    | 'rejectedExecuted'
+    | 'doneWithoutOperation'
+    | 'doneNotExecuted'
+    | 'receiptWithoutOperation'
+    | 'closedWithoutOperation',
+    Seeded
+  >;
+  let foreignKey: string;
+  let run: ReconciliationRun;
+
+  beforeAll(async () => {
+    // Первый запрос состояния после квитанции — через 10 минут: потерянный результат найдёт
+    // только сверка. Фоновый процесс запускается после сбоев: первая попытка уйдёт позже них.
+    stand = await startExchangeStand({
+      workers: 0,
+      env: { FIRST_STATUS_QUERY_AFTER_SECONDS: '600' },
+    });
+    emulator = emulatorConsole(stand.executorUrl);
+    periodFrom = new Date(Date.now() - 1000).toISOString();
+
+    const live = async () => {
+      const created = await stand.createTask();
+      return { number: created.number, key: await stand.operationKey(created.number) };
+    };
+    cases.matched = await live();
+    cases.lostResult = await live();
+    cases.closedLostResult = await live();
+    cases.executedTwice = await live();
+    for (const { key } of [cases.lostResult, cases.closedLostResult]) {
+      // Квитанция и результат уходят без порядка (ADR-0006): испорчены оба.
+      await emulator.enableFault({ kind: 'garbled_message', operationKey: key, count: 2 });
+    }
+    // Рецепт тикета 14: ответ на первую попытку теряется, сообщения испорчены — приложение
+    // повторяет попытку, а исполнитель без защиты от повторов исполняет операцию ещё раз.
+    const twice = cases.executedTwice.key;
+    await emulator.enableFault({ kind: 'response_lost', operationKey: twice, count: 1 });
+    await emulator.enableFault({ kind: 'garbled_message', operationKey: twice });
+    await emulator.enableFault({ kind: 'no_idempotency', operationKey: twice });
+
+    cases.rejectedExecuted = await seed('rejected');
+    cases.doneWithoutOperation = await seed('done');
+    cases.doneNotExecuted = await seed('done');
+    cases.receiptWithoutOperation = await seed('accepted');
+    cases.closedWithoutOperation = await seed('closed');
+    foreignKey = randomUUID();
+    await emulator.importOperations([
+      operation(cases.rejectedExecuted.key, 'executed'),
+      operation(cases.doneNotExecuted.key, 'accepted'),
+      operation(foreignKey, 'executed'),
+    ]);
+
+    await stand.startWorker();
+
+    await vi.waitFor(async () => {
+      expect((await stand.card(cases.matched.number)).status).toBe('done');
+      // Результат исполнен и доставлен испорченным: приложение знает только квитанцию.
+      for (const { number, key } of [cases.lostResult, cases.closedLostResult]) {
+        const executed = await stand.emulatorOperation(key);
+        expect(executed?.state).toBe('executed');
+        expect(executed?.messages.every((m) => m.deliveredAt !== null)).toBe(true);
+        expect((await stand.operatorCard(number)).status).toBe('accepted');
+      }
+      expect((await stand.emulatorOperation(twice))?.executionCount).toBe(2);
+      expect(['accepted', 'done']).toContain(
+        (await stand.operatorCard(cases.executedTwice.number)).status,
+      );
+    }, UNTIL);
+    await emulator.disableFaults();
+
+    // Оператор закрыл задание, не дождавшись результата.
+    const closing = await stand.operatorCard(cases.closedLostResult.number);
+    const closed = await http(stand.api.app)
+      .post(`/api/operator/tasks/${closing.number}/consider-done`)
+      .set('Cookie', stand.operator)
+      .send({ version: closing.version, reason: 'Выплату подтвердили по телефону' });
+    expect(closed.status).toBe(200);
+
+    run = await reconcile();
+  });
+
+  afterAll(async () => {
+    await stand?.close();
+  });
+
+  /** Задание прямо в БД со сведениями, но без срока следующего действия: обмена по нему нет. */
+  async function seed(state: TaskStatus): Promise<Seeded> {
+    const now = new Date().toISOString();
+    const number = await insertTask(stand.db, {
+      initiator: DEMO_LOGINS.initiator,
+      recipientCode: 'RCP-004',
+      amountKopecks: 300_00 + seeded++,
+      state,
+      createdAt: now,
+      updatedAt: now,
+      rules: { nextActionAt: null },
+    });
+    return { number, key: await stand.operationKey(number) };
+  }
+
+  function operation(key: string, state: 'executed' | 'accepted'): ImportedOperation {
+    const common = {
+      operationKey: key,
+      recipient: { code: 'RCP-004', name: 'Получатель проверки' },
+      amountKopecks: 300_00,
+      purpose: 'Оплата по договору',
+      registeredAt: new Date().toISOString(),
+      attempts: [] as [],
+    };
+    return state === 'executed'
+      ? {
+          ...common,
+          state,
+          result: { paymentDocumentNumber: `9${seeded++}0001`, executedAt: common.registeredAt },
+        }
+      : { ...common, state, executeAt: null };
+  }
+
+  async function reconcile(): Promise<ReconciliationRun> {
+    const response = await http(stand.api.app)
+      .post('/api/operator/reconciliations')
+      .set('Cookie', stand.operator)
+      .send({ from: periodFrom, to: new Date(Date.now() + 1000).toISOString() });
+    expect(response.status, JSON.stringify(response.body)).toBe(201);
+    return reconciliationRunSchema.parse(response.body);
+  }
+
+  const categoriesOf = (target: ReconciliationRun, key: string) =>
+    target.mismatches.filter((m) => m.operationKey === key).map((m) => [m.category, m.critical]);
+
+  it('итог по категориям: каждое задание и каждая операция исполнителя на своём месте', () => {
+    // Двойное исполнение: если ответ на вторую попытку пришёл до исполнения, приложение знало
+    // только квитанцию — тогда сверка ещё и применила результат. Что знало приложение, видно
+    // по снимку задания в запуске.
+    const twice = run.mismatches.find((m) => m.operationKey === cases.executedTwice.key);
+    const twiceApplied = twice?.ours?.status === 'accepted';
+
+    const expected: Record<ReconciliationCategory, number> = {
+      match: 2,
+      applied: 2 + (twiceApplied ? 1 : 0),
+      done_mismatch: 2,
+      rejected_executed: 1,
+      receipt_missing: 1,
+      unknown_operation: 1,
+      executed_twice: 1,
+    };
+    expect(run).toMatchObject({ state: 'completed', taskCount: 9, operationCount: 7 });
+    expect(run.totals).toEqual(expected);
+
+    expect(categoriesOf(run, cases.matched.key)).toEqual([]);
+    expect(categoriesOf(run, cases.closedWithoutOperation.key)).toEqual([]);
+    expect(categoriesOf(run, cases.lostResult.key)).toEqual([['applied', false]]);
+    expect(categoriesOf(run, cases.closedLostResult.key)).toEqual([['applied', false]]);
+    expect(categoriesOf(run, cases.executedTwice.key)).toEqual([
+      ...(twiceApplied ? [['applied', false]] : []),
+      ['executed_twice', true],
+    ]);
+    expect(categoriesOf(run, cases.rejectedExecuted.key)).toEqual([['rejected_executed', true]]);
+    expect(categoriesOf(run, cases.doneWithoutOperation.key)).toEqual([['done_mismatch', false]]);
+    expect(categoriesOf(run, cases.doneNotExecuted.key)).toEqual([['done_mismatch', false]]);
+    expect(categoriesOf(run, cases.receiptWithoutOperation.key)).toEqual([
+      ['receipt_missing', false],
+    ]);
+    expect(categoriesOf(run, foreignKey)).toEqual([['unknown_operation', false]]);
+    // Критические — первыми.
+    expect(run.mismatches.slice(0, 2).every((m) => m.critical)).toBe(true);
+  });
+
+  it('потерянный результат: задание «Выполнено» с отметкой «получено сверкой», исполнитель не исполнил операцию снова', async () => {
+    const { number, key } = cases.lostResult;
+
+    const card = await stand.operatorCard(number);
+    const initiatorCard = await stand.card(number);
+    const executed = await stand.emulatorOperation(key);
+
+    expect(card).toMatchObject({
+      status: 'done',
+      infoSource: 'reconciliation',
+      infoSourceLabel: 'получено сверкой',
+      result: { paymentDocument: executed?.result?.paymentDocumentNumber },
+    });
+    expect(card.queueRecords).toEqual([]);
+    expect(
+      card.journal.flatMap((entry) =>
+        entry.type === 'info' && entry.source === 'reconciliation'
+          ? [[entry.kind, entry.verdict, entry.sourceLabel]]
+          : [],
+      ),
+    ).toEqual([['result', 'applied', 'получено сверкой']]);
+    expect(initiatorCard.status).toBe('done');
+    expect(executed?.executionCount).toBe(1);
+    const mismatch = run.mismatches.find((m) => m.operationKey === key);
+    expect(mismatch).toMatchObject({
+      taskNumber: number,
+      ours: { status: 'accepted', result: null },
+      theirs: { state: 'executed', executionCount: 1 },
+    });
+  });
+
+  it('закрытое задание: сверка делает его «Выполнено» и ставит «Сведения после закрытия»', async () => {
+    const card = await stand.operatorCard(cases.closedLostResult.number);
+
+    expect(card.status).toBe('done');
+    expect(card.queueRecords).toEqual([
+      expect.objectContaining({
+        kind: 'after_close',
+        summary: `Возможна двойная выплата · документ ${card.result?.paymentDocument}`,
+        description: expect.stringContaining('(получено сверкой)') as string,
+      }),
+    ]);
+  });
+
+  it('в журнале: результат, применённый сверкой, — от Системы со ссылкой на запуск; запуск — от оператора', async () => {
+    const journal = auditListSchema.parse(
+      (
+        await http(stand.api.app)
+          .get('/api/operator/audit?kind=result,reconciliation&size=100')
+          .set('Cookie', stand.operator)
+      ).body,
+    ).items;
+
+    const applied = journal.filter(
+      (entry) => entry.kind === 'result' && entry.taskNumber === cases.lostResult.number,
+    );
+    expect(applied.map((entry) => [entry.actor, entry.reconciliationRunId])).toEqual([
+      [null, run.id],
+    ]);
+    const runEntries = journal.filter(
+      (entry) => entry.kind === 'reconciliation' && entry.reconciliationRunId === run.id,
+    );
+    expect(runEntries.map((entry) => entry.actor?.name)).toEqual(['Олег Миронов', 'Олег Миронов']);
+  });
+
+  it('повторная сверка: применённое уже совпадает, задания не меняются', async () => {
+    const versions = await Promise.all(
+      [cases.lostResult, cases.closedLostResult].map(
+        async ({ number }) => (await stand.operatorCard(number)).version,
+      ),
+    );
+
+    const again = await reconcile();
+
+    expect(again.totals?.applied).toBe(0);
+    expect(categoriesOf(again, cases.lostResult.key)).toEqual([]);
+    expect(categoriesOf(again, cases.rejectedExecuted.key)).toEqual([['rejected_executed', true]]);
+    expect(
+      await Promise.all(
+        [cases.lostResult, cases.closedLostResult].map(
+          async ({ number }) => (await stand.operatorCard(number)).version,
+        ),
+      ),
+    ).toEqual(versions);
+  });
+});

@@ -9,6 +9,8 @@ import { NewTaskPage } from '@/pages/new-task';
 import { OperatorQueuePage } from '@/pages/operator-queue';
 import { OperatorTaskPage } from '@/pages/operator-task';
 import { OperatorTasksPage } from '@/pages/operator-tasks';
+import { ReconciliationPage } from '@/pages/reconciliation';
+import { ReconciliationRunPage } from '@/pages/reconciliation-run';
 import { UnparsedMessagesPage } from '@/pages/unparsed-messages';
 import { sessionQuery } from '@/shared/auth';
 import { homePathFor, routes } from '@/shared/config/routes';
@@ -38,6 +40,8 @@ export function AppRoutes() {
         <Route path={routes.operator.tasks} element={<OperatorTasksPage />} />
         <Route path={routes.operator.task} element={<OperatorTaskPage />} />
         <Route path={routes.operator.unparsedMessages} element={<UnparsedMessagesPage />} />
+        <Route path={routes.operator.reconciliation} element={<ReconciliationPage />} />
+        <Route path={routes.operator.reconciliationRun} element={<ReconciliationRunPage />} />
         <Route path={routes.operator.audit} element={<ActionJournalPage />} />
         <Route path="*" element={<Navigate to={routes.operator.queue} replace />} />
       </Route>

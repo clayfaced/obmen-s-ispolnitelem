@@ -102,6 +102,14 @@ export const periodParamsShape = {
   to: isoDateTimeSchema.optional(),
 };
 
+/** Обязательный конец периода: момент с поясом; свой текст, если его нет и если он не разобран. */
+export function requiredMomentSchema(missing: string, invalid: string) {
+  return z.iso.datetime({
+    offset: true,
+    error: (issue) => (issue.input === undefined ? missing : invalid),
+  });
+}
+
 /** Схема параметров с периодом и проверкой, что конец периода позже начала. */
 export function withPeriodOrder<Schema extends z.ZodType<{ from?: string; to?: string }>>(
   schema: Schema,

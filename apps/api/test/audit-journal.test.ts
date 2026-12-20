@@ -7,6 +7,7 @@ import {
   apiErrorSchema,
   auditActorListSchema,
   auditListSchema,
+  reconciliationRunSchema,
   sessionUserSchema,
   unparsedMessageListSchema,
 } from '@obmen/contracts';
@@ -161,6 +162,14 @@ describe('Журнал действий', () => {
     // Ещё задания: журнал занимает больше одной страницы.
     for (let n = 0; n < 10; n++) await stand.createTask();
 
+    // Сверка за всё время: заглушка отдаёт пустой список операций.
+    const started = await http(stand.api.app)
+      .post('/api/operator/reconciliations')
+      .set('Cookie', stand.operator)
+      .send({ from: '2020-01-01T00:00:00Z', to: new Date(Date.now() + 60_000).toISOString() });
+    expect(started.status).toBe(201);
+    const run = reconciliationRunSchema.parse(started.body);
+
     expected = {
       retry_now: [{ actor: operator, object: 'task', taskNumber: d.number, reason: null }],
       closed: [
@@ -173,6 +182,21 @@ describe('Журнал действий', () => {
         },
       ],
       resumed: [{ actor: operator, object: 'task', taskNumber: e.number }],
+      reconciliation: [
+        {
+          actor: operator,
+          object: 'reconciliation_run',
+          taskNumber: null,
+          reconciliationRunId: run.id,
+          text: ['Сверка запущена'],
+        },
+        {
+          actor: operator,
+          object: 'reconciliation_run',
+          reconciliationRunId: run.id,
+          text: [expect.stringMatching(/^Сверка завершена: совпадает \d+/) as string],
+        },
+      ],
       resolved: [
         {
           actor: operator,

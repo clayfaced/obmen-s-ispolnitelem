@@ -39,11 +39,12 @@ export async function receivedInfo(
   });
 }
 
-/** Откуда пришли сведения: ссылка на попытку, запрос состояния или сообщение. */
+/** Откуда пришли сведения: ссылка на попытку, запрос состояния, сообщение или запуск сверки. */
 export type InfoOrigin =
   | { source: Extract<InfoSource, 'attempt'>; attemptId: string }
   | { source: Extract<InfoSource, 'status_query'>; statusQueryId: string }
-  | { source: Extract<InfoSource, 'message'>; messageId: string };
+  | { source: Extract<InfoSource, 'message'>; messageId: string }
+  | { source: Extract<InfoSource, 'reconciliation'>; reconciliationRunId: string };
 
 export interface ReceivedInfo {
   taskNumber: number;
@@ -66,6 +67,7 @@ export async function saveInfo(db: Kysely<DB>, entry: ReceivedInfo): Promise<voi
       attempt_id: origin.source === 'attempt' ? origin.attemptId : null,
       status_query_id: origin.source === 'status_query' ? origin.statusQueryId : null,
       message_id: origin.source === 'message' ? origin.messageId : null,
+      reconciliation_run_id: origin.source === 'reconciliation' ? origin.reconciliationRunId : null,
       seq: info.seq,
       kind: info.kind,
       payment_document: info.kind === 'result' ? info.paymentDocument : null,

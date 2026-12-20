@@ -15,6 +15,8 @@ import * as m0013 from './0013-razbor-nerazobrannyh.js';
 import * as m0014 from './0014-dejstvie-povtorit-sejchas.js';
 import * as m0015 from './0015-razbor-zapisi-ocheredi.js';
 import * as m0016 from './0016-ekran-zhurnala-dejstvij.js';
+import * as m0017 from './0017-sverka.js';
+import * as m0018 from './0018-dejstvie-sverka.js';
 
 /**
  * Все миграции по порядку. Имя задаёт порядок применения, поэтому начинается с номера.
@@ -37,4 +39,6 @@ export const migrations: Record<string, Migration> = {
   '0014-dejstvie-povtorit-sejchas': m0014,
   '0015-razbor-zapisi-ocheredi': m0015,
   '0016-ekran-zhurnala-dejstvij': m0016,
+  '0017-sverka': m0017,
+  '0018-dejstvie-sverka': m0018,
 };

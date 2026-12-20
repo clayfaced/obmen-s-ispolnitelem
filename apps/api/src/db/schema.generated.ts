@@ -9,7 +9,7 @@ export type AttemptOutcome = "attempt_expired" | "format_error" | "receipt" | "r
 
 export type AttemptTrigger = "resume" | "retry_now" | "system";
 
-export type AuditAction = "attempt" | "closed" | "message" | "receipt" | "rejection" | "replaced" | "resolved" | "result" | "resumed" | "retry_now" | "status_query" | "task_created";
+export type AuditAction = "attempt" | "closed" | "message" | "receipt" | "reconciliation" | "rejection" | "replaced" | "resolved" | "result" | "resumed" | "retry_now" | "status_query" | "task_created";
 
 export type AuditObject = "executor_message" | "queue_record" | "reconciliation_run" | "task";
 
@@ -45,6 +45,10 @@ export type MessageParseResult = "parsed" | "unknown_key" | "unparsed";
 
 export type QueueRecordKind = "after_close" | "contradiction" | "discrepancy";
 
+export type ReconciliationCategory = "applied" | "done_mismatch" | "executed_twice" | "match" | "receipt_missing" | "rejected_executed" | "unknown_operation";
+
+export type ReconciliationState = "completed" | "failed" | "running";
+
 export type StatusQueryInitiator = "operator" | "system";
 
 export type StatusQueryOutcome = "info_received" | "not_found" | "not_found_final" | "temporary_failure" | "unparsed";
@@ -79,6 +83,7 @@ export interface AuditLog {
   object: AuditObject;
   queue_record_id: Int8 | null;
   reason: string | null;
+  reconciliation_run_id: Int8 | null;
   summary: string;
   task_number: number | null;
   task_version: number | null;
@@ -93,6 +98,7 @@ export interface ExecutorInfo {
   payment_document: string | null;
   raw: Json;
   received_at: Timestamp;
+  reconciliation_run_id: Int8 | null;
   rejection_code: string | null;
   rejection_text: string | null;
   seq: number;
@@ -136,6 +142,34 @@ export interface Recipients {
   code: string;
   id: Generated<number>;
   name: string;
+}
+
+export interface ReconciliationMismatches {
+  category: ReconciliationCategory;
+  created_at: Timestamp;
+  critical: boolean;
+  description: string;
+  id: Generated<Int8>;
+  operation_key: string;
+  ours: Json | null;
+  run_id: Int8;
+  summary: string;
+  task_number: number | null;
+  theirs: Json | null;
+}
+
+export interface ReconciliationRuns {
+  error: string | null;
+  finished_at: Timestamp | null;
+  id: Generated<Int8>;
+  operation_count: number | null;
+  period_from: Timestamp;
+  period_to: Timestamp;
+  started_at: Timestamp;
+  started_by: number;
+  state: Generated<ReconciliationState>;
+  task_count: number | null;
+  totals: Json | null;
 }
 
 export interface Sessions {
@@ -214,6 +248,8 @@ export interface DB {
   executor_messages: ExecutorMessages;
   queue_records: QueueRecords;
   recipients: Recipients;
+  reconciliation_mismatches: ReconciliationMismatches;
+  reconciliation_runs: ReconciliationRuns;
   sessions: Sessions;
   status_queries: StatusQueries;
   tasks: Tasks;

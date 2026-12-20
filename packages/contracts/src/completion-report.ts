@@ -1,15 +1,7 @@
 import { z } from 'zod';
-import { withPeriodOrder } from './lists.js';
+import { requiredMomentSchema, withPeriodOrder } from './lists.js';
 import { recipientSchema } from './recipients.js';
 import { isoDateTimeSchema } from './tasks.js';
-
-/** Конец периода отчёта: момент с поясом; без него отчёта нет. */
-function periodEndSchema(missing: string, invalid: string) {
-  return z.iso.datetime({
-    offset: true,
-    error: (issue) => (issue.input === undefined ? missing : invalid),
-  });
-}
 
 /**
  * Параметры `GET /api/initiator/report`: период по времени исполнения, `from` включительно,
@@ -18,11 +10,14 @@ function periodEndSchema(missing: string, invalid: string) {
  */
 export const completionReportQuerySchema = withPeriodOrder(
   z.object({
-    from: periodEndSchema(
+    from: requiredMomentSchema(
       'Укажите начало периода',
       'Начало периода — дата и время ISO 8601 с поясом',
     ),
-    to: periodEndSchema('Укажите конец периода', 'Конец периода — дата и время ISO 8601 с поясом'),
+    to: requiredMomentSchema(
+      'Укажите конец периода',
+      'Конец периода — дата и время ISO 8601 с поясом',
+    ),
   }),
 );
 export type CompletionReportQuery = z.output<typeof completionReportQuerySchema>;

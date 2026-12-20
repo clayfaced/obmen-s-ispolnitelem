@@ -43,6 +43,17 @@ export {
   type OperatorAction,
 } from './actions.js';
 export {
+  DISCREPANCY_CATEGORIES,
+  RECONCILIATION_CATEGORIES,
+  RECONCILIATION_CATEGORY_LABELS,
+  reconcileOperation,
+  reconcileTask,
+  type ExecutorOperation,
+  type ReconciliationCategory,
+  type ReconciliationItem,
+  type TaskReconciliation,
+} from './reconciliation.js';
+export {
   STATE_REASON_RULES,
   stateReasons,
   type StateReasonEntry,

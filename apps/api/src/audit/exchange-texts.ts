@@ -6,7 +6,9 @@ import type {
   QueueRecordKind,
 } from '../db/schema.generated.js';
 import {
+  DISCREPANCY_CATEGORIES,
   type ExecutorInfo,
+  type ReconciliationCategory,
   type StatusQueryRecordedOutcome,
   type Verdict,
   VERDICT_LABELS,
@@ -160,3 +162,16 @@ export const QUEUE_RECORD_RESOLVED_SUMMARIES: Record<QueueRecordKind, string> = 
   after_close: 'Сведения после закрытия отмечены разобранными',
   discrepancy: 'Расхождение по сверке отмечено разобранным',
 };
+
+/**
+ * Итог сверки одной строкой для журнала действий: сколько совпало, применено и расхождений.
+ * Время и период в суть не входят: их интерфейс покажет в поясе браузера из записи запуска.
+ */
+export function reconciliationFinishedSummary(
+  totals: Readonly<Record<ReconciliationCategory, number>>,
+  critical: number,
+): string {
+  const discrepancies = DISCREPANCY_CATEGORIES.reduce((sum, category) => sum + totals[category], 0);
+  const criticalPart = critical > 0 ? `, из них критических ${critical}` : '';
+  return `Сверка завершена: совпадает ${totals.match}, применено автоматически ${totals.applied}, расхождений ${discrepancies}${criticalPart}`;
+}

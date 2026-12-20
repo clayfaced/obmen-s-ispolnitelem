@@ -67,6 +67,23 @@ export interface ActiveEmulatorFault {
   remaining: number | null;
 }
 
+/**
+ * Операция для импорта на пульт (ADR-0019): так проверка задаёт у исполнителя состояние, которого
+ * обменом не получить, — например, исполнение операции отклонённого у нас задания.
+ */
+export type ImportedOperation = {
+  operationKey: string;
+  recipient: { code: string; name: string };
+  amountKopecks: number;
+  purpose: string;
+  registeredAt: string;
+  attempts: [];
+} & (
+  | { state: 'accepted'; executeAt: string | null }
+  | { state: 'executed'; result: { paymentDocumentNumber: string; executedAt: string } }
+  | { state: 'rejected'; rejection: { code: string; message: string } }
+);
+
 /** API пульта эмулятора для проверок: один способ его звать. */
 export interface EmulatorConsole {
   /** Операция по ключу; `null` — эмулятор её не получал. */
@@ -78,6 +95,8 @@ export interface EmulatorConsole {
    * {@link EMULATOR_LIST_LIMIT}; `total` — сколько их всего.
    */
   findOperations(keyPart: string): Promise<{ total: number; items: EmulatorOperationSummary[] }>;
+  /** Импортирует операции; известные ключи пропускаются. */
+  importOperations(operations: ImportedOperation[]): Promise<void>;
   /** Включает сбой и возвращает его идентификатор. Сбой того же вида и области заменяется. */
   enableFault(fault: EmulatorFault): Promise<number>;
   /** Действующие сбои. */
@@ -114,6 +133,13 @@ export function emulatorConsole(executorUrl: string): EmulatorConsole {
       const query = new URLSearchParams({ key: keyPart, limit: String(EMULATOR_LIST_LIMIT) });
       const response = await ok(`/operations?${query.toString()}`);
       return (await response.json()) as { total: number; items: EmulatorOperationSummary[] };
+    },
+    async importOperations(operations) {
+      await ok('/operations/import', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ operations }),
+      });
     },
     async enableFault(fault) {
       const response = await ok('/faults', {

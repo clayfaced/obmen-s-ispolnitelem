@@ -2,12 +2,14 @@ import type {
   AuditAction,
   AuditObject,
   QueueReason,
+  ReconciliationCategory,
   TaskStatus,
   TechState,
   VERDICTS,
 } from '@obmen/contracts';
 import type {
   QueueReason as RulesQueueReason,
+  ReconciliationCategory as RulesReconciliationCategory,
   Status,
   TechState as RulesTechState,
   Verdict,
@@ -16,6 +18,7 @@ import type {
   AuditAction as DbAuditAction,
   AuditObject as DbAuditObject,
   InfoVerdict as DbVerdict,
+  ReconciliationCategory as DbReconciliationCategory,
   TaskStatus as DbTaskStatus,
   TechState as DbTechState,
 } from './schema.generated.js';
@@ -37,5 +40,7 @@ const sameEnums: [
   // Новый вид действия в БД — строка с подписью в `AUDIT_ACTION_LABELS` контрактов.
   SameValues<DbAuditAction, AuditAction>,
   SameValues<DbAuditObject, AuditObject>,
-] = [true, true, true, true, true, true, true, true, true];
+  SameValues<RulesReconciliationCategory, DbReconciliationCategory>,
+  SameValues<RulesReconciliationCategory, ReconciliationCategory>,
+] = [true, true, true, true, true, true, true, true, true, true, true];
 void sameEnums;

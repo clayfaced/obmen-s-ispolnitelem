@@ -69,6 +69,66 @@ paths:
         '503':
           $ref: '#/components/responses/Unavailable'
 
+  /v1/operations:
+    get:
+      operationId: listOperations
+      summary: Список операций за период
+      description: |
+        Операции, зарегистрированные в периоде, — для сверки (ADR-0009). По каждой операции —
+        состояние, как в запросе состояния, и счётчик исполнений.
+
+        Порядок — по времени регистрации, затем по ключу операции. Страницы идут по курсору:
+        `nextCursor` ответа передаётся в следующий запрос с тем же периодом. Операции,
+        зарегистрированные между запросами, не сдвигают страницы. Последняя страница —
+        `nextCursor: null`.
+      parameters:
+        - name: registeredFrom
+          in: query
+          required: true
+          description: Начало периода регистрации, включительно
+          schema:
+            type: string
+            format: date-time
+        - name: registeredTo
+          in: query
+          required: true
+          description: Конец периода регистрации, не включая. Позже начала
+          schema:
+            type: string
+            format: date-time
+        - name: cursor
+          in: query
+          required: false
+          description: '`nextCursor` предыдущей страницы; без него — первая страница'
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: Сколько операций на странице
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+      responses:
+        '200':
+          description: Страница операций
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationPage'
+        '400':
+          description: '`format_error`: параметры не разобраны или курсор не из этого списка'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
   /v1/operations/{operationKey}:
     get:
       operationId: getOperationState
@@ -271,6 +331,34 @@ components:
           anyOf:
             - $ref: '#/components/schemas/Rejection'
             - type: 'null'
+
+    OperationPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ListedOperation'
+        nextCursor:
+          description: Курсор следующей страницы; `null` — страница последняя
+          anyOf:
+            - type: string
+            - type: 'null'
+
+    ListedOperation:
+      description: Состояние операции и счётчик исполнений
+      allOf:
+        - $ref: '#/components/schemas/OperationState'
+        - type: object
+          required: [executionCount]
+          properties:
+            executionCount:
+              type: integer
+              minimum: 0
+              description: |
+                Сколько раз исполнитель исполнил операцию. Больше 1 — операция исполнена
+                повторно, выплата прошла больше одного раза
 
     Result:
       type: object
