@@ -76,7 +76,7 @@ export function CompletionReportPage() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2" role="search" aria-label="Фильтры">
           <PeriodPicker
-            label="Исполнено"
+            label="Время исполнения"
             placeholder="Период исполнения"
             clearable={false}
             value={search.period}
