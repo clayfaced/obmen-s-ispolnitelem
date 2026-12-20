@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Navigate, Route, Routes } from 'react-router';
+import { ActionJournalPage } from '@/pages/action-journal';
 import { CompletionReportPage } from '@/pages/completion-report';
 import { InitiatorTaskPage } from '@/pages/initiator-task';
 import { LoginPage } from '@/pages/login';
@@ -37,6 +38,7 @@ export function AppRoutes() {
         <Route path={routes.operator.tasks} element={<OperatorTasksPage />} />
         <Route path={routes.operator.task} element={<OperatorTaskPage />} />
         <Route path={routes.operator.unparsedMessages} element={<UnparsedMessagesPage />} />
+        <Route path={routes.operator.audit} element={<ActionJournalPage />} />
         <Route path="*" element={<Navigate to={routes.operator.queue} replace />} />
       </Route>
 
