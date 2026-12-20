@@ -43,6 +43,9 @@ const ours = {
   accepted: () => taskAfter(receipt(1)),
   done: () => taskAfter(receipt(1), result(2, 'ПП-0001')),
   rejected: () => taskAfter(rejection(1, 'сумма выше лимита', 'amount_over_limit')),
+  // Исполнитель принял задание, затем отказал.
+  rejectedAfterReceipt: () =>
+    taskAfter(receipt(1), rejection(2, 'сумма выше лимита', 'amount_over_limit')),
   closedWithoutReceipt: () => closed(taskAfter()),
   closedWithReceipt: () => closed(taskAfter(receipt(1))),
 };
@@ -81,6 +84,9 @@ describe('сверка задания с операцией исполнител
     ['done', 'rejected', ['done_mismatch']],
     ['done', 'executedOther', ['done_mismatch']],
     ['rejected', 'executed', ['rejected_executed']],
+    ['rejected', 'accepted', ['rejected_accepted']],
+    ['rejectedAfterReceipt', 'accepted', ['rejected_accepted']],
+    ['rejectedAfterReceipt', 'none', []],
     ['accepted', 'none', ['receipt_missing']],
     ['closedWithReceipt', 'none', ['receipt_missing']],
   ];
@@ -208,6 +214,7 @@ describe('сводка и описание расхождения: риск пе
     ],
     ['done', theirs.executedOther, 'Итог под сомнением · документы ПП-0001 и ПП-0002'],
     ['rejected', theirs.executed, 'Возможна двойная выплата · исполнено, документ ПП-0001'],
+    ['rejected', theirs.accepted, 'Возможна двойная выплата · у исполнителя принято, не исполнено'],
     ['accepted', null, 'Выплаты не будет · у исполнителя операции нет'],
     ['done', operation(result(2, 'ПП-0001'), 2), 'Двойная выплата · исполнено 2 раза'],
     ['done', operation(result(2, 'ПП-0001'), 5), 'Двойная выплата · исполнено 5 раз'],
@@ -223,6 +230,18 @@ describe('сводка и описание расхождения: риск пе
     expect(item?.description).toBe(
       'У нас «Отклонено» (сумма выше лимита), а исполнитель операцию исполнил (документ ПП-0001). Инициатор мог создать исправленное задание: выплата пройдёт дважды',
     );
+  });
+
+  it('у нас «Отклонено», у исполнителя принято: не критическое, описание предупреждает о двойной выплате', () => {
+    const { task, received } = ours.rejected();
+
+    const [item] = reconcileTask(task, theirs.accepted, received, ctx).items;
+
+    expect(item).toMatchObject({
+      critical: false,
+      description:
+        'У нас «Отклонено» (сумма выше лимита), а у исполнителя операция принята и не исполнена. Исполнитель может исполнить её позже, а инициатор мог создать исправленное задание: тогда выплата пройдёт дважды',
+    });
   });
 });
 
@@ -242,6 +261,7 @@ describe('отпечаток содержания расхождения: по �
       ['done', null],
       ['done', theirs.accepted],
       ['rejected', theirs.executed],
+      ['rejected', theirs.accepted],
       ['accepted', null],
       ['done', operation(result(2, 'ПП-0001'), 2)],
     ] as const) {
@@ -264,6 +284,8 @@ describe('отпечаток содержания расхождения: по �
       ...fingerprints('done', operation(result(2, 'ПП-0003'))),
       ...fingerprints('rejected', theirs.executed),
       ...fingerprints('rejected', theirs.executedOther),
+      // Принятая операция исполнилась — новое содержание: критическое расхождение.
+      ...fingerprints('rejected', theirs.accepted),
       ...fingerprints('accepted', null),
       ...reconcileOperation(theirs.accepted).map((i) => i.fingerprint),
       ...reconcileOperation(theirs.executed).map((i) => i.fingerprint),

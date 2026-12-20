@@ -24,7 +24,7 @@ interface Seeded {
  * Уровень 3 (ADR-0022): сверка по всем категориям на стенде с фоновым процессом и настоящим
  * эмулятором. Обычные случаи получаются обменом и сбоями пульта: потерянный результат —
  * «неразбираемое сообщение», двойное исполнение — «без защиты от повторов». Редкие состояния
- * (у нас «Отклонено», а исполнитель исполнил; у нас «Выполнено», а операции нет) задаются
+ * (у нас «Отклонено», а исполнитель исполнил или принял; у нас «Выполнено», а операции нет) задаются
  * заданием прямо в БД и импортом операции в эмулятор.
  */
 describe('Сверка с исполнителем по всем категориям', () => {
@@ -38,6 +38,7 @@ describe('Сверка с исполнителем по всем категор�
     | 'closedLostResult'
     | 'executedTwice'
     | 'rejectedExecuted'
+    | 'rejectedAccepted'
     | 'doneWithoutOperation'
     | 'doneNotExecuted'
     | 'receiptWithoutOperation'
@@ -85,6 +86,7 @@ describe('Сверка с исполнителем по всем категор�
     });
 
     cases.rejectedExecuted = await seed('rejected');
+    cases.rejectedAccepted = await seed('rejected');
     cases.doneWithoutOperation = await seed('done');
     cases.doneNotExecuted = await seed('done');
     cases.receiptWithoutOperation = await seed('accepted');
@@ -92,6 +94,7 @@ describe('Сверка с исполнителем по всем категор�
     foreignKey = randomUUID();
     await stand.emulatorConsole.importOperations([
       operation(cases.rejectedExecuted.key, 'executed'),
+      operation(cases.rejectedAccepted.key, 'accepted'),
       operation(cases.doneNotExecuted.key, 'accepted'),
       operation(foreignKey, 'executed'),
     ]);
@@ -181,12 +184,13 @@ describe('Сверка с исполнителем по всем категор�
       applied: 2 + (twiceApplied ? 1 : 0),
       done_mismatch: 2,
       rejected_executed: 1,
+      rejected_accepted: 1,
       receipt_missing: 1,
       unknown_operation: 1,
       executed_twice: 1,
       already_resolved: 0,
     };
-    expect(run).toMatchObject({ state: 'completed', taskCount: 9, operationCount: 7 });
+    expect(run).toMatchObject({ state: 'completed', taskCount: 10, operationCount: 8 });
     expect(run.totals).toEqual(expected);
 
     expect(categoriesOf(run, cases.matched.key)).toEqual([]);
@@ -198,6 +202,7 @@ describe('Сверка с исполнителем по всем категор�
       ['executed_twice', true],
     ]);
     expect(categoriesOf(run, cases.rejectedExecuted.key)).toEqual([['rejected_executed', true]]);
+    expect(categoriesOf(run, cases.rejectedAccepted.key)).toEqual([['rejected_accepted', false]]);
     expect(categoriesOf(run, cases.doneWithoutOperation.key)).toEqual([['done_mismatch', false]]);
     expect(categoriesOf(run, cases.doneNotExecuted.key)).toEqual([['done_mismatch', false]]);
     expect(categoriesOf(run, cases.receiptWithoutOperation.key)).toEqual([
@@ -250,6 +255,34 @@ describe('Сверка с исполнителем по всем категор�
         description: expect.stringContaining('(получено сверкой)') as string,
       }),
     ]);
+  });
+
+  it('у нас «Отклонено», у исполнителя принято: расхождение с предупреждением о двойной выплате, задание не меняется', async () => {
+    const { number, key } = cases.rejectedAccepted;
+    const mismatch = run.mismatches.find((m) => m.operationKey === key);
+
+    const card = await stand.operatorCard(number);
+    const initiatorCard = await stand.card(number);
+    const theirs = await stand.emulatorOperation(key);
+
+    expect(mismatch).toMatchObject({
+      critical: false,
+      categoryLabel: '«Отклонено», а исполнитель принял',
+      ours: { status: 'rejected' },
+      theirs: { state: 'accepted', executionCount: 0 },
+    });
+    expect(card).toMatchObject({ status: 'rejected', rejection: mismatch?.ours?.rejection });
+    expect(card.journal.filter((entry) => entry.type === 'info')).toEqual([]);
+    expect(card.queueRecords).toEqual([
+      expect.objectContaining({
+        kind: 'discrepancy',
+        critical: false,
+        summary: 'Возможна двойная выплата · у исполнителя принято, не исполнено',
+        reconciliationRun: expect.objectContaining({ id: run.id }) as unknown,
+      }),
+    ]);
+    expect(initiatorCard.status).toBe('rejected');
+    expect(theirs).toMatchObject({ state: 'accepted', executionCount: 0 });
   });
 
   it('в журнале: результат, применённый сверкой, — от Системы со ссылкой на запуск; запуск — от оператора', async () => {

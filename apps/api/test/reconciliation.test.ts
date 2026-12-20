@@ -203,6 +203,7 @@ describe('Сверка: запуск и страница запуска', () => 
       applied: 0,
       done_mismatch: 0,
       rejected_executed: 0,
+      rejected_accepted: 0,
       receipt_missing: 0,
       unknown_operation: 0,
       executed_twice: 0,
