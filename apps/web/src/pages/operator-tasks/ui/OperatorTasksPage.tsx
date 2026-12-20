@@ -1,5 +1,6 @@
 import { type OperatorTaskListItem, TECH_STATE_LABELS, TECH_STATES } from '@obmen/contracts';
 import { useQuery } from '@tanstack/react-query';
+import { SquareCheckIcon, SquareIcon } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { TaskStatusFilter } from '@/entities/task';
 import { operatorTaskPath } from '@/shared/config/routes';
@@ -27,6 +28,7 @@ import {
 } from '../model/operator-tasks-search';
 import { InitiatorFilter } from './InitiatorFilter';
 import { operatorTasksColumns } from './operator-tasks-columns';
+import { RowLinks } from './RowLinks';
 
 const NO_ROWS: OperatorTaskListItem[] = [];
 
@@ -40,6 +42,8 @@ const TECH_STATE_ITEMS = TECH_STATES.map((state) => ({
 /**
  * «Все задания» оператора: любое задание из всех инициаторов. Страницы, сортировка и фильтры
  * выполняются на сервере; их состояние лежит в адресе страницы. Список опрашивается раз в 5 с.
+ * По образцу очереди (вариант C): фильтры панелью над плотной таблицей (DESIGN.md, Layout),
+ * щелчок по строке и Enter открывают карточку, у таблицы одна остановка Tab ({@link RowLinks}).
  */
 export function OperatorTasksPage() {
   const navigate = useNavigate();
@@ -55,10 +59,11 @@ export function OperatorTasksPage() {
     getRowId: rowId,
     ...useServerTablePaging(search, update, total),
   });
+  const rowIds = table.getRowModel().rows.map((row) => row.id);
 
   const filtered = hasFilters(search);
   const resetButton = (
-    <Button variant="outline" onClick={() => setFilters(NO_FILTERS)}>
+    <Button variant="secondary" onClick={() => setFilters(NO_FILTERS)}>
       Сбросить фильтры
     </Button>
   );
@@ -66,7 +71,7 @@ export function OperatorTasksPage() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <h1 className="text-xl font-semibold">Все задания</h1>
+        <h1 className="type-page-title font-semibold">Все задания</h1>
         {apiQuery !== null && tasks.isRefetchError && (
           <StaleDataNotice error={tasks.error} updatedAt={tasks.dataUpdatedAt} />
         )}
@@ -107,11 +112,18 @@ export function OperatorTasksPage() {
           value={search.period}
           onValueChange={(period) => setFilters({ period })}
         />
+        {/* Включённый фильтр — не только фоном: галочка и рамка, как у инициатора (F36). */}
         <Toggle
           variant="outline"
           pressed={search.closedByOperator}
           onPressedChange={(closedByOperator) => setFilters({ closedByOperator })}
+          className="bg-card aria-pressed:border-foreground/50"
         >
+          {search.closedByOperator ? (
+            <SquareCheckIcon data-icon="inline-start" aria-hidden />
+          ) : (
+            <SquareIcon data-icon="inline-start" aria-hidden />
+          )}
           Закрыто оператором
         </Toggle>
         {filtered && (
@@ -122,7 +134,7 @@ export function OperatorTasksPage() {
       </div>
 
       {apiQuery === null ? (
-        <Empty className="border">
+        <Empty className="border bg-card">
           <EmptyHeader>
             <EmptyTitle>Не номер и не ключ операции</EmptyTitle>
             <EmptyDescription>
@@ -134,21 +146,23 @@ export function OperatorTasksPage() {
         <ApiErrorAlert error={tasks.error} onRetry={() => void tasks.refetch()} />
       ) : (
         <>
-          <ServerTable
-            table={table}
-            label="Все задания"
-            loading={tasks.isPending}
-            pending={tasks.isPlaceholderData}
-            onRowClick={(task) => void navigate(operatorTaskPath(task.number))}
-            empty={
-              <Empty>
-                <EmptyHeader>
-                  <EmptyTitle>{filtered ? 'Ничего не найдено' : 'Заданий пока нет'}</EmptyTitle>
-                </EmptyHeader>
-                {filtered && <EmptyContent>{resetButton}</EmptyContent>}
-              </Empty>
-            }
-          />
+          <RowLinks rowIds={rowIds}>
+            <ServerTable
+              table={table}
+              label="Все задания"
+              loading={tasks.isPending}
+              pending={tasks.isPlaceholderData}
+              onRowClick={(task) => void navigate(operatorTaskPath(task.number))}
+              empty={
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyTitle>{filtered ? 'Ничего не найдено' : 'Заданий пока нет'}</EmptyTitle>
+                  </EmptyHeader>
+                  {filtered && <EmptyContent>{resetButton}</EmptyContent>}
+                </Empty>
+              }
+            />
+          </RowLinks>
           {total !== undefined && total > 0 && (
             <ServerTablePagination table={table} total={total} />
           )}

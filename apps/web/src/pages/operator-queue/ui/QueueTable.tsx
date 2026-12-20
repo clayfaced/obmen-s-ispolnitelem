@@ -167,12 +167,12 @@ export function QueueTable({
       <Table aria-label={label} aria-describedby={captionId} className="min-w-[48rem] table-fixed">
         <TableHeader>
           {table.getHeaderGroups().map((group) => (
-            <TableRow key={group.id} className="bg-muted/40 hover:bg-muted/40">
+            <TableRow key={group.id} className="hover:bg-transparent">
               {group.headers.map((header) => (
                 <TableHead
                   key={header.id}
                   aria-sort={ariaSort(header.column.getIsSorted())}
-                  className={cn('text-xs text-muted-foreground', COLUMN_CLASS[header.column.id])}
+                  className={COLUMN_CLASS[header.column.id]}
                 >
                   {header.column.id === 'action' ? (
                     <span className="sr-only">Действие или риск</span>
@@ -181,7 +181,6 @@ export function QueueTable({
                       sorted={header.column.getIsSorted()}
                       end={header.column.id === 'amount' || header.column.id === 'age'}
                       onClick={header.column.getToggleSortingHandler()}
-                      className="text-xs text-muted-foreground"
                     >
                       {header.column.columnDef.header as string}
                     </SortButton>
@@ -214,28 +213,29 @@ export function QueueTable({
                   if (isOwnClick(event)) onOpen(row);
                 }}
                 className={cn(
-                  // Рамка у строки таблицы не рисуется: выбранная строка — фоном и полосой слева.
-                  'group/row align-top outline-none focus-visible:bg-muted',
+                  // Рамка у строки таблицы не рисуется: выбранная строка — фоном и полосой слева
+                  // (полосу у первой ячейки рисует `Table`).
+                  'align-top focus-visible:bg-muted',
                   rowPath(row) !== null && 'cursor-pointer',
                   row.departed && 'text-muted-foreground opacity-60',
                 )}
               >
-                <TableCell className="py-2.5 font-medium tabular-nums group-focus-visible/row:shadow-[inset_3px_0_0_var(--color-foreground)]">
+                <TableCell className="font-medium">
                   <NumberCell row={row} linkState={linkState} onLeave={onLeave} />
                 </TableCell>
-                <TableCell className="py-2.5 whitespace-normal">
+                <TableCell className="whitespace-normal">
                   <RecipientCell row={row} showReason={showReason} now={now} active={active} />
                 </TableCell>
-                <TableCell className="py-2.5 text-right tabular-nums">
+                <TableCell className="text-right">
                   {row.item.task !== null && formatAmount(row.item.task.amountKopecks)}
                 </TableCell>
-                <TableCell className="py-2.5 whitespace-normal">
+                <TableCell className="whitespace-normal">
                   <StatusCell row={row} />
                 </TableCell>
-                <TableCell className="py-2.5 text-right whitespace-nowrap tabular-nums max-xl:hidden">
+                <TableCell className="text-right max-xl:hidden">
                   <QueueAge since={row.item.since} now={now} focusable={active} />
                 </TableCell>
-                <TableCell className="py-2 whitespace-normal">
+                <TableCell className="whitespace-normal">
                   {row.item.records.length > 0 ? (
                     <RiskSummary
                       records={row.item.records}
@@ -277,7 +277,7 @@ function NumberCell({
   const { task } = row.item;
   const label = task === null ? 'нет задания' : formatTaskNumber(task.number);
   if (path === null) {
-    return <span className="text-xs font-normal text-muted-foreground">{label}</span>;
+    return <span className="type-table-secondary font-normal text-muted-foreground">{label}</span>;
   }
   return (
     <Link
@@ -287,7 +287,7 @@ function NumberCell({
       onClick={onLeave}
       className={cn(
         'underline-offset-4 hover:underline',
-        task === null && 'text-xs font-normal text-muted-foreground',
+        task === null && 'type-table-secondary font-normal text-muted-foreground',
       )}
     >
       {label}
@@ -317,18 +317,18 @@ function RecipientCell({
           {task.recipient.name}
         </span>
       ) : (
-        <span className="font-mono text-xs break-all" title="Ключ операции">
+        <span className="type-table-secondary font-mono break-all" title="Ключ операции">
           {operationKey}
         </span>
       )}
-      <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+      <span className="type-table-secondary flex flex-wrap items-center gap-x-1.5 text-muted-foreground">
         {showReason && (
           <span className="inline-flex items-center gap-1.5">
             <ReasonIcon className="size-3.5 shrink-0" aria-hidden />
             {row.reasonLabel}
           </span>
         )}
-        <span className="tabular-nums xl:hidden">
+        <span className="xl:hidden">
           {showReason && '· '}
           <QueueAge since={row.item.since} now={now} focusable={active} />
         </span>
@@ -357,7 +357,9 @@ function StatusCell({ row }: { row: ShownRow }) {
         {task.statusLabel}
       </span>
       {showTechState && (
-        <span className="pl-3.5 text-xs text-muted-foreground">{task.techStateLabel}</span>
+        <span className="type-table-secondary pl-3.5 text-muted-foreground">
+          {task.techStateLabel}
+        </span>
       )}
     </div>
   );
@@ -373,7 +375,7 @@ function QueueAge({ since, now, focusable }: { since: string; now: number; focus
       <time
         dateTime={since}
         tabIndex={focusable ? 0 : -1}
-        className="rounded-sm outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-foreground"
+        className="rounded-sm tabular-nums outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         {formatDuration(since, now)}
       </time>
@@ -443,7 +445,7 @@ function RiskSummary({
 }
 
 /**
- * Быстрое действие у причин, которые уходят сами (F9, F27): лёгкая кнопка с доступностью
+ * Быстрое действие у причин, которые уходят сами (F9, F27): маленькая второстепенная кнопка с доступностью
  * от API. Итог — второй строкой на несколько секунд (F8), и у строки, которая уже ушла
  * из очереди: кнопки у неё нет, итог остаётся.
  */
@@ -466,8 +468,9 @@ function QuickActionCell({
   return (
     <div className="flex flex-col items-start gap-0.5">
       {!row.departed && (
+        // Второстепенная кнопка (DESIGN.md): синее — то, что нажимается, и в плотной строке.
         <ActionButton
-          variant="ghost"
+          variant="secondary"
           size="sm"
           unavailableReason={quickAction.reason}
           tabIndex={focusable ? 0 : -1}
@@ -483,8 +486,9 @@ function QuickActionCell({
         <span
           aria-hidden
           className={cn(
-            'flex items-start gap-1 px-2.5 text-xs transition-opacity duration-200 ease-out starting:opacity-0',
-            state.ok ? 'text-muted-foreground' : 'text-destructive',
+            'type-table-secondary flex items-start gap-1 px-2.5 transition-opacity duration-200 ease-out starting:opacity-0',
+            // Текст красным — только чернилами исхода (DESIGN.md): красный значка для текста бледен.
+            state.ok ? 'text-muted-foreground' : 'text-destructive-ink',
           )}
         >
           {state.ok ? (

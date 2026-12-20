@@ -43,7 +43,7 @@ export function TaskActions({
     return (
       <ActionButton
         key={availability.action}
-        variant={availability.action === primary ? 'default' : 'outline'}
+        variant={availability.action === primary ? 'default' : 'secondary'}
         className="w-full justify-start"
         unavailableReason={availability.reason}
         aria-busy={handler.pending || undefined}
@@ -62,7 +62,7 @@ export function TaskActions({
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
-      <h2 id={headingId} className="font-semibold">
+      <h2 id={headingId} className="type-section-title font-semibold">
         Действия
       </h2>
       {ordinary.map(button)}

@@ -2,6 +2,7 @@ import type { OpenQueueRecord, OperatorTaskCard } from '@obmen/contracts';
 import { InfoIcon, ListTreeIcon, TriangleAlertIcon } from 'lucide-react';
 import { useId } from 'react';
 import { ResolveInPlace } from '@/features/operator-action';
+import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { IconHint } from '@/shared/ui/icon-hint';
@@ -37,31 +38,39 @@ export function AttentionBlock({
 }) {
   const headingId = useId();
   return (
-    <section
+    // Блок внимания (DESIGN.md): янтарный тон 5 %, значок слева, заголовок тёмным янтарным.
+    // Это раздел страницы, а не сообщение: роль `alert` заменена разделом с заголовком.
+    <Alert
+      variant="warning"
+      role="region"
       aria-labelledby={headingId}
-      className="flex flex-col gap-3 rounded-lg border border-warning/50 bg-warning/5 p-3"
+      className="gap-y-2 *:[svg]:translate-y-1"
     >
-      <h2 id={headingId} className="flex items-center gap-2 font-semibold">
-        <TriangleAlertIcon className="size-4 text-warning" aria-hidden />
-        Требует разбора
-      </h2>
-      <ul className="flex flex-col gap-3">
-        {task.queueRecords.map((record) => (
-          <li
-            key={record.id}
-            className="flex flex-col gap-1.5 border-t pt-3 first:border-t-0 first:pt-0"
-          >
-            <AttentionRecord
-              task={task}
-              record={record}
-              resolve={resolve}
-              resolving={resolving}
-              onShowInJournal={onShowInJournal}
-            />
-          </li>
-        ))}
-      </ul>
-    </section>
+      <TriangleAlertIcon aria-hidden />
+      <AlertTitle>
+        <h2 id={headingId} className="type-section-title">
+          Требует разбора
+        </h2>
+      </AlertTitle>
+      <AlertDescription className="text-pretty [&_p:not(:last-child)]:mb-0">
+        <ul className="flex flex-col gap-3">
+          {task.queueRecords.map((record) => (
+            <li
+              key={record.id}
+              className="flex flex-col gap-1.5 border-t border-warning/30 pt-3 first:border-t-0 first:pt-0"
+            >
+              <AttentionRecord
+                task={task}
+                record={record}
+                resolve={resolve}
+                resolving={resolving}
+                onShowInJournal={onShowInJournal}
+              />
+            </li>
+          ))}
+        </ul>
+      </AlertDescription>
+    </Alert>
   );
 }
 
@@ -91,7 +100,7 @@ function AttentionRecord({
         )}
         {record.summary}
       </p>
-      <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+      <p className="type-table-secondary flex flex-wrap items-center gap-x-1.5">
         <span>{record.kindLabel}</span>
         <span aria-hidden>·</span>
         <Moment at={record.createdAt} />
@@ -99,35 +108,34 @@ function AttentionRecord({
       </p>
       {record.reconciliationRun !== null && (
         // Расхождение целиком — обе стороны, как их увидела сверка, — на странице запуска.
-        <p className="text-xs text-muted-foreground">
+        <p className="type-table-secondary">
           <RunRef
             run={record.reconciliationRun}
             to={reconciliationRecordPath(record.reconciliationRun.id, record.id)}
           />
         </p>
       )}
-      {journalKeys.length > 0 && (
-        <Button
-          variant="link"
-          size="sm"
-          className="h-auto w-fit px-0"
-          onClick={() => onShowInJournal(journalKeys)}
-        >
-          <ListTreeIcon data-icon="inline-start" aria-hidden />
-          Показать в журнале
-        </Button>
-      )}
-      {availability !== undefined && (
-        <ResolveInPlace
-          resolving={resolving.id === record.id}
-          pending={resolve.pending}
-          label={availability.label}
-          unavailableReason={availability.reason}
-          onStart={() => resolving.change(record.id)}
-          onSubmit={(comment) => resolve.run(record.id, comment)}
-          onCancel={() => resolving.change(null)}
-        />
-      )}
+      {/* Обе кнопки записи — второстепенные (DESIGN.md), строкой; форма разбора — на всю ширину (F4). */}
+      <div className="mt-0.5 flex flex-wrap gap-2">
+        {journalKeys.length > 0 && (
+          <Button variant="secondary" size="sm" onClick={() => onShowInJournal(journalKeys)}>
+            <ListTreeIcon data-icon="inline-start" aria-hidden />
+            Показать в журнале
+          </Button>
+        )}
+        {availability !== undefined && (
+          <ResolveInPlace
+            resolving={resolving.id === record.id}
+            pending={resolve.pending}
+            label={availability.label}
+            unavailableReason={availability.reason}
+            formClassName="w-full"
+            onStart={() => resolving.change(record.id)}
+            onSubmit={(comment) => resolve.run(record.id, comment)}
+            onCancel={() => resolving.change(null)}
+          />
+        )}
+      </div>
     </>
   );
 }
