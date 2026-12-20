@@ -56,7 +56,7 @@ export function ActionOutcome({
         <Alert variant="warning" className={APPEAR}>
           <TriangleAlertIcon />
           <AlertTitle>Задание изменилось, действие не выполнено</AlertTitle>
-          <AlertDescription className="flex flex-col gap-1.5 [&_p:not(:last-child)]:mb-0">
+          <AlertDescription className="flex flex-col gap-1.5 text-pretty [&_p:not(:last-child)]:mb-0">
             {outcome.changes.length > 0 && (
               <>
                 <p>Пока вы решали:</p>

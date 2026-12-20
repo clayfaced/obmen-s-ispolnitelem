@@ -112,7 +112,7 @@ function TaskCard({
   });
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <TaskHeader
         task={task}
         visit={visit}
