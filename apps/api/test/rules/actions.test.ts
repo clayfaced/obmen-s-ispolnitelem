@@ -58,7 +58,7 @@ describe('доступность действий оператора (ADR-0016)'
     for (const [tech, task] of Object.entries(samples)) expect(techStateOf(task)).toBe(tech);
   });
 
-  // Таблица спецификации: да / нет по техническим состояниям.
+  // Доступность действий по техническим состояниям: да / нет.
   const table: Record<Exclude<OperatorActionKind, 'resolve'>, Record<TechState, boolean>> = {
     retry_now: {
       awaiting_attempt: true,

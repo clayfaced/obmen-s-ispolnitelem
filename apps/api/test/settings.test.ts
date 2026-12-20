@@ -7,7 +7,7 @@ const required = {
 };
 
 describe('Настройки', () => {
-  it('профиль «демо» берёт пороги из таблицы спецификации', () => {
+  it('профиль «демо»: пороги для показа за минуты', () => {
     const settings = loadSettings({ ...required, APP_PROFILE: 'demo' });
 
     expect(settings.profile).toBe('demo');
@@ -23,7 +23,7 @@ describe('Настройки', () => {
     });
   });
 
-  it('профиль «рабочий» берёт пороги из таблицы спецификации', () => {
+  it('профиль «рабочий»: пороги для эксплуатации', () => {
     const settings = loadSettings({ ...required, APP_PROFILE: 'production' });
 
     expect(settings.profile).toBe('production');

@@ -63,7 +63,7 @@ const theirs = {
   rejectedLater: operation(rejection(2, 'счёт получателя закрыт')),
 };
 
-describe('сверка задания с операцией исполнителя: категории (спецификация, «Сверка»)', () => {
+describe('сверка задания с операцией исполнителя: категории (ADR-0009)', () => {
   const cases: Array<[keyof typeof ours, keyof typeof theirs, string[]]> = [
     // у нас, у исполнителя, категории несовпадений (пусто — совпадает)
     ['sending', 'none', []],

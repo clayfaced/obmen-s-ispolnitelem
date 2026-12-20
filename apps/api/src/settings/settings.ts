@@ -48,7 +48,7 @@ export interface Settings {
   };
 }
 
-/** Значения профилей — ADR-0016 и спецификация, раздел «Настройки и профили». */
+/** Значения порогов двух профилей (ADR-0016): «демо» — для показа за минуты, «рабочий» — для эксплуатации. */
 const PROFILE_THRESHOLDS: Record<Profile, Thresholds> = {
   demo: {
     retryPauseMinSeconds: 2,

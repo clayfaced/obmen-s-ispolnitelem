@@ -5,7 +5,7 @@ import { statusOf } from './status.js';
 import { rejectionPhrase } from './phrase.js';
 
 /**
- * Категории сверки (спецификация, «Сверка»; ADR-0009, ADR-0016). Порядок — порядок итогов
+ * Категории сверки (ADR-0009, ADR-0016). Порядок — порядок итогов
  * запуска; значения годятся для enum PostgreSQL.
  */
 export const RECONCILIATION_CATEGORIES = [
@@ -120,8 +120,8 @@ function ourFact(task: TaskRules): string {
 
 /**
  * Расхождение, которое оператор уже отметил разобранным, а его содержание (отпечаток)
- * не изменилось: повторная сверка только считает его — записи очереди нет (спецификация,
- * «Сверка»). Критичности нет: решение по нему уже принято.
+ * не изменилось: повторная сверка только считает его — записи очереди нет (ADR-0009).
+ * Критичности нет: решение по нему уже принято.
  */
 export function alreadyResolved(item: ReconciliationItem): ReconciliationItem {
   return { ...item, category: 'already_resolved', critical: false };

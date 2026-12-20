@@ -6,7 +6,7 @@
 export * from './model.js';
 export { statusOf, techStateOf } from './status.js';
 export { createTask } from './task.js';
-export { afterColon, rejectionPhrase } from './phrase.js';
+export { afterColon } from './phrase.js';
 export {
   addSeconds,
   type Decision,
