@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { apiErrorSchema } from '@obmen/contracts';
+import { apiErrorSchema, unparsedMessageListSchema } from '@obmen/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Database } from '../src/db/database.js';
 import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
@@ -16,9 +16,9 @@ interface SendOptions {
 /**
  * Уровень 2: входящие сообщения исполнителя (ADR-0006, ADR-0018) на настоящем PostgreSQL.
  * Фонового процесса нет: задание движется только сообщениями. Итог виден в карточке инициатора,
- * вердикты сведений, записи очереди и неразобранные сообщения задания — в карточке оператора.
- * Из БД проверки читают только то, чего API ещё не отдаёт: журнал действий и сообщения без
- * задания (экраны «Журнал действий» и «Неразобранные сообщения»).
+ * вердикты сведений, записи очереди и неразобранные сообщения задания — в карточке оператора,
+ * неразобранные без задания — на экране «Неразобранные сообщения». Из БД проверки читают только
+ * то, чего API не отдаёт: журнал действий (экран — тикет 25) и все сохранённые сообщения.
  */
 describe('Входящие сообщения исполнителя', () => {
   let stand: ExchangeStand;
@@ -107,7 +107,23 @@ describe('Входящие сообщения исполнителя', () => {
     return rows.map((row) => row.summary);
   }
 
-  /** Все сохранённые сообщения, и без задания тоже: списка неразобранных API ещё не отдаёт. */
+  /** Последнее неразобранное сообщение — первое на экране «Неразобранные сообщения». */
+  async function lastUnparsed() {
+    const response = await http(stand.api.app)
+      .get('/api/operator/unparsed-messages?state=all')
+      .set('Cookie', stand.operator);
+    const [last] = unparsedMessageListSchema.parse(response.body).items;
+    return (
+      last && {
+        body: last.body,
+        operationKey: last.operationKey,
+        taskNumber: last.taskNumber,
+        parseResult: last.parseResult,
+      }
+    );
+  }
+
+  /** Все сохранённые сообщения, и разобранные тоже: их экран неразобранных не показывает. */
   function storedMessages() {
     return db
       .selectFrom('executor_messages')
@@ -306,11 +322,11 @@ describe('Входящие сообщения исполнителя', () => {
         expect(await messageJournal(number)).toEqual(['Сообщение исполнителя: не разобрано']);
       } else {
         expect(await unparsedMessages(number)).toEqual([]);
-        expect((await storedMessages()).at(-1)).toEqual({
+        expect(await lastUnparsed()).toEqual({
           body,
-          operation_key: null,
-          task_number: null,
-          parse_result: 'unparsed',
+          operationKey: null,
+          taskNumber: null,
+          parseResult: 'unparsed',
         });
       }
     },
@@ -341,11 +357,11 @@ describe('Входящие сообщения исполнителя', () => {
     const response = await send(body);
 
     expect(response.status).toBe(204);
-    expect((await storedMessages()).at(-1)).toEqual({
+    expect(await lastUnparsed()).toEqual({
       body,
-      operation_key: key,
-      task_number: null,
-      parse_result: 'unknown_key',
+      operationKey: key,
+      taskNumber: null,
+      parseResult: 'unknown_key',
     });
     const journal = await db
       .selectFrom('audit_log')
