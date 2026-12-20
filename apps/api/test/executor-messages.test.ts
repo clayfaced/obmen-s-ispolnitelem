@@ -23,9 +23,10 @@ interface SendOptions {
 
 /**
  * Уровень 2: входящие сообщения исполнителя (ADR-0006, ADR-0018) на настоящем PostgreSQL.
- * Фонового процесса нет: задание движется только сообщениями. Итог виден в карточке инициатора;
- * исходный вид сообщений и вердикты сведений проверки читают из БД, пока нет карточки оператора
- * и экрана неразобранных сообщений.
+ * Фонового процесса нет: задание движется только сообщениями. Итог виден в карточке инициатора,
+ * вердикты сведений, записи очереди и неразобранные сообщения задания — в карточке оператора.
+ * Из БД проверки читают только то, чего API ещё не отдаёт: журнал действий и сообщения без
+ * задания (экраны «Журнал действий» и «Неразобранные сообщения»).
  */
 describe('Входящие сообщения исполнителя', () => {
   let api: TestApi;
@@ -63,12 +64,7 @@ describe('Входящие сообщения исполнителя', () => {
       });
     expect(response.status).toBe(201);
     const number = initiatorTaskCardSchema.parse(response.body).number;
-    const row = await db
-      .selectFrom('tasks')
-      .select('operation_key')
-      .where('number', '=', number)
-      .executeTakeFirstOrThrow();
-    return { number, key: row.operation_key };
+    return { number, key: (await operatorCard(number)).operationKey };
   }
 
   async function card(number: number): Promise<InitiatorTaskCard> {
@@ -119,17 +115,22 @@ describe('Входящие сообщения исполнителя', () => {
     });
 
   /** Сведения из сообщений по заданию с вердиктами — журнал обмена карточки оператора. */
-  function messageInfo(taskNumber: number) {
-    return db
-      .selectFrom('executor_info')
-      .select(['kind', 'seq', 'verdict'])
-      .where('task_number', '=', taskNumber)
-      .where('source', '=', 'message')
-      .orderBy('id')
-      .execute();
+  async function messageInfo(taskNumber: number) {
+    return (await operatorCard(taskNumber)).journal.flatMap((entry) =>
+      entry.type === 'info' && entry.source === 'message'
+        ? [{ kind: entry.kind, seq: entry.seq, verdict: entry.verdict }]
+        : [],
+    );
   }
 
-  /** Записи журнала действий о сообщениях по заданию. */
+  /** Неразобранные сообщения задания — журнал обмена карточки оператора. */
+  async function unparsedMessages(taskNumber: number) {
+    return (await operatorCard(taskNumber)).journal.flatMap((entry) =>
+      entry.type === 'message' ? [{ body: entry.body, parseResult: entry.parseResult }] : [],
+    );
+  }
+
+  /** Записи журнала действий о сообщениях по заданию: журнал действий API ещё не отдаёт. */
   async function messageJournal(taskNumber: number) {
     const rows = await db
       .selectFrom('audit_log')
@@ -142,6 +143,7 @@ describe('Входящие сообщения исполнителя', () => {
     return rows.map((row) => row.summary);
   }
 
+  /** Все сохранённые сообщения, и без задания тоже: списка неразобранных API ещё не отдаёт. */
   function storedMessages() {
     return db
       .selectFrom('executor_messages')
@@ -260,12 +262,9 @@ describe('Входящие сообщения исполнителя', () => {
     expect(after.status).toBe('done');
     expect(after.result).toEqual(before.result);
     expect(after.timeline).toEqual(before.timeline);
-    const queue = await db
-      .selectFrom('queue_records')
-      .select(['kind', 'resolved_at'])
-      .where('task_number', '=', number)
-      .execute();
-    expect(queue).toEqual([{ kind: 'contradiction', resolved_at: null }]);
+    expect((await operatorCard(number)).queueRecords.map((record) => record.kind)).toEqual([
+      'contradiction',
+    ]);
     expect((await messageJournal(number)).at(-1)).toBe('Сообщение № 3: отказ — противоречие');
   });
 
@@ -322,7 +321,7 @@ describe('Входящие сообщения исполнителя', () => {
   ];
 
   it.each(garbage)(
-    'мусор ($name) — 204, сохранён в исходном виде как «не разобрано», задание не меняется',
+    'неразобранное ($name) — 204, сохранено в исходном виде как «не разобрано», задание не меняется',
     async ({ body: template, contentType, keyFound }) => {
       const { number, key } = await newTask();
       const body = template.replace('{key}', key);
@@ -331,16 +330,19 @@ describe('Входящие сообщения исполнителя', () => {
       const response = await send(body, { contentType });
 
       expect(response.status).toBe(204);
-      expect((await storedMessages()).at(-1)).toEqual({
-        body,
-        operation_key: keyFound ? key : null,
-        task_number: keyFound ? number : null,
-        parse_result: 'unparsed',
-      });
       expect(await card(number)).toEqual(before);
       expect(await messageInfo(number)).toEqual([]);
       if (keyFound) {
+        expect(await unparsedMessages(number)).toEqual([{ body, parseResult: 'unparsed' }]);
         expect(await messageJournal(number)).toEqual(['Сообщение исполнителя: не разобрано']);
+      } else {
+        expect(await unparsedMessages(number)).toEqual([]);
+        expect((await storedMessages()).at(-1)).toEqual({
+          body,
+          operation_key: null,
+          task_number: null,
+          parse_result: 'unparsed',
+        });
       }
     },
   );
@@ -354,9 +356,7 @@ describe('Входящие сообщения исполнителя', () => {
     const response = await send(body, { contentType: 'text/plain' });
 
     expect(response.status).toBe(204);
-    const messages = (await operatorCard(number)).journal.flatMap((entry) =>
-      entry.type === 'message' ? [entry] : [],
-    );
+    const messages = await unparsedMessages(number);
     expect(messages).toHaveLength(1);
     expect(messages[0]?.parseResult).toBe('unparsed');
     expect(messages[0]?.body.startsWith(head + 'xxx')).toBe(true);

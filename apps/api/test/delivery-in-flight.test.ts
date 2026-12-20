@@ -91,13 +91,13 @@ describe('Пока обмен в пути', () => {
     });
   }
 
-  function attempts(taskNumber: number) {
-    return stand.db
-      .selectFrom('attempts')
-      .select(['attempt_number', 'trigger', 'outcome'])
-      .where('task_number', '=', taskNumber)
-      .orderBy('attempt_number')
-      .execute();
+  /** Попытки задания из журнала обмена карточки оператора. */
+  async function attempts(taskNumber: number) {
+    return (await stand.operatorCard(taskNumber)).journal.flatMap((entry) =>
+      entry.type === 'attempt'
+        ? [{ attempt_number: entry.attemptNumber, trigger: entry.trigger, outcome: entry.outcome }]
+        : [],
+    );
   }
 
   it('оператор закрыл задание, пока попытка в пути: сбой не планирует новую попытку, дальше идут запросы состояния', async () => {
@@ -145,17 +145,12 @@ describe('Пока обмен в пути', () => {
         ]),
       UNTIL,
     );
-    const card = await stand.card(task.number);
-    expect(card.status).toBe('closed');
-    expect(card.timeline.map((entry) => entry.text)).toContainEqual([
+    expect((await stand.card(task.number)).timeline.map((entry) => entry.text)).toContainEqual([
       'Исполнитель принял задание уже после закрытия. Результата пока нет',
     ]);
-    const records = await stand.db
-      .selectFrom('queue_records')
-      .select(['kind', 'operation_key', 'resolved_at'])
-      .where('task_number', '=', task.number)
-      .execute();
-    expect(records).toEqual([{ kind: 'after_close', operation_key: task.key, resolved_at: null }]);
+    const card = await stand.operatorCard(task.number);
+    expect(card.status).toBe('closed');
+    expect(card.queueRecords.map((record) => record.kind)).toEqual(['after_close']);
   });
 
   it('оператор нажал «Повторить сейчас», пока попытка в пути: после сбоя следующая попытка идёт сразу, а не через паузу', async () => {
@@ -182,14 +177,11 @@ describe('Пока обмен в пути', () => {
       { attempt_number: 2, trigger: 'retry_now', outcome: 'receipt' },
     ]);
     // Вторая попытка начата раньше, чем истекла бы пауза автоповтора после сбоя первой.
-    const [failed, next] = await stand.db
-      .selectFrom('attempts')
-      .select(['started_at', 'outcome_at'])
-      .where('task_number', '=', task.number)
-      .orderBy('attempt_number')
-      .execute();
-    expect(next!.started_at.getTime()).toBeLessThan(
-      failed!.outcome_at!.getTime() + RETRY_PAUSE_SECONDS * 1_000,
+    const [failed, next] = (await stand.operatorCard(task.number)).journal.flatMap((entry) =>
+      entry.type === 'attempt' ? [entry] : [],
+    );
+    expect(Date.parse(next!.at)).toBeLessThan(
+      Date.parse(failed!.outcomeAt!) + RETRY_PAUSE_SECONDS * 1_000,
     );
   });
 

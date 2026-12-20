@@ -39,33 +39,20 @@ describe('Входящие сообщения исполнителя на сте
     expect(operation).toMatchObject({ state: 'executed', executionCount: 1 });
     // Сообщения одной операции эмулятор шлёт без порядка (ADR-0006): если результат применён
     // раньше любой квитанции, квитанция устарела и строки о ней в хронологии нет.
-    const receiptApplied = await stand.db
-      .selectFrom('executor_info')
-      .select('id')
-      .where('task_number', '=', created.number)
-      .where('kind', '=', 'receipt')
-      .where('verdict', '=', 'applied')
-      .execute();
+    const { journal } = await stand.operatorCard(created.number);
+    const applied = journal.flatMap((entry) =>
+      entry.type === 'info' && entry.verdict === 'applied'
+        ? [{ source: entry.source, kind: entry.kind, seq: entry.seq }]
+        : [],
+    );
     expect(done.timeline.map((entry) => entry.text[0])).toEqual([
       'Задание создано',
-      ...(receiptApplied.length > 0 ? ['Исполнитель принял задание'] : []),
+      ...(applied.some((info) => info.kind === 'receipt') ? ['Исполнитель принял задание'] : []),
       `Выплата произведена: платёжный документ ${done.result?.paymentDocument}, исполнено `,
     ]);
 
     // Запроса состояния не было: результат применён из сообщения исполнителя.
-    const queries = await stand.db
-      .selectFrom('status_queries')
-      .select('id')
-      .where('task_number', '=', created.number)
-      .execute();
-    expect(queries).toEqual([]);
-    const applied = await stand.db
-      .selectFrom('executor_info')
-      .select(['source', 'kind', 'seq'])
-      .where('task_number', '=', created.number)
-      .where('verdict', '=', 'applied')
-      .orderBy('id')
-      .execute();
+    expect(journal.filter((entry) => entry.type === 'status_query')).toEqual([]);
     expect(applied.at(-1)).toEqual({ source: 'message', kind: 'result', seq: 2 });
 
     // Квитанция и результат доставлены с первой отправки: приложение ответило 2xx. Отметку
