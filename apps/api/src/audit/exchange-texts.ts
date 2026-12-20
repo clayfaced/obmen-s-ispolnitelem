@@ -1,4 +1,9 @@
-import type { AttemptOutcome, AttemptTrigger, MessageParseResult } from '../db/schema.generated.js';
+import type {
+  AttemptOutcome,
+  AttemptTrigger,
+  ExecutorMessageSource,
+  MessageParseResult,
+} from '../db/schema.generated.js';
 import {
   type ExecutorInfo,
   type StatusQueryRecordedOutcome,
@@ -81,6 +86,19 @@ export function messageSummary(info: ExecutorInfo, verdict: Verdict): string {
 /** «Сообщение исполнителя: не разобрано». */
 export function unparsedMessageSummary(result: Exclude<MessageParseResult, 'parsed'>): string {
   return `Сообщение исполнителя: ${UNPARSED_LABELS[result]}`;
+}
+
+/** Откуда текст, который приложение не разобрало. */
+export const UNPARSED_SOURCE_LABELS: Record<ExecutorMessageSource, string> = {
+  message: 'Сообщение исполнителя',
+  attempt_response: 'Ответ на попытку',
+  status_query_response: 'Ответ на запрос состояния',
+};
+
+/** «Ответ на попытку отмечен разобранным»: суть записи журнала о разборе оператором. */
+export function unparsedResolvedSummary(source: ExecutorMessageSource): string {
+  const marked = source === 'message' ? 'отмечено разобранным' : 'отмечен разобранным';
+  return `${UNPARSED_SOURCE_LABELS[source]} ${marked}`;
 }
 
 /** Суть записи у отклонённого задания, которое заменило исправленное (ADR-0011). */
