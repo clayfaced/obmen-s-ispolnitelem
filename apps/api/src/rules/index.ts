@@ -35,6 +35,7 @@ export {
   applyOperatorAction,
   checkOperatorAction,
   operatorActions,
+  quickAction,
   type ActionAvailability,
   type ActionContext,
   type ActionOptions,

@@ -10,6 +10,7 @@ import * as m0008 from './0008-vhodyashie-soobsheniya.js';
 import * as m0009 from './0009-nachalo-dostavki.js';
 import * as m0010 from './0010-broshennye-obmeny.js';
 import * as m0011 from './0011-verdikt-protivorechie.js';
+import * as m0012 from './0012-svodka-zapisi-ocheredi.js';
 
 /**
  * Все миграции по порядку. Имя задаёт порядок применения, поэтому начинается с номера.
@@ -27,4 +28,5 @@ export const migrations: Record<string, Migration> = {
   '0009-nachalo-dostavki': m0009,
   '0010-broshennye-obmeny': m0010,
   '0011-verdikt-protivorechie': m0011,
+  '0012-svodka-zapisi-ocheredi': m0012,
 };

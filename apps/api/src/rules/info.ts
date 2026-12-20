@@ -111,6 +111,33 @@ function initiatorEvent(info: ExecutorInfo, closed: boolean): InitiatorEvent {
   }
 }
 
+/** Риск, с которого начинается сводка записи очереди, и факт после него. */
+const summaryOf = (risk: string, fact: string) => `${risk} · ${fact}`;
+
+const DOUBLE_PAYMENT = 'Возможна двойная выплата';
+
+/**
+ * Сводка противоречия. Задание сохранило первый итог, поэтому риск — в том, что значит
+ * второй: два документа — две выплаты; отказ после результата — выплаты могло не быть;
+ * результат после отказа — инициатор создаст исправленное задание, и выплата пройдёт дважды.
+ */
+function contradictionSummary(task: TaskRules, info: ExecutorInfo): string {
+  switch (info.kind) {
+    case 'rejection':
+      return summaryOf('Выплата могла не пройти', `отказ: ${info.reasonText}`);
+    case 'result':
+      return summaryOf(
+        DOUBLE_PAYMENT,
+        task.infoKind === 'result'
+          ? `документы ${task.paymentDocument} и ${info.paymentDocument}`
+          : `документ ${info.paymentDocument} после отказа`,
+      );
+    case 'receipt':
+      // Квитанция не итог: противоречием она не бывает.
+      return summaryOf(DOUBLE_PAYMENT, 'квитанция');
+  }
+}
+
 /** Закрывая задание, оператор мог знать, что выплату провели другим путём (ADR-0016). */
 function afterCloseRecord(task: TaskRules, info: ExecutorInfo, source: InfoSource): NewQueueRecord {
   const what =
@@ -119,8 +146,15 @@ function afterCloseRecord(task: TaskRules, info: ExecutorInfo, source: InfoSourc
       : info.kind === 'rejection'
         ? `отказал: ${info.reasonText}. Инициатору нужно исправленное задание, если выплату не провели другим путём`
         : 'принял задание: выплата ещё может пройти. Если её уже провели другим путём, она пройдёт дважды';
+  const summary =
+    info.kind === 'result'
+      ? summaryOf(DOUBLE_PAYMENT, `документ ${info.paymentDocument}`)
+      : info.kind === 'rejection'
+        ? summaryOf('Выплата не произведена', `отказ: ${info.reasonText}`)
+        : summaryOf(DOUBLE_PAYMENT, 'квитанция');
   return {
     kind: 'after_close',
+    summary,
     description: `Задание закрыто оператором («${task.closeReason}»), а исполнитель после этого ${what} (${INFO_SOURCE_LABELS[source]})`,
   };
 }
@@ -145,6 +179,7 @@ export function applyInfo(task: TaskRules, event: InfoEvent, ctx: RuleContext): 
         : [
             {
               kind: 'contradiction',
+              summary: contradictionSummary(task, info),
               description: `Итог уже был: ${describeTaskOutcome(task)}. Исполнитель сообщил другой: ${describeInfo(info)} (${INFO_SOURCE_LABELS[source]}). Задание сохранило первый итог`,
             },
           ];

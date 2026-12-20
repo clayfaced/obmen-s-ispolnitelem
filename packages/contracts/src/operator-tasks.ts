@@ -175,6 +175,9 @@ export const openQueueRecordSchema = z.object({
   kind: z.enum(QUEUE_RECORD_KINDS),
   kindLabel: z.string(),
   critical: z.boolean(),
+  /** Суть одной строкой, с риска: «Возможна двойная выплата · документ 104113». */
+  summary: z.string(),
+  /** Полное описание: что случилось и почему это риск. */
   description: z.string(),
   createdAt: isoDateTimeSchema,
 });

@@ -226,8 +226,13 @@ describe('Входящие сообщения исполнителя', () => {
     expect(after.status).toBe('done');
     expect(after.result).toEqual(before.result);
     expect(after.timeline).toEqual(before.timeline);
-    expect((await operatorCard(number)).queueRecords.map((record) => record.kind)).toEqual([
-      'contradiction',
+    expect(
+      (await operatorCard(number)).queueRecords.map(({ kind, summary }) => ({ kind, summary })),
+    ).toEqual([
+      {
+        kind: 'contradiction',
+        summary: 'Выплата могла не пройти · отказ: Получатель заблокирован',
+      },
     ]);
     expect((await messageJournal(number)).at(-1)).toBe('Сообщение № 3: отказ — противоречие');
   });

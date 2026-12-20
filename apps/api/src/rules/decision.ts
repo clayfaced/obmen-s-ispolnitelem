@@ -10,6 +10,11 @@ export interface RuleContext {
 /** Новая запись очереди, которую модуль вставляет вместе с решением. */
 export interface NewQueueRecord {
   kind: Extract<QueueRecordKind, 'contradiction' | 'after_close'>;
+  /**
+   * Суть одной строкой, с риска: «Возможна двойная выплата · документ 104113». Её показывает
+   * строка очереди и первая строка записи в карточке; полное описание — в подсказке.
+   */
+  summary: string;
   description: string;
 }
 

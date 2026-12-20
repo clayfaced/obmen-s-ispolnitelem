@@ -77,7 +77,7 @@ export class OperatorTaskCardService {
           .executeTakeFirst();
         const queueRecords = await trx
           .selectFrom('queue_records')
-          .select(['id', 'kind', 'critical', 'description', 'created_at'])
+          .select(['id', 'kind', 'critical', 'summary', 'description', 'created_at'])
           .where('task_number', '=', number)
           .where('resolved_at', 'is', null)
           .orderBy('created_at')
@@ -143,6 +143,7 @@ export class OperatorTaskCardService {
         kind: record.kind,
         kindLabel: QUEUE_REASON_LABELS[record.kind],
         critical: record.critical,
+        summary: record.summary,
         description: record.description,
         createdAt: record.created_at.toISOString(),
       })),
