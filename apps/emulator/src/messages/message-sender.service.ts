@@ -57,14 +57,14 @@ export class MessageSenderService implements OnApplicationBootstrap, OnModuleDes
         .where('delivered_at', 'is', null)
         .where('send_at', '<=', now)
         // Сбой «недоступность»: сообщения операции, для которой он включён, не отправляются.
-        .where(({ not, exists, selectFrom, or, eb }) =>
+        .where(({ not, exists, selectFrom }) =>
           not(
             exists(
               selectFrom('faults')
                 .select('faults.id')
                 .where('faults.kind', '=', 'unavailable')
-                .where(
-                  or([
+                .where((eb) =>
+                  eb.or([
                     eb('faults.operation_key', 'is', null),
                     eb('faults.operation_key', '=', eb.ref('outgoing_messages.operation_key')),
                   ]),

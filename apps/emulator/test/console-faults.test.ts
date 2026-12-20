@@ -4,7 +4,7 @@ import { startTestEmulator, type TestEmulator } from './support/emulator.js';
 import { isoTime, someText } from './support/matchers.js';
 
 interface FaultsList {
-  items: { id: number; kind: string; operationKey: string | null }[];
+  items: { id: number; kind: string; operationKey: string | null; remaining: number | null }[];
 }
 
 describe('API пульта: включение и выключение сбоев', () => {
@@ -70,9 +70,7 @@ describe('API пульта: включение и выключение сбое�
 
     await emulator.consolePost('/faults', { kind: 'format_error', count: 5 });
 
-    expect(
-      (await faults()).map((f) => [f.kind, f.operationKey, (f as { remaining: number }).remaining]),
-    ).toEqual([
+    expect((await faults()).map((f) => [f.kind, f.operationKey, f.remaining])).toEqual([
       ['format_error', null, 5],
       ['format_error', key, 1],
     ]);

@@ -1,5 +1,5 @@
 import type { Kysely } from 'kysely';
-import type { DB, MessageKind } from '../db/schema.js';
+import type { DB, FaultKind, MessageKind } from '../db/schema.js';
 import { type OperationRow, rejectionOf, resultOf } from '../operations/operation-view.js';
 
 /**
@@ -48,8 +48,14 @@ export function messagesSoFar(row: OperationRow): Array<{ message: ExecutorMessa
   ];
 }
 
+/** Сообщение в очереди отправки и сбои пульта, которые его породили. */
+export interface OutgoingMessage {
+  message: ExecutorMessage;
+  faults?: FaultKind[];
+}
+
 /** Строка исходящего сообщения: уйдёт в ближайший цикл отправки после `sendAt`. */
-export function outgoingRow(message: ExecutorMessage, sendAt: Date) {
+export function outgoingRow(message: ExecutorMessage, sendAt: Date, faults: FaultKind[] = []) {
   return {
     operation_key: message.operationKey,
     message_number: message.messageNumber,
@@ -57,18 +63,19 @@ export function outgoingRow(message: ExecutorMessage, sendAt: Date) {
     body: JSON.stringify(message),
     created_at: sendAt,
     send_at: sendAt,
+    faults,
   };
 }
 
 /** Ставит сообщения в очередь отправки: они уйдут в ближайший цикл отправки. */
 export async function enqueueMessages(
   trx: Kysely<DB>,
-  messages: readonly ExecutorMessage[],
+  messages: readonly OutgoingMessage[],
   now: Date,
 ): Promise<void> {
   if (messages.length === 0) return;
   await trx
     .insertInto('outgoing_messages')
-    .values(messages.map((message) => outgoingRow(message, now)))
+    .values(messages.map(({ message, faults }) => outgoingRow(message, now, faults)))
     .execute();
 }

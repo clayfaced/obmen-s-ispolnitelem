@@ -345,6 +345,154 @@ describe('Сбои эмулятора', () => {
       expect(await activeFaults()).toEqual([]);
     });
   });
+
+  describe('задержка результата', () => {
+    it('на N исполнений для одного ключа: срок исполнения сдвигается на заданное время', async () => {
+      const key = randomUUID();
+      const other = randomUUID();
+      await enable({ kind: 'result_delay', operationKey: key, count: 1, delaySeconds: 2 });
+
+      await Promise.all([
+        emulator.attempt(key, attemptBody()),
+        emulator.attempt(other, attemptBody()),
+      ]);
+      await expect.poll(async () => (await details(key)).state, UNTIL).toBe('executed');
+
+      const delayed = await details(key);
+      const intime = await details(other);
+      const executedAt = (o: ConsoleDetails) => Date.parse(o.result!.executedAt);
+      expect(executedAt(delayed) - Date.parse(delayed.registeredAt)).toBeGreaterThanOrEqual(2_000);
+      expect(executedAt(intime)).toBeLessThan(executedAt(delayed));
+      expect(delayed.executionCount).toBe(1);
+      expect(await activeFaults()).toEqual([]);
+    });
+
+    it('до выключения для одного ключа: срок сдвигается снова и снова, после выключения операция исполняется', async () => {
+      const key = randomUUID();
+      const fault = await enable({ kind: 'result_delay', operationKey: key, delaySeconds: 1 });
+      await emulator.attempt(key, attemptBody());
+
+      // Срок сдвинут не один раз: каждый раз, когда он наступал.
+      await expect
+        .poll(async () => {
+          const operation = await details(key);
+          return (
+            operation.state === 'accepted' &&
+            Date.parse(operation.executeAt!) - Date.parse(operation.registeredAt) >= 2_000
+          );
+        }, UNTIL)
+        .toBe(true);
+      const other = randomUUID();
+      await emulator.attempt(other, attemptBody());
+      await expect.poll(async () => (await details(other)).state, UNTIL).toBe('executed');
+      expect((await details(key)).state).toBe('accepted');
+
+      await emulator.consoleDelete(`/faults/${fault.id}`);
+
+      await expect.poll(async () => (await details(key)).state, UNTIL).toBe('executed');
+    });
+  });
+
+  describe('повтор результата', () => {
+    const resultsReceived = (key: string) =>
+      receiver.forOperation(key).filter((m) => m.body.messageNumber === 2);
+
+    it('на N результатов для всех операций: сообщение с результатом уходит дважды с тем же номером', async () => {
+      const key = randomUUID();
+      await enable({ kind: 'duplicate_result', count: 1 });
+
+      await emulator.attempt(key, attemptBody());
+      await expect.poll(() => resultsReceived(key).length, UNTIL).toBe(2);
+
+      const [first, second] = resultsReceived(key);
+      expect(second!.body).toEqual(first!.body);
+      expect((await details(key)).messages.map((m) => [m.messageNumber, m.kind, m.faults])).toEqual(
+        [
+          [1, 'receipt', []],
+          [2, 'result', []],
+          [2, 'result', ['duplicate_result']],
+        ],
+      );
+      expect(await activeFaults()).toEqual([]);
+
+      const next = randomUUID();
+      await emulator.attempt(next, attemptBody());
+      await expect.poll(() => resultsReceived(next).length, UNTIL).toBe(1);
+      await emulator.barrier({ messages: true });
+      expect(resultsReceived(next)).toHaveLength(1);
+    });
+
+    it('до выключения для одного ключа: повторяется только его результат', async () => {
+      const key = randomUUID();
+      const other = randomUUID();
+      await enable({ kind: 'duplicate_result', operationKey: key });
+
+      await Promise.all([
+        emulator.attempt(key, attemptBody()),
+        emulator.attempt(other, attemptBody()),
+      ]);
+      await expect.poll(() => resultsReceived(key).length, UNTIL).toBe(2);
+      await emulator.barrier({ messages: true });
+
+      expect(resultsReceived(other)).toHaveLength(1);
+      expect(await activeFaults()).toHaveLength(1);
+    });
+  });
+
+  describe('противоречивый итог', () => {
+    const CONTRADICTION = {
+      code: 'payment_returned',
+      message: 'Выплата возвращена банком получателя: счёт закрыт',
+    };
+    const numbersReceived = (key: string) =>
+      receiver
+        .forOperation(key)
+        .map((m) => m.body.messageNumber)
+        .sort();
+
+    it('на N результатов для одного ключа: после результата уходит отказ со следующим номером', async () => {
+      const key = randomUUID();
+      const other = randomUUID();
+      await enable({ kind: 'contradictory_outcome', operationKey: key, count: 1 });
+
+      await Promise.all([
+        emulator.attempt(key, attemptBody()),
+        emulator.attempt(other, attemptBody()),
+      ]);
+      await expect.poll(() => numbersReceived(key), UNTIL).toEqual([1, 2, 3]);
+      await emulator.barrier({ messages: true });
+
+      expect(receiver.forOperation(key).find((m) => m.body.messageNumber === 3)!.body).toEqual({
+        operationKey: key,
+        messageNumber: 3,
+        kind: 'rejection',
+        rejection: CONTRADICTION,
+      });
+      // Исполнитель противоречит сам себе: его состояние — по-прежнему исполнена.
+      expect((await emulator.state(key)).body).toMatchObject({
+        state: 'executed',
+        lastMessageNumber: 2,
+      });
+      expect((await details(key)).messages.at(-1)).toMatchObject({
+        messageNumber: 3,
+        faults: ['contradictory_outcome'],
+      });
+      expect(numbersReceived(other)).toEqual([1, 2]);
+      expect(await activeFaults()).toEqual([]);
+    });
+
+    it('до выключения для всех операций: отказ после каждого результата', async () => {
+      const keys = [randomUUID(), randomUUID()];
+      await enable({ kind: 'contradictory_outcome' });
+
+      for (const key of keys) await emulator.attempt(key, attemptBody());
+
+      for (const key of keys) {
+        await expect.poll(() => numbersReceived(key), UNTIL).toEqual([1, 2, 3]);
+      }
+      expect(await activeFaults()).toHaveLength(1);
+    });
+  });
 });
 
 describe('Остановка эмулятора во время задержки попытки', () => {

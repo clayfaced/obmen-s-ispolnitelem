@@ -151,7 +151,7 @@ export class RegistrationService {
         .executeTakeFirst();
       if (!inserted) return answer((await knownOperation())!, 'known_state');
 
-      await enqueueMessages(trx, [messageAbout(inserted)], now);
+      await enqueueMessages(trx, [{ message: messageAbout(inserted) }], now);
       return answer(inserted, rejection ? 'rejected' : 'registered');
     });
     this.log(journal, outcome);
