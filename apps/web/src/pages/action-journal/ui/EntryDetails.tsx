@@ -34,7 +34,7 @@ export function EntryDetails({ entry }: { entry: AuditEntry }) {
       </DetailList>
       {entry.details !== null && (
         <section aria-label="Подробности" className="min-w-0">
-          <pre className="max-h-72 overflow-auto rounded-md border bg-background p-3 font-mono text-xs break-all whitespace-pre-wrap">
+          <pre className="max-h-72 overflow-auto rounded-lg border bg-card p-3 font-mono text-xs break-all whitespace-pre-wrap">
             {JSON.stringify(entry.details, null, 2)}
           </pre>
         </section>

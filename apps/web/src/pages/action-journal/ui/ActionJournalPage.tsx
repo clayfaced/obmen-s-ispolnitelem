@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import { ScrollTextIcon } from 'lucide-react';
 import { pollingUnless } from '@/shared/api';
 import { useListSearch } from '@/shared/lib/list-search';
-import { RailLayout } from '@/shared/ui/category-rail';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Button } from '@/shared/ui/button';
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from '@/shared/ui/empty';
@@ -27,9 +26,10 @@ const rowId = (entry: AuditEntry) => entry.id;
 
 /**
  * «Журнал действий» (ADR-0014) по варианту C этапа 6: все записи по всем объектам, только для
- * чтения, новые первыми. Фильтры — колонкой слева: автор (с «Системой»), вид действия, период;
- * они и страница — в адресе. Щелчок по строке или Enter на времени раскрывает запись целиком.
- * Пока запись раскрыта, журнал не опрашивается: новые записи сверху не сдвигают её со страницы.
+ * чтения, новые первыми. Фильтры — панелью над таблицей: автор (с «Системой»), вид действия,
+ * период; они и страница — в адресе. Щелчок по строке или Enter на времени раскрывает запись
+ * целиком. Пока запись раскрыта, журнал не опрашивается: новые записи сверху не сдвигают её
+ * со страницы.
  */
 export function ActionJournalPage() {
   const { search, update, setFilters } = useListSearch(journalSearchCodec);
@@ -57,7 +57,7 @@ export function ActionJournalPage() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h1 className="text-xl font-semibold">Журнал действий</h1>
+        <h1 className="type-page-title font-semibold">Журнал действий</h1>
         <Freshness
           updatedAt={journal.dataUpdatedAt}
           failed={journal.isRefetchError}
@@ -65,50 +65,46 @@ export function ActionJournalPage() {
         />
       </div>
 
-      <RailLayout>
-        <JournalFilters filters={search} onChange={setFilters} />
+      <JournalFilters filters={search} onChange={setFilters} />
 
-        <div className="flex min-w-0 flex-col gap-3">
-          {journal.isLoadingError ? (
-            <ApiErrorAlert error={journal.error} onRetry={() => void journal.refetch()} />
-          ) : (
-            <>
-              <div className="rounded-lg border">
-                <ServerTable
-                  table={table}
-                  label="Журнал действий"
-                  loading={journal.isPending}
-                  pending={journal.isPlaceholderData}
-                  expansion={expansion}
-                  renderDetails={(entry) => <EntryDetails entry={entry} />}
-                  empty={
-                    <Empty>
-                      <EmptyHeader>
-                        <EmptyMedia variant="icon">
-                          <ScrollTextIcon />
-                        </EmptyMedia>
-                        <EmptyTitle>
-                          {filtered ? 'Ничего не найдено' : 'Записей пока нет'}
-                        </EmptyTitle>
-                      </EmptyHeader>
-                      {filtered && (
-                        <EmptyContent>
-                          <Button variant="outline" onClick={() => setFilters(NO_FILTERS)}>
-                            Сбросить фильтры
-                          </Button>
-                        </EmptyContent>
-                      )}
-                    </Empty>
-                  }
-                />
-              </div>
-              {total !== undefined && total > 0 && (
-                <ServerTablePagination table={table} total={total} />
-              )}
-            </>
-          )}
-        </div>
-      </RailLayout>
+      <div className="flex flex-col gap-3">
+        {journal.isLoadingError ? (
+          <ApiErrorAlert error={journal.error} onRetry={() => void journal.refetch()} />
+        ) : (
+          <>
+            <div className="rounded-lg border">
+              <ServerTable
+                table={table}
+                label="Журнал действий"
+                loading={journal.isPending}
+                pending={journal.isPlaceholderData}
+                expansion={expansion}
+                renderDetails={(entry) => <EntryDetails entry={entry} />}
+                empty={
+                  <Empty>
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <ScrollTextIcon />
+                      </EmptyMedia>
+                      <EmptyTitle>{filtered ? 'Ничего не найдено' : 'Записей пока нет'}</EmptyTitle>
+                    </EmptyHeader>
+                    {filtered && (
+                      <EmptyContent>
+                        <Button variant="outline" onClick={() => setFilters(NO_FILTERS)}>
+                          Сбросить фильтры
+                        </Button>
+                      </EmptyContent>
+                    )}
+                  </Empty>
+                }
+              />
+            </div>
+            {total !== undefined && total > 0 && (
+              <ServerTablePagination table={table} total={total} />
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }
