@@ -51,6 +51,15 @@ export interface EmulatorFault {
   delaySeconds?: number;
 }
 
+/** Действующий сбой на пульте: `remaining` убывает с каждым срабатыванием, исчерпанный исчезает. */
+export interface ActiveEmulatorFault {
+  id: number;
+  kind: EmulatorFaultKind;
+  operationKey: string | null;
+  /** Сколько срабатываний осталось; `null` — до выключения. */
+  remaining: number | null;
+}
+
 /** API пульта эмулятора для проверок: один способ его звать. */
 export interface EmulatorConsole {
   /** Операция по ключу; `null` — эмулятор её не получал. */
@@ -59,6 +68,8 @@ export interface EmulatorConsole {
   operationsTotal(): Promise<number>;
   /** Включает сбой и возвращает его идентификатор. Сбой того же вида и области заменяется. */
   enableFault(fault: EmulatorFault): Promise<number>;
+  /** Действующие сбои. */
+  faults(): Promise<ActiveEmulatorFault[]>;
   disableFault(id: number): Promise<void>;
   /** Выключает все сбои. */
   disableFaults(): Promise<void>;
@@ -94,6 +105,10 @@ export function emulatorConsole(executorUrl: string): EmulatorConsole {
         body: JSON.stringify(fault),
       });
       return ((await response.json()) as { id: number }).id;
+    },
+    async faults() {
+      const response = await ok('/faults');
+      return ((await response.json()) as { items: ActiveEmulatorFault[] }).items;
     },
     async disableFault(id) {
       await ok(`/faults/${id}`, { method: 'DELETE' });
