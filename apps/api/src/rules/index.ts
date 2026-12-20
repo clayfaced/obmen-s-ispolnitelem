@@ -48,8 +48,11 @@ export {
   type StateReasonRule,
 } from './reasons.js';
 export {
+  CLOSED_TASK_WARNING,
   initiatorView,
   renderText,
+  type InitiatorFact,
   type InitiatorView,
   type InitiatorViewContext,
+  type InitiatorWarning,
 } from './initiator.js';
