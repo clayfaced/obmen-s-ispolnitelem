@@ -93,7 +93,9 @@ function DialogFooter({
     >
       {children}
       {showCloseButton && (
-        <DialogPrimitive.Close render={<Button variant="secondary" />}>Закрыть</DialogPrimitive.Close>
+        <DialogPrimitive.Close render={<Button variant="secondary" />}>
+          Закрыть
+        </DialogPrimitive.Close>
       )}
     </div>
   );
@@ -113,10 +115,7 @@ function DialogDescription({ className, ...props }: DialogPrimitive.Description.
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn(
-        'text-sm text-muted-foreground',
-        className,
-      )}
+      className={cn('text-sm text-muted-foreground', className)}
       {...props}
     />
   );

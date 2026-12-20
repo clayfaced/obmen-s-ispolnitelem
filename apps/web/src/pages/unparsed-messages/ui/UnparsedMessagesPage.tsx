@@ -157,7 +157,9 @@ export function UnparsedMessagesPage() {
           {search.message !== null && (
             <p className="type-body flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="text-muted-foreground">Одно сообщение — из журнала обмена</span>
-              <TextLink to={routes.operator.unparsedMessages + searchWithState(search, search.state)}>
+              <TextLink
+                to={routes.operator.unparsedMessages + searchWithState(search, search.state)}
+              >
                 Показать все
               </TextLink>
             </p>

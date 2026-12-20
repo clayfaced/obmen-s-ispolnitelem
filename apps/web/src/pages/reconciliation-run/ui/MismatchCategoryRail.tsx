@@ -19,7 +19,13 @@ import { type RunSearch, searchWithCategory } from '../model/run-search';
  * совпало и сколько сверено. Уже 1280 px колонка становится строкой над таблицей. Фильтр —
  * ссылка: он лежит в адресе.
  */
-export function MismatchCategoryRail({ run, search }: { run: ReconciliationRun; search: RunSearch }) {
+export function MismatchCategoryRail({
+  run,
+  search,
+}: {
+  run: ReconciliationRun;
+  search: RunSearch;
+}) {
   const counts = countByCategory(run);
   const path = reconciliationRunPath(run.id);
 

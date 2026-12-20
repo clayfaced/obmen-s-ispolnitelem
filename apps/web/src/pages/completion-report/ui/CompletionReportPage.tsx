@@ -28,7 +28,6 @@ const NO_ROWS: CompletionReportRow[] = [];
 
 const rowId = (row: CompletionReportRow) => String(row.number);
 
-
 /**
  * «Отчёт о выполнении» (как «Мои задания»): период панелью над таблицей,
  * итог по количеству и сумме и выгрузка в CSV. В отчёте только задания «Выполнено» (ADR-0004).
@@ -148,11 +147,7 @@ function ReportTotal({
         )}
       >
         <TotalValue term="Заданий">
-          {total === undefined ? (
-            <Skeleton className="h-8 w-16" />
-          ) : (
-            formatCount(total.count)
-          )}
+          {total === undefined ? <Skeleton className="h-8 w-16" /> : formatCount(total.count)}
         </TotalValue>
         <TotalValue term="Сумма">
           {total === undefined ? (

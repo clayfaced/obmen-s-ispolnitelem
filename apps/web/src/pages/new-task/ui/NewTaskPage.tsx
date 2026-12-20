@@ -96,7 +96,9 @@ function NotReplaceable({ task }: { task: InitiatorTaskCard }) {
           : `Задание ${formatTaskNumber(task.number)} уже заменено исправленным заданием ${formatTaskNumber(task.replacedByNumber)}.`}
       </AlertTitle>
       <AlertDescription>
-        <TextLink to={initiatorTaskPath(opened)}>Открыть задание {formatTaskNumber(opened)}</TextLink>
+        <TextLink to={initiatorTaskPath(opened)}>
+          Открыть задание {formatTaskNumber(opened)}
+        </TextLink>
       </AlertDescription>
     </Alert>
   );

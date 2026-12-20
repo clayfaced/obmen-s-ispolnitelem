@@ -41,10 +41,7 @@ const columns = column.columns([
     meta: { width: 'w-32 sm:w-44' },
     cell: ({ row }) => (
       <div className="flex flex-col gap-0.5 whitespace-normal">
-        <TextLink
-          to={reconciliationRunPath(row.original.id)}
-          className="font-medium tabular-nums"
-        >
+        <TextLink to={reconciliationRunPath(row.original.id)} className="font-medium tabular-nums">
           {formatShortDateTime(row.original.startedAt)}
         </TextLink>
         {/* На узком экране период — под временем запуска. */}

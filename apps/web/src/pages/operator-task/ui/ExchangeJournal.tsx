@@ -298,13 +298,7 @@ function EntryRow({
   const rows = use(JournalRowsContext);
   const key = journalEntryKey(entry);
   return (
-    <div
-      data-entry={key}
-      className={cn(
-        highlighted && 'focus-stripe bg-muted',
-        nested && 'pl-4',
-      )}
-    >
+    <div data-entry={key} className={cn(highlighted && 'focus-stripe bg-muted', nested && 'pl-4')}>
       <button
         type="button"
         data-journal-row
@@ -533,9 +527,7 @@ function EntryDetails({ entry }: { entry: JournalEntry }) {
 
 /** Переход к сообщению на странице «Неразобранные сообщения»: оно там открыто раскрытым. */
 function UnparsedMessageLink({ id, children }: { id: string; children: string }) {
-  return (
-    <TextLink to={unparsedMessagePath(id)}>{children}</TextLink>
-  );
+  return <TextLink to={unparsedMessagePath(id)}>{children}</TextLink>;
 }
 
 /** Неразобранный ответ на попытку или запрос состояния: тело как пришло и переход к нему. */

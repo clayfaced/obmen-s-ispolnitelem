@@ -97,8 +97,7 @@ function latestAt(entries: ReadonlyArray<{ at: string }>): string | null {
 export function initiatorTaskStations(
   card: Pick<InitiatorTaskCard, 'status' | 'createdAt' | 'timeline'>,
 ): PathStation[] {
-  const at = (kind: TimelineKind) =>
-    latestAt(card.timeline.filter((entry) => entry.kind === kind));
+  const at = (kind: TimelineKind) => latestAt(card.timeline.filter((entry) => entry.kind === kind));
   return taskPath({
     status: card.status,
     createdAt: card.createdAt,

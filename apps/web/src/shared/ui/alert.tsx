@@ -65,10 +65,7 @@ function AlertTitle({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="alert-title"
-      className={cn(
-        'font-semibold group-has-[>svg]/alert:col-start-2',
-        className,
-      )}
+      className={cn('font-semibold group-has-[>svg]/alert:col-start-2', className)}
       {...props}
     />
   );
