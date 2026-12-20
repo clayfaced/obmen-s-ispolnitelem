@@ -1,0 +1,84 @@
+import type { AttemptOutcome, AttemptTrigger, MessageParseResult } from '../db/schema.generated.js';
+import {
+  type ExecutorInfo,
+  type StatusQueryRecordedOutcome,
+  type Verdict,
+  VERDICT_LABELS,
+} from '../rules/index.js';
+
+/**
+ * Тексты обмена с исполнителем: подписи журнала обмена в карточке оператора и суть записей
+ * журнала действий (ADR-0014). Одни для фонового процесса, входящих сообщений, карточки
+ * и демо-данных, которые пишут те же строки.
+ */
+
+/** Кто запустил попытку. */
+export const ATTEMPT_TRIGGER_LABELS: Record<AttemptTrigger, string> = {
+  system: 'Система',
+  retry_now: 'Повторить сейчас',
+  resume: 'Возобновить доставку',
+};
+
+/** Исход попытки (ADR-0020). */
+export const ATTEMPT_OUTCOME_LABELS: Record<AttemptOutcome, string> = {
+  sending: 'отправляется',
+  receipt: 'квитанция',
+  rejected: 'отказ',
+  format_error: 'ошибка формата',
+  attempt_expired: 'попытка просрочена',
+  temporary_failure: 'временный сбой',
+  unparsed: 'ответ не разобран',
+  unknown: 'исход неизвестен',
+};
+
+/** Исход запроса состояния. */
+export const STATUS_QUERY_OUTCOME_LABELS: Record<StatusQueryRecordedOutcome, string> = {
+  info_received: 'сведения получены',
+  not_found: '«такой операции нет»',
+  not_found_final: 'окончательное «такой операции нет»',
+  temporary_failure: 'временный сбой',
+  unparsed: 'ответ не разобран',
+};
+
+/** Вид сведений исполнителя. */
+export const INFO_KIND_LABELS: Record<ExecutorInfo['kind'], string> = {
+  receipt: 'квитанция',
+  result: 'результат',
+  rejection: 'отказ',
+};
+
+/** Итог разбора сообщения, отличный от «разобрано». */
+export const UNPARSED_LABELS: Record<Exclude<MessageParseResult, 'parsed'>, string> = {
+  unparsed: 'не разобрано',
+  unknown_key: 'незнакомый ключ операции',
+};
+
+const withVerdict = (text: string, verdict: Verdict | null) =>
+  verdict === null ? text : `${text} — ${VERDICT_LABELS[verdict]}`;
+
+/** «Попытка № 1: квитанция — применено». */
+export function attemptSummary(
+  attemptNumber: number,
+  outcome: AttemptOutcome,
+  verdict: Verdict | null = null,
+): string {
+  return withVerdict(`Попытка № ${attemptNumber}: ${ATTEMPT_OUTCOME_LABELS[outcome]}`, verdict);
+}
+
+/** «Запрос состояния: сведения получены — повтор». */
+export function statusQuerySummary(
+  outcome: StatusQueryRecordedOutcome,
+  verdict: Verdict | null,
+): string {
+  return withVerdict(`Запрос состояния: ${STATUS_QUERY_OUTCOME_LABELS[outcome]}`, verdict);
+}
+
+/** «Сообщение № 2: результат — применено». */
+export function messageSummary(info: ExecutorInfo, verdict: Verdict): string {
+  return withVerdict(`Сообщение № ${info.seq}: ${INFO_KIND_LABELS[info.kind]}`, verdict);
+}
+
+/** «Сообщение исполнителя: не разобрано». */
+export function unparsedMessageSummary(result: Exclude<MessageParseResult, 'parsed'>): string {
+  return `Сообщение исполнителя: ${UNPARSED_LABELS[result]}`;
+}

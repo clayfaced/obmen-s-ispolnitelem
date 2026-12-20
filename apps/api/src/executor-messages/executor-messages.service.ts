@@ -1,6 +1,12 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Kysely } from 'kysely';
 import { appendAudit } from '../audit/audit-log.js';
+import {
+  INFO_KIND_LABELS,
+  messageSummary,
+  UNPARSED_LABELS,
+  unparsedMessageSummary,
+} from '../audit/exchange-texts.js';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
 import type { DB, MessageParseResult } from '../db/schema.generated.js';
@@ -16,19 +22,6 @@ import {
   readIncomingMessage,
   storedBody,
 } from './incoming-message.js';
-
-/** Вид сведений в сообщении — для журнала и лога. */
-const KIND_LABELS: Record<ExecutorInfo['kind'], string> = {
-  receipt: 'квитанция',
-  result: 'результат',
-  rejection: 'отказ',
-};
-
-/** Итог разбора сообщения, отличный от «разобрано», — для журнала и лога. */
-export const UNPARSED_LABELS: Record<Exclude<MessageParseResult, 'parsed'>, string> = {
-  unparsed: 'не разобрано',
-  unknown_key: 'незнакомый ключ операции',
-};
 
 /** Что стало с сообщением: для лога после фиксации. */
 type Received =
@@ -129,7 +122,7 @@ export class ExecutorMessagesService {
       taskNumber: task.number,
       taskVersion: versionAfter(task, decision),
       messageId,
-      summary: `Сообщение № ${info.seq}: ${KIND_LABELS[info.kind]} — ${VERDICT_LABELS[decision.verdict]}`,
+      summary: messageSummary(info, decision.verdict),
       details: { messageId, messageNumber: info.seq, kind: info.kind, verdict: decision.verdict },
     });
     await writeDecision(trx, task, decision, { now, actorId: null });
@@ -176,7 +169,7 @@ export class ExecutorMessagesService {
       object: 'executor_message',
       taskNumber,
       messageId,
-      summary: `Сообщение исполнителя: ${UNPARSED_LABELS[parseResult]}`,
+      summary: unparsedMessageSummary(parseResult),
       details: { messageId, operationKey, parseResult },
     });
     return { result: parseResult, messageId, taskNumber };
@@ -218,7 +211,7 @@ export class ExecutorMessagesService {
       const { info, verdict } = received;
       this.logger.log(
         { ...fields, messageNumber: info.seq, kind: info.kind, verdict },
-        `Сообщение: ${KIND_LABELS[info.kind]} — ${VERDICT_LABELS[verdict]}`,
+        `Сообщение: ${INFO_KIND_LABELS[info.kind]} — ${VERDICT_LABELS[verdict]}`,
       );
     } else {
       this.logger.warn(
