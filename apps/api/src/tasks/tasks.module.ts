@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ExchangeModule } from '../exchange/exchange.module.js';
 import { CompletionReportController } from './completion-report.controller.js';
 import { CompletionReportService } from './completion-report.service.js';
 import { InitiatorCountersController } from './initiator-counters.controller.js';
@@ -21,6 +22,8 @@ import { QueueRecordsService } from './queue-records.service.js';
  * о выполнении.
  */
 @Module({
+  // Клиент исполнителя: «Запросить состояние» зовёт исполнителя прямо в запросе оператора.
+  imports: [ExchangeModule],
   controllers: [
     InitiatorTasksController,
     InitiatorCountersController,

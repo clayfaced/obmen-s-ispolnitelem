@@ -127,6 +127,33 @@ export function taskChangedMessage(summaries: readonly string[]): string {
     : `Задание изменилось: ${summaries.join('; ')}.`;
 }
 
+/**
+ * Итог «Запросить состояние» для оператора одной строкой (ADR-0009): что ответил исполнитель,
+ * а если прислал сведения — что с ними стало: «Сведения получены: результат — применено».
+ */
+export function queryStateResultText(
+  outcome: StatusQueryRecordedOutcome,
+  received: { info: ExecutorInfo; verdict: Verdict } | null,
+): string {
+  switch (outcome) {
+    case 'info_received':
+      return received === null
+        ? 'Сведения получены'
+        : withVerdict(
+            `Сведения получены: ${INFO_KIND_LABELS[received.info.kind]}`,
+            received.verdict,
+          );
+    case 'not_found':
+      return 'Такой операции у исполнителя нет';
+    case 'not_found_final':
+      return 'Такой операции у исполнителя нет — ответ окончательный, запросы прекращены';
+    case 'temporary_failure':
+      return 'Исполнитель недоступен';
+    case 'unparsed':
+      return 'Ответ исполнителя не разобран — он среди неразобранных сообщений';
+  }
+}
+
 /** «Противоречивые сведения отмечены разобранными»: суть записи журнала о разборе записи очереди. */
 export const QUEUE_RECORD_RESOLVED_SUMMARIES: Record<QueueRecordKind, string> = {
   contradiction: 'Противоречивые сведения отмечены разобранными',

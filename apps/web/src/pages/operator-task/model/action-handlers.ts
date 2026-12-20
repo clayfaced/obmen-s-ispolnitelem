@@ -6,7 +6,6 @@ import type {
 } from '@obmen/contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ACTION_DONE_TEXT,
   type ActionHandler,
   type RoutedTaskAction,
   type TaskActionResult,
@@ -17,9 +16,12 @@ import {
 /** Действия над заданием из колонки «Действия»; «Отметить разобранным» — у записи очереди. */
 export type TaskAction = Exclude<OperatorAction, 'resolve'>;
 
-/** Итог последнего действия карточки: что сделано или почему не выполнено. */
+/**
+ * Итог последнего действия карточки: что сделано или почему не выполнено. У «сделано» `ok: false`
+ * — действие выполнено, но исполнитель не ответил на запрос состояния.
+ */
 export type CardActionOutcome =
-  { kind: 'done'; text: string } | Exclude<TaskActionResult, { kind: 'done' }>;
+  { kind: 'done'; text: string; ok: boolean } | Exclude<TaskActionResult, { kind: 'done' }>;
 
 /**
  * Диалог «Считать выполненным…» с обязательной причиной (ADR-0008). Его открывает
@@ -86,7 +88,6 @@ export function useCardActionHandlers(
     (
       action: OperatorAction,
       request: () => Promise<TaskActionResult>,
-      doneText: (card: OperatorTaskCard) => string,
       onSettled?: (result: TaskActionResult) => void,
     ) => {
       if (running.current) return;
@@ -96,7 +97,9 @@ export function useCardActionHandlers(
       void request().then((result) => {
         running.current = false;
         setPending(null);
-        setOutcome(result.kind === 'done' ? { kind: 'done', text: doneText(result.card) } : result);
+        setOutcome(
+          result.kind === 'done' ? { kind: 'done', text: result.text, ok: result.ok } : result,
+        );
         onSettled?.(result);
       });
     },
@@ -108,10 +111,8 @@ export function useCardActionHandlers(
   ): ActionHandler => ({
     pending: pending === action,
     run: () =>
-      launch(
-        action,
-        () => perform({ number: task.number, action, body: { version: task.version } }),
-        ACTION_DONE_TEXT[action],
+      launch(action, () =>
+        perform({ number: task.number, action, body: { version: task.version } }),
       ),
   });
 
@@ -128,7 +129,6 @@ export function useCardActionHandlers(
             recordId,
             body: { version: task.version, comment },
           }),
-        () => `Отмечено разобранным: ${record.kindLabel}`,
         (result) => onResolveSettled?.(record, result.kind === 'refused' ? null : result.card),
       );
     },
@@ -148,7 +148,6 @@ export function useCardActionHandlers(
         launch(
           'consider_done',
           () => perform({ number: task.number, action: 'consider_done', body }),
-          ACTION_DONE_TEXT.consider_done,
           (result) => {
             // Итог — под кнопками, как у других действий: диалог закрывается в любом случае.
             setClosing(null);
@@ -162,6 +161,7 @@ export function useCardActionHandlers(
   return {
     task: {
       retry_now: handler('retry_now'),
+      query_state: handler('query_state'),
       resume: handler('resume'),
       consider_done: {
         pending: pending === 'consider_done',

@@ -1,7 +1,6 @@
 import type { OperatorAction, QueueTask } from '@obmen/contracts';
 import { useEffect, useRef, useState } from 'react';
 import {
-  ACTION_DONE_TEXT,
   type RoutedTaskAction,
   type TaskActionResult,
   useTaskAction,
@@ -12,7 +11,7 @@ import { formatTaskNumber } from '@/shared/lib/format';
 export type QuickAction = Extract<OperatorAction, 'retry_now' | 'query_state'>;
 
 /** Быстрые действия, у которых в интерфейсе есть маршрут: только у них кнопка рисуется. */
-const ROUTED: ReadonlyArray<QuickAction & RoutedTaskAction> = ['retry_now'];
+const ROUTED: ReadonlyArray<QuickAction & RoutedTaskAction> = ['retry_now', 'query_state'];
 
 /** Что с быстрым действием по заданию строки: запрос идёт или итог на несколько секунд (F8). */
 export type QuickActionState =
@@ -29,10 +28,10 @@ export interface QuickActions {
 /** Сколько итог виден в строке: отказ дольше — его нужно успеть прочесть. */
 const OUTCOME_MS = { ok: 6_000, refused: 10_000 } as const;
 
-function rowOutcome(action: RoutedTaskAction, result: TaskActionResult) {
+function rowOutcome(result: TaskActionResult) {
   switch (result.kind) {
     case 'done':
-      return { ok: true, text: ACTION_DONE_TEXT[action](result.card) };
+      return { ok: result.ok, text: result.text };
     case 'changed':
       return { ok: false, text: 'Задание изменилось — действие не выполнено' };
     case 'refused':
@@ -76,7 +75,7 @@ export function useQuickActions(): QuickActions {
     void perform({ number: task.number, action, body: { version: task.version } }).then(
       (result) => {
         pending.current.delete(task.number);
-        const outcome = rowOutcome(action, result);
+        const outcome = rowOutcome(result);
         setState(task.number, { phase: 'outcome', ...outcome });
         setAnnouncement(`${formatTaskNumber(task.number)}: ${outcome.text}`);
         timers.current.set(
