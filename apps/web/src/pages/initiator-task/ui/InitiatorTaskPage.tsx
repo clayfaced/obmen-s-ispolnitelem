@@ -1,31 +1,27 @@
 import type { InitiatorTaskCard } from '@obmen/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { TriangleAlertIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ArrowLeftIcon } from 'lucide-react';
+import { type ReactNode, useId, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { initiatorTaskPath, routes } from '@/shared/config/routes';
-import {
-  formatAmount,
-  formatDateTime,
-  formatTaskNumber,
-  formatTextParts,
-} from '@/shared/lib/format';
-import { cn } from 'cn';
-import { Alert, AlertTitle } from '@/shared/ui/alert';
-import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/ui/card';
-import { Detail, DetailList } from '@/shared/ui/details';
-import { StaleDataNotice } from '@/shared/ui/stale-data-notice';
-import { ApiError } from '@/shared/api';
 import {
   initiatorTaskCardQuery,
   parseTaskNumber,
   TaskCardSkeleton,
   TaskNotFound,
-  TaskStatusBadge,
 } from '@/entities/task';
+import { ApiError } from '@/shared/api';
+import { initiatorTaskPath, routes } from '@/shared/config/routes';
+import { formatAmount, formatDateTime, formatTaskNumber } from '@/shared/lib/format';
+import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
+import { Detail, DetailList } from '@/shared/ui/details';
+import { StaleDataNotice } from '@/shared/ui/stale-data-notice';
+import { StatusBlock } from './StatusBlock';
+import { TaskTimeline } from './TaskTimeline';
 
-/** Карточка задания инициатора: статус, «Ваше действие», пояснение, содержание и хронология. */
+/**
+ * Карточка задания инициатора (вариант A этапа 6): сверху блок статуса, ниже в две колонки —
+ * содержание и хронология. Карточка опрашивается раз в 5 с.
+ */
 export function InitiatorTaskPage() {
   const number = parseTaskNumber(useParams().number);
   const task = useQuery({ ...initiatorTaskCardQuery(number ?? 0), enabled: number !== null });
@@ -36,9 +32,12 @@ export function InitiatorTaskPage() {
   if (task.isLoadingError) {
     return <ApiErrorAlert error={task.error} onRetry={() => void task.refetch()} />;
   }
-  if (task.data === undefined) return <TaskCardSkeleton className="max-w-3xl" />;
+  if (task.data === undefined) return <TaskCardSkeleton className="max-w-4xl" />;
   return (
+    // Своё состояние у карточки каждого задания: смена статуса не объявляется при переходе
+    // по ссылке «Заменяет / Заменено».
     <TaskCard
+      key={task.data.number}
       task={task.data}
       notice={
         task.isRefetchError && <StaleDataNotice error={task.error} updatedAt={task.dataUpdatedAt} />
@@ -47,44 +46,42 @@ export function InitiatorTaskPage() {
   );
 }
 
-/** `notice` — строка у заголовка, если карточку не удалось обновить. */
+/** `notice` — строка вверху, если карточку не удалось обновить. */
 function TaskCard({ task, notice }: { task: InitiatorTaskCard; notice: ReactNode }) {
+  const headingId = useId();
+  const contentId = useId();
+  const timelineId = useId();
+  const announcement = useStatusAnnouncement(task);
+
   return (
-    <div className="flex max-w-3xl flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-semibold">Задание {formatTaskNumber(task.number)}</h1>
-        {/* Статус меняется при опросе: экранный диктор объявит новый. */}
-        <span role="status" aria-label="Статус задания" className="flex">
-          <TaskStatusBadge status={task.status} />
-        </span>
+    <div className="flex max-w-4xl flex-col gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <Link
+          to={routes.initiator.tasks}
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeftIcon className="size-4" aria-hidden />
+          Мои задания
+        </Link>
         {notice}
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className={cn(!task.actionRequired && 'font-normal')}>
-            {task.actionLine}
-          </CardTitle>
-          <CardDescription>{formatTextParts(task.text)}</CardDescription>
-        </CardHeader>
-        {task.warning !== null && (
-          <CardContent>
-            <Alert>
-              <TriangleAlertIcon />
-              <AlertTitle>{task.warning}</AlertTitle>
-            </Alert>
-          </CardContent>
-        )}
-      </Card>
+      <StatusBlock task={task} headingId={headingId} />
+      {/* Заголовок не объявляется сам: смену статуса при опросе объявляет живая область. */}
+      <div role="status" aria-label="Смена статуса" className="sr-only">
+        {announcement}
+      </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Содержание</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <div className="grid gap-8 md:grid-cols-2">
+        <section aria-labelledby={contentId} className="flex flex-col gap-3">
+          <h2 id={contentId} className="font-semibold">
+            Содержание
+          </h2>
           <DetailList>
             <Detail term="Получатель">{task.recipient.name}</Detail>
-            <Detail term="Сумма">{formatAmount(task.amountKopecks)}</Detail>
+            <Detail term="Сумма">
+              <span className="tabular-nums">{formatAmount(task.amountKopecks)}</span>
+            </Detail>
             <Detail term="Назначение">
               <span className="break-words whitespace-pre-wrap">{task.purpose}</span>
             </Detail>
@@ -100,28 +97,34 @@ function TaskCard({ task, notice }: { task: InitiatorTaskCard; notice: ReactNode
               </Detail>
             )}
           </DetailList>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Хронология</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ol aria-label="Хронология" className="flex flex-col gap-3 text-sm">
-            {task.timeline.map((entry) => (
-              <li key={`${entry.at}-${entry.kind}`} className="flex flex-col sm:flex-row sm:gap-4">
-                <time dateTime={entry.at} className="shrink-0 text-muted-foreground sm:w-44">
-                  {formatDateTime(entry.at)}
-                </time>
-                <span>{formatTextParts(entry.text)}</span>
-              </li>
-            ))}
-          </ol>
-        </CardContent>
-      </Card>
+        </section>
+        <section aria-labelledby={timelineId} className="flex flex-col gap-3">
+          <h2 id={timelineId} className="font-semibold">
+            Хронология
+          </h2>
+          <TaskTimeline entries={task.timeline} labelId={timelineId} />
+        </section>
+      </div>
     </div>
   );
+}
+
+/**
+ * Текст для живой области: пусто, пока статус тот же, что при открытии карточки; после смены
+ * при опросе — «Статус изменился: Выполнено»; если нужно действие инициатора — и оно.
+ */
+function useStatusAnnouncement(task: InitiatorTaskCard): string {
+  const [seen, setSeen] = useState({ status: task.status, announcement: '' });
+  if (seen.status !== task.status) {
+    const action = task.actionRequired ? `. ${task.actionLine}` : '';
+    const next = {
+      status: task.status,
+      announcement: `Статус изменился: ${task.statusLabel}${action}`,
+    };
+    setSeen(next);
+    return next.announcement;
+  }
+  return seen.announcement;
 }
 
 function TaskLink({ number }: { number: number }) {

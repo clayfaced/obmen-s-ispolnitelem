@@ -9,22 +9,47 @@ import {
 import { stateReasons } from './reasons.js';
 import { statusOf, techStateOf } from './status.js';
 
+/**
+ * Факт парой «поле — значение». Момент (`dateTime`) интерфейс показывает полной датой
+ * в поясе браузера.
+ */
+export type InitiatorFact = { term: string; text: string } | { term: string; dateTime: Date };
+
+/** Предупреждение под статусом и рядом с ним — факты, например у кого уточнить. */
+export interface InitiatorWarning {
+  text: string;
+  facts: InitiatorFact[];
+}
+
 export interface InitiatorView {
   status: Status;
   statusLabel: string;
   /** «Ваше действие: требуется» — только у «Отклонено» без замены. */
   actionRequired: boolean;
   actionLine: 'Ваше действие: требуется' | 'Ваше действие: не требуется';
-  /** Пояснение человеческим языком: чего ждать. */
+  /** Пояснение человеческим языком: чего ждать. Пустое, если всё сказано фактами. */
   text: TextPart[];
+  /** Пояснение к самому статусу — в подсказке у него. */
+  statusHint: string | null;
   /** Предупреждение у «Закрыто без подтверждения» (ADR-0008). */
-  warning: string | null;
+  warning: InitiatorWarning | null;
+  /** Факты под статусом парами «поле — значение». */
+  facts: InitiatorFact[];
 }
 
 export interface InitiatorViewContext extends RuleContext {
   /** Номер исправленного задания, которое заменило это; null — замены нет. */
   replacedByNumber: number | null;
+  /** Имя оператора, который закрыл задание; null — не закрывалось или неизвестно (ADR-0008). */
+  closedByName: string | null;
 }
+
+/**
+ * Предупреждение у «Закрыто без подтверждения» (ADR-0008): в карточке и в подсказке у строки
+ * «Моих заданий».
+ */
+export const CLOSED_TASK_WARNING =
+  'Не создавайте такое же задание повторно, не уточнив у оператора: исходное могло быть исполнено.';
 
 /** Собирает текст из частей; `formatMoment` превращает момент в слова, например «в 12:03». */
 export function renderText(
@@ -39,7 +64,8 @@ function explain(
   ctx: InitiatorViewContext,
 ): Omit<InitiatorView, 'status' | 'statusLabel' | 'actionLine'> {
   const reasons = stateReasons(task, ctx).map((r) => r.reason);
-  const plain = (text: string) => ({ actionRequired: false, text: [text], warning: null });
+  const quiet = { statusHint: null, warning: null, facts: [] };
+  const plain = (text: string) => ({ actionRequired: false, text: [text], ...quiet });
 
   switch (statusOf(task)) {
     case 'sending':
@@ -55,7 +81,7 @@ function explain(
             ', повторяем автоматически.' +
               (reasons.includes('slow_delivery') ? ' Оператор в курсе.' : ''),
           ],
-          warning: null,
+          ...quiet,
         };
       }
       return plain('Передаём задание исполнителю.');
@@ -78,7 +104,7 @@ function explain(
               ? ' Раньше оператор закрывал задание без подтверждения, результат пришёл позже.'
               : ''),
         ],
-        warning: null,
+        ...quiet,
       };
 
     case 'rejected':
@@ -86,25 +112,32 @@ function explain(
         ? {
             actionRequired: true,
             text: [`Исполнитель отказал: ${task.rejectionText}. Создайте исправленное задание.`],
-            warning: null,
+            ...quiet,
           }
         : plain(
             `Исполнитель отказал: ${task.rejectionText}. Заменено исправленным заданием № ${ctx.replacedByNumber}.`,
           );
 
     case 'closed':
+      // Абзац из причины, времени и оговорок читался как противоречие: факты — парами,
+      // оговорка о будущем результате — в подсказке у статуса. Имя закрывшего — рядом
+      // с предупреждением: оно велит уточнить у оператора (ADR-0008).
       return {
         actionRequired: false,
-        text: [
-          'Закрыто оператором ',
-          ...(task.closedAt ? [{ at: task.closedAt }] : []),
-          `, причина: «${task.closeReason}». Исполнитель не подтвердил исполнение. Если результат придёт позже, статус сменится на «Выполнено».` +
-            (task.infoKind === 'receipt'
-              ? ' Исполнитель сообщил, что принял задание; результата нет.'
-              : ''),
+        text: [],
+        statusHint:
+          'Исполнитель не подтвердил исполнение. Если результат придёт позже, статус сменится на «Выполнено».',
+        warning: {
+          text: CLOSED_TASK_WARNING,
+          facts: ctx.closedByName === null ? [] : [{ term: 'Кто закрыл', text: ctx.closedByName }],
+        },
+        facts: [
+          ...(task.closedAt ? [{ term: 'Время закрытия', dateTime: task.closedAt }] : []),
+          { term: 'Причина закрытия', text: task.closeReason ?? '' },
+          ...(task.infoKind === 'receipt'
+            ? [{ term: 'Исполнитель', text: 'принял задание, результата нет' }]
+            : []),
         ],
-        warning:
-          'Не создавайте такое же задание повторно, не уточнив у оператора: исходное могло быть исполнено.',
       };
   }
 }

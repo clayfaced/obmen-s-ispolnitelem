@@ -35,16 +35,19 @@ test('инициатор создаёт задание и видит «Выпо�
     await page.getByRole('button', { name: 'Создать задание' }).click();
   });
 
-  const status = page.getByRole('status', { name: 'Статус задания' });
+  // Заголовок карточки — «№ 1024 · Статус»; смену статуса при опросе объявляет живая область.
+  const heading = page.getByRole('heading', { level: 1 });
 
   await test.step('после создания карточка показывает «Передаётся»', async () => {
     await expect(page).toHaveURL(/\/initiator\/tasks\/\d+$/);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Задание № \d+$/);
-    await expect(status).toHaveText('Передаётся');
+    await expect(heading).toHaveText(/^№ \d+ · Передаётся$/);
   });
 
   await test.step('затем «Выполнено» с номером платёжного документа', async () => {
-    await expect(status).toHaveText('Выполнено', { timeout: doneTimeout });
+    await expect(heading).toHaveText(/^№ \d+ · Выполнено$/, { timeout: doneTimeout });
+    await expect(page.getByRole('status', { name: 'Смена статуса' })).toHaveText(
+      'Статус изменился: Выполнено',
+    );
 
     const operations = await emulator.operationsWithPurpose(payout.purpose);
     expect(operations, 'исполнитель получил одну операцию').toHaveLength(1);

@@ -54,6 +54,8 @@ export interface WorldTask {
   queries: Array<{ at: Date; by: 'system' | 'operator'; outcome: StatusQueryRecordedOutcome }>;
   history: string[];
   replacedByNumber: number | null;
+  /** Кто закрыл задание: его пишет модуль, а не ядро. */
+  closedBy: string | null;
 }
 
 type OpState = 'accepted' | 'executed' | 'rejected';
@@ -118,6 +120,7 @@ export class World {
       queries: [],
       history: ['Задание создано'],
       replacedByNumber: null,
+      closedBy: null,
     };
     this.tasks.push(task);
     this.advance(0);
@@ -224,8 +227,13 @@ export class World {
 
   // ------------------------------------------------------------ оператор
 
-  /** Действие оператора по карточке, открытой на версии `seenVersion`. */
-  operator(id: string, action: OperatorAction, seenVersion: number): OperatorResult {
+  /** Действие оператора `by` по карточке, открытой на версии `seenVersion`. */
+  operator(
+    id: string,
+    action: OperatorAction,
+    seenVersion: number,
+    by = 'Олег Миронов',
+  ): OperatorResult {
     const task = this.task(id);
     if (seenVersion !== task.version) return { ok: false, reason: 'task_changed' };
     const hasOpenQueueRecords = task.records.some((r) => !r.resolved);
@@ -235,6 +243,7 @@ export class World {
     });
     if (!result.ok) return result;
     this.commit(task, result.decision);
+    if (action.kind === 'consider_done') task.closedBy = by;
     if (action.kind === 'resolve') for (const r of task.records) r.resolved = true;
     if (action.kind === 'query_state') this.query(task, 'operator');
     this.advance(0);
@@ -385,6 +394,7 @@ export class World {
     const view = initiatorView(task.rules, {
       ...this.ctx(),
       replacedByNumber: task.replacedByNumber,
+      closedByName: task.closedBy,
     });
     return { ...view, text: renderText(view.text, moment) };
   }

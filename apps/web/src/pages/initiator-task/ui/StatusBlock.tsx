@@ -1,0 +1,97 @@
+import type { InitiatorFact, InitiatorTaskCard } from '@obmen/contracts';
+import { cn } from 'cn';
+import { InfoIcon, TriangleAlertIcon } from 'lucide-react';
+import {
+  formatAmount,
+  formatDateTime,
+  formatTaskNumber,
+  formatTextParts,
+} from '@/shared/lib/format';
+import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
+import { Detail, DetailList } from '@/shared/ui/details';
+import { IconHint } from '@/shared/ui/icon-hint';
+import { STATUS_VISUAL } from './status-visual';
+
+/**
+ * Блок статуса — начало карточки (вариант A этапа 6): значок и статус крупно, «Ваше действие»,
+ * пояснение, предупреждение и факты. Заголовок страницы «№ 4165 · Отклонено» — внутри блока.
+ * Кнопка «Создать исправленное» встаёт в конец блока у задания, которое требует действия.
+ */
+export function StatusBlock({ task, headingId }: { task: InitiatorTaskCard; headingId: string }) {
+  const { icon: Icon, tone } = STATUS_VISUAL[task.status];
+  return (
+    <section
+      aria-labelledby={headingId}
+      className={cn(
+        'flex flex-col gap-4 rounded-xl border p-4 sm:p-6',
+        task.actionRequired && 'border-destructive/40 bg-destructive/5',
+        task.status === 'done' && 'border-success/40 bg-success/5',
+      )}
+    >
+      <div className="flex items-start gap-3 sm:gap-4">
+        <Icon className={cn('mt-0.5 size-8 shrink-0 sm:size-9', tone)} aria-hidden />
+        <div className="flex min-w-0 flex-col gap-1">
+          {/* Значок подсказки — рядом с заголовком, а не в нём: иначе он вошёл бы в имя h1. */}
+          <div className="flex items-start gap-1">
+            <h1 id={headingId} className="text-xl font-semibold text-balance sm:text-2xl">
+              <span className="tabular-nums">{formatTaskNumber(task.number)}</span> ·{' '}
+              <span className={tone}>{task.statusLabel}</span>
+            </h1>
+            {task.statusHint !== null && (
+              <IconHint
+                icon={InfoIcon}
+                label="Пояснение к статусу"
+                hint={task.statusHint}
+                className="mt-0.5 text-muted-foreground sm:mt-1"
+              />
+            )}
+          </div>
+          <p className="text-sm text-muted-foreground">
+            <span className="tabular-nums">{formatAmount(task.amountKopecks)}</span> ·{' '}
+            {task.recipient.name}
+          </p>
+          <p
+            className={cn(
+              'text-sm',
+              task.actionRequired ? 'font-semibold' : 'text-muted-foreground',
+            )}
+          >
+            {task.actionLine}
+          </p>
+          {task.text.length > 0 && <p className="text-sm">{formatTextParts(task.text)}</p>}
+        </div>
+      </div>
+
+      {task.warning !== null && (
+        <Alert variant="warning">
+          <TriangleAlertIcon aria-hidden />
+          <AlertTitle className="font-semibold">{task.warning.text}</AlertTitle>
+          {task.warning.facts.length > 0 && (
+            <AlertDescription>
+              {task.warning.facts.map((fact) => (
+                <p key={fact.term}>
+                  {fact.term}: <FactValue fact={fact} />
+                </p>
+              ))}
+            </AlertDescription>
+          )}
+        </Alert>
+      )}
+
+      {task.facts.length > 0 && (
+        <DetailList>
+          {task.facts.map((fact) => (
+            <Detail key={fact.term} term={fact.term}>
+              <FactValue fact={fact} />
+            </Detail>
+          ))}
+        </DetailList>
+      )}
+    </section>
+  );
+}
+
+function FactValue({ fact }: { fact: InitiatorFact }) {
+  if (!('dateTime' in fact)) return fact.text;
+  return <time dateTime={fact.dateTime}>{formatDateTime(fact.dateTime)}</time>;
+}

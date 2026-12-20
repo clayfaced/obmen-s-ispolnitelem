@@ -2,6 +2,7 @@ import { randomUUIDv7 } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   type createTaskRequestSchema,
+  type InitiatorFact,
   type InitiatorTaskCard,
   SIMILAR_TASK_WINDOW_MINUTES,
   type SimilarTaskDetails,
@@ -18,7 +19,7 @@ import type { Database } from '../db/database.js';
 import type { AuditAction, DB } from '../db/schema.generated.js';
 import { ApiError } from '../http/api-error.js';
 import { recipientOf } from '../recipients/recipient-row.js';
-import { createTask, initiatorView } from '../rules/index.js';
+import { createTask, type InitiatorFact as RuleFact, initiatorView } from '../rules/index.js';
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
 import { TASK_RULES_COLUMNS, taskRulesFromRow, taskRulesToRow } from './task-row.js';
@@ -151,6 +152,7 @@ export class InitiatorTasksService {
             await trx
               .selectFrom('tasks')
               .innerJoin('recipients', 'recipients.id', 'tasks.recipient_id')
+              .leftJoin('users as closer', 'closer.id', 'tasks.closed_by')
               .select([
                 'tasks.number',
                 'tasks.created_at',
@@ -161,6 +163,7 @@ export class InitiatorTasksService {
                 'recipients.id as recipient_id',
                 'recipients.code as recipient_code',
                 'recipients.name as recipient_name',
+                'closer.display_name as closer_name',
                 ...TASK_RULES_COLUMNS.map((column) => `tasks.${column}` as const),
               ])
               .where('tasks.number', '=', number)
@@ -185,11 +188,14 @@ export class InitiatorTasksService {
     if (row === undefined) throw ApiError.notFound('Задание не найдено');
 
     const rules = taskRulesFromRow(row);
+    const closedBy = row.closer_name ?? null;
     const view = initiatorView(rules, {
       now,
       thresholds: this.settings.thresholds,
       replacedByNumber: replacedBy?.number ?? null,
+      closedByName: closedBy,
     });
+    const outcome = outcomeOf(rules);
 
     return {
       number: row.number,
@@ -203,8 +209,12 @@ export class InitiatorTasksService {
       actionRequired: view.actionRequired,
       actionLine: view.actionLine,
       text: serializeText(view.text),
-      warning: view.warning,
-      ...outcomeOf(rules),
+      statusHint: view.statusHint,
+      warning: view.warning && { ...view.warning, facts: view.warning.facts.map(serializeFact) },
+      facts: view.facts.map(serializeFact),
+      result: outcome.result,
+      rejection: outcome.rejection,
+      closure: outcome.closure && { ...outcome.closure, closedBy },
       replacesNumber: row.replaces_number,
       replacedByNumber: replacedBy?.number ?? null,
       timeline: timeline.map((entry) => ({
@@ -214,6 +224,13 @@ export class InitiatorTasksService {
       })),
     };
   }
+}
+
+/** Факт для ответа API: момент — строкой ISO 8601. */
+function serializeFact(fact: RuleFact): InitiatorFact {
+  return 'dateTime' in fact
+    ? { term: fact.term, dateTime: fact.dateTime.toISOString() }
+    : { term: fact.term, text: fact.text };
 }
 
 function timelineKind(action: AuditAction): TimelineKind {

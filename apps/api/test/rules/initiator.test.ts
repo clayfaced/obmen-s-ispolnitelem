@@ -40,10 +40,24 @@ function failingUntil(minutes: number): TaskRules {
   return task;
 }
 
-const view = (task: TaskRules, now: Date, replacedByNumber: number | null = null) =>
-  initiatorView(task, { now, thresholds: THRESHOLDS, replacedByNumber });
-const text = (task: TaskRules, now: Date, replacedByNumber: number | null = null) =>
-  renderText(view(task, now, replacedByNumber).text, moment);
+/** Кто закрыл задание и чем его заменили — то, что знает модуль, а не ядро. */
+interface Known {
+  replacedByNumber?: number | null;
+  closedByName?: string | null;
+}
+
+const view = (task: TaskRules, now: Date, known: Known = {}) =>
+  initiatorView(task, {
+    now,
+    thresholds: THRESHOLDS,
+    replacedByNumber: known.replacedByNumber ?? null,
+    closedByName: known.closedByName ?? null,
+  });
+const text = (task: TaskRules, now: Date, known: Known = {}) =>
+  renderText(view(task, now, known).text, moment);
+
+const CLOSED_WARNING =
+  'Не создавайте такое же задание повторно, не уточнив у оператора: исходное могло быть исполнено.';
 
 describe('причины очереди, зависящие от времени (ADR-0016)', () => {
   it('«Долго не доставляется»: ждёт попытки дольше порога с создания, автоповторы не сбрасывают отсчёт', () => {
@@ -110,6 +124,8 @@ describe('текст для инициатора', () => {
       statusLabel: 'Передаётся',
       actionRequired: false,
       actionLine: 'Ваше действие: не требуется',
+      statusHint: null,
+      facts: [],
       warning: null,
     });
     expect(renderText(v.text, moment)).toBe('Передаём задание исполнителю.');
@@ -168,31 +184,51 @@ describe('текст для инициатора', () => {
 
   it('«Отклонено» с заменой — действие не требуется, ссылка на исправленное', () => {
     const rejected = info(createTask(at(0)), rejection(1, 'получатель заблокирован'), at(0));
-    expect(view(rejected, at(1), 1025).actionRequired).toBe(false);
-    expect(text(rejected, at(1), 1025)).toBe(
+    expect(view(rejected, at(1), { replacedByNumber: 1025 }).actionRequired).toBe(false);
+    expect(text(rejected, at(1), { replacedByNumber: 1025 })).toBe(
       'Исполнитель отказал: получатель заблокирован. Заменено исправленным заданием № 1025.',
     );
   });
 
-  it('«Закрыто без подтверждения» — причина, время, пояснение и предупреждение (ADR-0008)', () => {
+  it('«Закрыто без подтверждения»: под статусом — предупреждение и имя закрывшего оператора, ниже — факты закрытия, пояснение — в подсказке у статуса (ADR-0008)', () => {
     const closed = act(
       failingUntil(20),
       { kind: 'consider_done', reason: 'Исполнитель лежит' },
       at(20),
     );
-    const v = view(closed, at(21));
-    expect(v.actionRequired).toBe(false);
-    expect(renderText(v.text, moment)).toBe(
-      'Закрыто оператором в 12:20, причина: «Исполнитель лежит». Исполнитель не подтвердил исполнение. Если результат придёт позже, статус сменится на «Выполнено».',
-    );
-    expect(v.warning).toBe(
-      'Не создавайте такое же задание повторно, не уточнив у оператора: исходное могло быть исполнено.',
-    );
+    const v = view(closed, at(21), { closedByName: 'Татьяна Белова' });
+    expect(v).toEqual({
+      status: 'closed',
+      statusLabel: 'Закрыто без подтверждения',
+      actionRequired: false,
+      actionLine: 'Ваше действие: не требуется',
+      text: [],
+      statusHint:
+        'Исполнитель не подтвердил исполнение. Если результат придёт позже, статус сменится на «Выполнено».',
+      warning: {
+        text: CLOSED_WARNING,
+        facts: [{ term: 'Кто закрыл', text: 'Татьяна Белова' }],
+      },
+      facts: [
+        { term: 'Время закрытия', dateTime: at(20) },
+        { term: 'Причина закрытия', text: 'Исполнитель лежит' },
+      ],
+    });
+  });
 
+  it('«Закрыто без подтверждения» после квитанции — фактом «Исполнитель: принял задание, результата нет»', () => {
+    const closed = act(failingUntil(20), { kind: 'consider_done', reason: 'Причина' }, at(20));
     const withReceipt = info(closed, receipt(1), at(25));
-    expect(text(withReceipt, at(25))).toMatch(
-      / Исполнитель сообщил, что принял задание; результата нет\.$/,
-    );
+    expect(view(withReceipt, at(25), { closedByName: 'Олег Миронов' }).facts).toEqual([
+      { term: 'Время закрытия', dateTime: at(20) },
+      { term: 'Причина закрытия', text: 'Причина' },
+      { term: 'Исполнитель', text: 'принял задание, результата нет' },
+    ]);
+  });
+
+  it('имя закрывшего неизвестно — предупреждение без него', () => {
+    const closed = act(failingUntil(20), { kind: 'consider_done', reason: 'Причина' }, at(20));
+    expect(view(closed, at(21)).warning).toEqual({ text: CLOSED_WARNING, facts: [] });
   });
 
   it('момент другого дня встаёт во фразу без лишнего предлога: интерфейс пишет «18 декабря в 12:04», «с 18 декабря, 12:00»', () => {
@@ -209,16 +245,12 @@ describe('текст для инициатора', () => {
     expect(renderText(view(failingUntil(5), at(5)).text, otherDay)).toBe(
       'Исполнитель недоступен с 18 декабря, 12:00, повторяем автоматически.',
     );
-    const closed = act(failingUntil(20), { kind: 'consider_done', reason: 'Причина' }, at(20));
-    expect(renderText(view(closed, at(21)).text, otherDay)).toMatch(
-      /^Закрыто оператором 18 декабря в 12:20, причина/,
-    );
   });
 
   it('«Выполнено» после закрытия — с пометкой о закрытии', () => {
     const closed = act(failingUntil(20), { kind: 'consider_done', reason: 'Причина' }, at(20));
     const done = info(closed, result(2, 'ПП-0002', at(28)), at(30));
-    expect(view(done, at(30)).warning).toBeNull();
+    expect(view(done, at(30))).toMatchObject({ warning: null, statusHint: null, facts: [] });
     expect(text(done, at(30))).toBe(
       'Выплата произведена: платёжный документ ПП-0002, исполнено в 12:28. Раньше оператор закрывал задание без подтверждения, результат пришёл позже.',
     );

@@ -146,10 +146,15 @@ describe('сценарии логического прототипа', () => {
     ).toEqual({ ok: true });
     expect(w.status('T1')).toBe('closed');
     const closedView = w.initiator('T1');
-    expect(closedView.text).toBe(
-      'Закрыто оператором в 12:20, причина: «Исполнитель недоступен больше 20 минут». Исполнитель не подтвердил исполнение. Если результат придёт позже, статус сменится на «Выполнено».',
+    expect(closedView.facts).toEqual([
+      { term: 'Время закрытия', dateTime: at(20) },
+      { term: 'Причина закрытия', text: 'Исполнитель недоступен больше 20 минут' },
+    ]);
+    expect(closedView.statusHint).toBe(
+      'Исполнитель не подтвердил исполнение. Если результат придёт позже, статус сменится на «Выполнено».',
     );
-    expect(closedView.warning).toMatch(/^Не создавайте такое же задание повторно/);
+    expect(closedView.warning?.text).toMatch(/^Не создавайте такое же задание повторно/);
+    expect(closedView.warning?.facts).toEqual([{ term: 'Кто закрыл', text: 'Олег Миронов' }]);
     const attemptsBeforeClose = w.task('T1').attempts.length;
 
     w.set('available', true);

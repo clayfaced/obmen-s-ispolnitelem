@@ -1,5 +1,6 @@
 import type { InitiatorTaskListItem } from '@obmen/contracts';
 import { useQuery } from '@tanstack/react-query';
+import { SquareCheckIcon, SquareIcon } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { TaskStatusFilter } from '@/entities/task';
 import { initiatorCountersQuery } from '@/shared/api';
@@ -23,14 +24,20 @@ import { Toggle } from '@/shared/ui/toggle';
 import { myTasksQuery } from '../api/my-tasks';
 import { hasFilters, myTasksSearchCodec, NO_FILTERS, toApiQuery } from '../model/my-tasks-search';
 import { myTasksColumns } from './my-tasks-columns';
+import { NeedsActionPanel } from './NeedsActionPanel';
+
+/** Список с одним фильтром «Требуют моего действия» — ссылка из блока над таблицей. */
+const NEEDS_ACTION_HREF = `${routes.initiator.tasks}?needsAction=true`;
 
 const NO_ROWS: InitiatorTaskListItem[] = [];
 
 const rowId = (task: InitiatorTaskListItem) => String(task.number);
 
 /**
- * «Мои задания» — стартовая страница инициатора. Страницы, сортировка и фильтры выполняются
- * на сервере; их состояние лежит в адресе страницы. Список и счётчик опрашиваются раз в 5 с.
+ * «Мои задания» — стартовая страница инициатора (вариант A этапа 6): реестр с фильтрами
+ * панелью и закреплённый над ним блок «Требуют моего действия». Страницы, сортировка и фильтры
+ * выполняются на сервере; их состояние лежит в адресе страницы. Список, блок и счётчик
+ * опрашиваются раз в 5 с.
  */
 export function MyTasksPage() {
   const navigate = useNavigate();
@@ -60,11 +67,18 @@ export function MyTasksPage() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2" role="search" aria-label="Фильтры">
+        {/* Включённый фильтр отличается не только фоном: галочка и рамка (F36). */}
         <Toggle
           variant="outline"
           pressed={search.needsAction}
           onPressedChange={(pressed) => setFilters({ needsAction: pressed })}
+          className="aria-pressed:border-foreground/50"
         >
+          {search.needsAction ? (
+            <SquareCheckIcon data-icon="inline-start" aria-hidden />
+          ) : (
+            <SquareIcon data-icon="inline-start" aria-hidden />
+          )}
           Требуют моего действия
           {needsActionCount !== undefined && (
             <Badge
@@ -97,6 +111,8 @@ export function MyTasksPage() {
           </Button>
         )}
       </div>
+
+      {!search.needsAction && <NeedsActionPanel showAllHref={NEEDS_ACTION_HREF} />}
 
       {tasks.isLoadingError ? (
         <ApiErrorAlert error={tasks.error} onRetry={() => void tasks.refetch()} />
