@@ -134,7 +134,7 @@ describe('«Отметить разобранным» запись очеред�
     const error = apiErrorSchema.parse(second.body);
     expect(error).toMatchObject({
       code: 'task_changed',
-      message: 'Задание изменилось: Противоречивые сведения отмечены разобранными.',
+      message: 'Задание изменилось: противоречивые сведения отмечены разобранными.',
     });
     const details = taskChangedDetailsSchema.parse(error.details);
     expect(details.card).toEqual(queueRecordResolutionSchema.parse(first.body).card);

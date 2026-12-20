@@ -1,6 +1,5 @@
 import type { CompletionReportRow } from '@obmen/contracts';
 import { cn } from 'cn';
-import { Link } from 'react-router';
 import { initiatorTaskPath } from '@/shared/config/routes';
 import {
   formatAmount,
@@ -9,6 +8,7 @@ import {
   formatTaskNumber,
 } from '@/shared/lib/format';
 import { createServerColumnHelper } from '@/shared/ui/server-table';
+import { TextLink } from '@/shared/ui/text-link';
 
 const column = createServerColumnHelper<CompletionReportRow>();
 
@@ -36,12 +36,9 @@ export const reportColumns = column.columns([
     meta: { width: 'md:w-28' },
     cell: ({ row }) => (
       <div className="flex flex-col items-start gap-1">
-        <Link
-          to={initiatorTaskPath(row.original.number)}
-          className="font-medium tabular-nums underline-offset-4 hover:underline"
-        >
+        <TextLink to={initiatorTaskPath(row.original.number)} className="font-medium tabular-nums">
           {formatTaskNumber(row.original.number)}
-        </Link>
+        </TextLink>
         <div className="flex flex-col items-start gap-1 whitespace-normal md:hidden">
           <span className="tabular-nums">{formatAmount(row.original.amountKopecks)}</span>
           <span className="text-muted-foreground">{row.original.recipient.name}</span>

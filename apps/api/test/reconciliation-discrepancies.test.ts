@@ -275,7 +275,7 @@ describe('Расхождения сверки в очереди и истори�
     const mismatch = mismatchOf(changed, done.operationKey);
     expect(mismatch).toMatchObject({
       category: 'done_mismatch',
-      summary: 'Выплата под сомнением · у исполнителя отказ: получатель заблокирован',
+      summary: 'Выплата под сомнением · у исполнителя отказ: «Получатель заблокирован»',
       record: { resolution: null },
     });
     expect(mismatch.record?.id).not.toBe(doneRecord!.id);

@@ -41,7 +41,7 @@ import { UNTIL } from './support/wait.js';
 
 const EXECUTOR_TOKEN = 'test-executor-token';
 const BLOCKED_RECIPIENTS = 'RCP-018,RCP-024';
-/** Расхождения сверки (спецификация, «Сверка»): несовпадения, которые разбирает оператор. */
+/** Расхождения сверки: несовпадения, которые разбирает оператор (ADR-0009). */
 const DISCREPANCIES: readonly string[] = MISMATCH_CATEGORIES.filter(
   (category) => category !== 'applied' && category !== 'already_resolved',
 );
@@ -97,6 +97,8 @@ describe('Демо-данные', () => {
   /** Сколько заданий в «Нет результата» и «Принято исполнителем» сразу после заполнения. */
   let noResultAfterFill: number;
   let acceptedAfterFill: number;
+  /** Когда запущен migrate: демо-данные считают «сейчас» не раньше этого момента. */
+  let fillStartedAt: Date;
   /** Расхождения из запусков сверки в демо-данных: по одному на запись очереди. */
   let seededDiscrepancies: ReconciliationMismatch[];
   /** Ключи операций, по которым заложены несовпадения: их состояние у исполнителя другое. */
@@ -209,6 +211,7 @@ describe('Демо-данные', () => {
       EXECUTOR_URL: executorUrl(),
       EXECUTOR_TOKEN,
     };
+    fillStartedAt = new Date();
     const migrate = await startEntrypoint('src/migrate.ts', migrateEnv).exited;
     // Ошибка заполнения — в логе migrate (JSON), а не в stderr.
     expect(migrate.exitCode, migrate.stderr || JSON.stringify(migrate.logs.at(-1))).toBe(0);
@@ -290,18 +293,25 @@ describe('Демо-данные', () => {
 
   it('у задания в «Долго не доставляется» на пульте включён сбой недоступности до выключения', async () => {
     const slow = await group('slow_delivery');
-    const faults = await emulatorApi().faults();
+    const unavailable = new Set(
+      (await emulatorApi().faults()).flatMap((fault) =>
+        fault.kind === 'unavailable' && fault.remaining === null && fault.operationKey !== null
+          ? [fault.operationKey]
+          : [],
+      ),
+    );
 
-    expect(slow.items.length).toBeGreaterThan(0);
+    expect(slow.items.filter((item) => unavailable.has(item.operationKey))).not.toHaveLength(0);
     for (const item of slow.items) {
       expect(item.task?.status).toBe('sending');
-      expect(faults).toContainEqual(
-        expect.objectContaining({
-          kind: 'unavailable',
-          operationKey: item.operationKey,
-          remaining: null,
-        }),
-      );
+      // Без сбоя в группе бывают только свежие «Передаётся»: созданы за секунды до заполнения и
+      // переходят порог позже его начала, сколько бы ни шёл прогон. Задания, которые были
+      // в группе уже при заполнении, без сбоя доставились бы, как только запустится фоновый процесс.
+      if (!unavailable.has(item.operationKey)) {
+        expect(Date.parse(item.since), `задание № ${item.task?.number}`).toBeGreaterThan(
+          fillStartedAt.getTime(),
+        );
+      }
     }
   });
 
@@ -312,7 +322,7 @@ describe('Демо-данные', () => {
     // Второй запуск застал разобранное после первого: «уже разобрано», записи заново нет.
     expect(history.items[0]?.totals?.already_resolved).toBeGreaterThan(0);
 
-    // Каждое расхождение — того вида, что в спецификации, и с теми сторонами, что у вида.
+    // Каждое расхождение — одного из видов сверки и с теми сторонами, что у вида.
     const expectEach = (category: string, shape: Record<string, unknown>) => {
       const found = seededDiscrepancies.filter((mismatch) => mismatch.category === category);
       expect(found.length, category).toBeGreaterThan(0);

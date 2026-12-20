@@ -42,10 +42,10 @@ const ours = {
   sending: () => taskAfter(),
   accepted: () => taskAfter(receipt(1)),
   done: () => taskAfter(receipt(1), result(2, 'ПП-0001')),
-  rejected: () => taskAfter(rejection(1, 'сумма выше лимита', 'amount_over_limit')),
+  rejected: () => taskAfter(rejection(1, 'Сумма выше лимита', 'amount_over_limit')),
   // Исполнитель принял задание, затем отказал.
   rejectedAfterReceipt: () =>
-    taskAfter(receipt(1), rejection(2, 'сумма выше лимита', 'amount_over_limit')),
+    taskAfter(receipt(1), rejection(2, 'Сумма выше лимита', 'amount_over_limit')),
   closedWithoutReceipt: () => closed(taskAfter()),
   closedWithReceipt: () => closed(taskAfter(receipt(1))),
 };
@@ -58,12 +58,12 @@ const theirs = {
   accepted: operation(receipt(1)),
   executed: operation(result(2, 'ПП-0001')),
   executedOther: operation(result(2, 'ПП-0002')),
-  rejected: operation(rejection(1, 'получатель заблокирован')),
+  rejected: operation(rejection(1, 'Получатель заблокирован')),
   // Отказ после квитанции: исполнитель принял операцию, а потом отказал.
   rejectedLater: operation(rejection(2, 'счёт получателя закрыт')),
 };
 
-describe('сверка задания с операцией исполнителя: категории (спецификация, «Сверка»)', () => {
+describe('сверка задания с операцией исполнителя: категории (ADR-0009)', () => {
   const cases: Array<[keyof typeof ours, keyof typeof theirs, string[]]> = [
     // у нас, у исполнителя, категории несовпадений (пусто — совпадает)
     ['sending', 'none', []],
@@ -210,7 +210,7 @@ describe('сводка и описание расхождения: риск пе
     [
       'done',
       theirs.rejected,
-      'Выплата под сомнением · у исполнителя отказ: получатель заблокирован',
+      'Выплата под сомнением · у исполнителя отказ: «Получатель заблокирован»',
     ],
     ['done', theirs.executedOther, 'Итог под сомнением · документы ПП-0001 и ПП-0002'],
     ['rejected', theirs.executed, 'Возможна двойная выплата · исполнено, документ ПП-0001'],
@@ -228,7 +228,7 @@ describe('сводка и описание расхождения: риск пе
     const [item] = reconcileTask(task, theirs.executed, received, ctx).items;
 
     expect(item?.description).toBe(
-      'У нас «Отклонено» (сумма выше лимита), а исполнитель операцию исполнил (документ ПП-0001). Инициатор мог создать исправленное задание: выплата пройдёт дважды',
+      'У нас «Отклонено» (отказ: «Сумма выше лимита»), а исполнитель операцию исполнил (документ ПП-0001). Инициатор мог создать исправленное задание: выплата пройдёт дважды',
     );
   });
 
@@ -240,7 +240,7 @@ describe('сводка и описание расхождения: риск пе
     expect(item).toMatchObject({
       critical: false,
       description:
-        'У нас «Отклонено» (сумма выше лимита), а у исполнителя операция принята и не исполнена. Исполнитель может исполнить её позже, а инициатор мог создать исправленное задание: тогда выплата пройдёт дважды',
+        'У нас «Отклонено» (отказ: «Сумма выше лимита»), а у исполнителя операция принята и не исполнена. Исполнитель может исполнить её позже, а инициатор мог создать исправленное задание: тогда выплата пройдёт дважды',
     });
   });
 });

@@ -97,7 +97,7 @@ export const DEMO_SCENARIOS = {
   unknownKeyMessagesResolved: 1,
 } as const;
 
-/** Как расхождение сверки получилось у исполнителя (спецификация, «Сверка»). */
+/** Как расхождение сверки получилось у исполнителя. */
 export type DiscrepancyStory =
   /** У нас «Выполнено», а исполнитель потерял исполнение у себя: операция снова принята. */
   | 'doneNotExecuted'

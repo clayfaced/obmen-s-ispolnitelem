@@ -1,21 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import type {
+  CreateTaskRequest,
   InitiatorTaskCard,
   OperatorTaskCard,
   Recipient,
   RecipientList,
+  ReconciliationRun,
+  StartReconciliationRequest,
+  UnparsedMessage,
+  UnparsedMessageList,
 } from '@obmen/contracts';
 import { type APIRequestContext, type APIResponse, expect } from '@playwright/test';
 import { type DemoAccount, DEMO_PASSWORD } from './accounts.js';
-
-/** Задание, которое сценарий готовит сам. */
-export interface NewTask {
-  recipientId: number;
-  amountKopecks: number;
-  purpose: string;
-  /** «Создать исправленное» вместо отклонённого задания с этим номером. */
-  replacesNumber?: number;
-}
 
 /**
  * API приложения от имени демо-пользователя: так сценарий готовит свои данные (задания, ключ
@@ -42,10 +38,13 @@ export class AppApi {
   }
 
   /**
-   * Задание инициатора. Отметка «Это отдельное задание» стоит всегда: сценарий сам выбирает
-   * сумму и получателя, и параллельные сценарии не должны упираться в «похожее задание».
+   * Задание инициатора. Ключ отправки — новый, отметка «Это отдельное задание» стоит всегда:
+   * сценарий сам выбирает сумму и получателя, и параллельные сценарии не должны упираться
+   * в «похожее задание».
    */
-  async createTask(task: NewTask): Promise<InitiatorTaskCard> {
+  async createTask(
+    task: Omit<CreateTaskRequest, 'submissionKey' | 'separateTask'>,
+  ): Promise<InitiatorTaskCard> {
     const response = await this.request.post('/api/initiator/tasks', {
       data: {
         submissionKey: randomUUID(),
@@ -63,6 +62,32 @@ export class AppApi {
 
   async operatorTask(number: number): Promise<OperatorTaskCard> {
     return this.json(await this.request.get(`/api/operator/tasks/${number}`));
+  }
+
+  /** Неразобранные сообщения по заданию — разобранные тоже, новые первыми. */
+  async unparsedMessagesOf(taskNumber: number): Promise<UnparsedMessage[]> {
+    const { items } = await this.json<UnparsedMessageList>(
+      await this.request.get('/api/operator/unparsed-messages?state=all&size=100'),
+    );
+    return items.filter((message) => message.taskNumber === taskNumber);
+  }
+
+  /** «Отметить разобранным» неразобранное сообщение с комментарием. */
+  async resolveUnparsedMessage(id: string, comment: string): Promise<void> {
+    await this.json(
+      await this.request.post(`/api/operator/unparsed-messages/${id}/resolve`, {
+        data: { comment },
+      }),
+      'отметить разобранным',
+    );
+  }
+
+  /** Сверка за период: выполняется прямо в запросе, ответ — запуск с несовпадениями. */
+  async reconcile(period: StartReconciliationRequest): Promise<ReconciliationRun> {
+    return this.json(
+      await this.request.post('/api/operator/reconciliations', { data: period }),
+      'запуск сверки',
+    );
   }
 
   private async json<T>(response: APIResponse, what = response.url()): Promise<T> {

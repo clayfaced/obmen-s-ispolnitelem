@@ -45,6 +45,6 @@ export const result = (seq = 2, paymentDocument = 'ПП-0001', executedAt = at(5
 
 export const rejection = (
   seq = 1,
-  reasonText = 'получатель заблокирован',
+  reasonText = 'Получатель заблокирован',
   reasonCode = 'recipient_blocked',
 ): ExecutorInfo => ({ kind: 'rejection', seq, reasonCode, reasonText });

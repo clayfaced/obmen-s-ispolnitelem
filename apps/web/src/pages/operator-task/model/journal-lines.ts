@@ -107,7 +107,7 @@ function seriesLabel(slotKey: string, entries: readonly JournalEntry[]): string 
 }
 
 /**
- * Строки журнала, новые первыми (F20, F21): подряд идущие однообразные записи свёрнуты в серию
+ * Строки журнала, новые первыми: подряд идущие однообразные записи свёрнуты в серию
  * с подписью по содержанию. `entries` — хронология API, старые первыми.
  */
 export function journalLines(entries: readonly JournalEntry[]): JournalLine[] {
@@ -152,7 +152,7 @@ export function journalLines(entries: readonly JournalEntry[]): JournalLine[] {
   return lines;
 }
 
-/** Записи одного вида, новые первыми и без свёртки (F22). */
+/** Записи одного вида, новые первыми и без свёртки. */
 export function journalLinesOfKind(
   entries: readonly JournalEntry[],
   kind: JournalKind,
@@ -168,7 +168,7 @@ function entryLine(entry: JournalEntry): JournalLine {
 }
 
 /**
- * Записи журнала, из-за которых появилась запись очереди (F24): сведения, пришедшие в тот же
+ * Записи журнала, из-за которых появилась запись очереди: сведения, пришедшие в тот же
  * момент, — противоречие или применённые после закрытия. Если момент не совпал, у противоречия —
  * все сведения с вердиктом «противоречие».
  */

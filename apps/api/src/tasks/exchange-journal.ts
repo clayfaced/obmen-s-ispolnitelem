@@ -1,4 +1,4 @@
-import type { JournalEntry, RawJson } from '@obmen/contracts';
+import type { JournalEntry, RawJson, UnparsedResponse } from '@obmen/contracts';
 import type { Kysely } from 'kysely';
 import type { AuditAction, DB } from '../db/schema.generated.js';
 import {
@@ -111,15 +111,15 @@ export async function loadExchangeJournal(
     .orderBy('a.id')
     .execute();
 
-  const attemptResponses = new Map<string, string>();
-  const queryResponses = new Map<string, string>();
+  const attemptResponses = new Map<string, UnparsedResponse>();
+  const queryResponses = new Map<string, UnparsedResponse>();
   const entries: JournalEntry[] = [];
 
   for (const message of unparsed) {
     if (message.attempt_id !== null) {
-      attemptResponses.set(message.attempt_id, message.body);
+      attemptResponses.set(message.attempt_id, { messageId: message.id, body: message.body });
     } else if (message.status_query_id !== null) {
-      queryResponses.set(message.status_query_id, message.body);
+      queryResponses.set(message.status_query_id, { messageId: message.id, body: message.body });
     } else if (message.parse_result !== 'parsed') {
       entries.push({
         type: 'message',

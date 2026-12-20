@@ -13,29 +13,33 @@ import {
   formatTaskNumber,
   formatTextParts,
 } from '@/shared/lib/format';
+import { ALERT_TONE } from '@/shared/ui/alert';
 import { Detail, DetailList } from '@/shared/ui/details';
 import { IconHint } from '@/shared/ui/icon-hint';
 
 /**
- * Блок статуса — начало карточки (вариант A этапа 6): значок и статус крупно, «Ваше действие:
- * требуется» — только когда оно нужно (F47), пояснение, путь задания одной линией (DESIGN.md),
- * предупреждение и факты. Блок — белый лист; тонированный — у «Выполнено», у задания, которое
- * ждёт действия инициатора, и у «Закрыто без подтверждения» с предупреждением (янтарный блок
- * внимания, DESIGN.md): предупреждение — строкой со значком прямо в нём, а не вложенным блоком
- * с рамкой. Заголовок страницы «№ 4165 · Отклонено» — внутри блока. «Создать исправленное» —
- * последним в блоке у задания, которое требует действия (ADR-0011).
+ * Блок статуса — начало карточки: значок и статус крупно, «Ваше действие: требуется» — только
+ * когда оно нужно, пояснение, путь задания одной линией, предупреждение и факты. Блок — белый
+ * лист; тонированный, как блок внимания, — у «Выполнено», у задания, которое ждёт действия
+ * инициатора, и у «Закрыто без подтверждения» с предупреждением (янтарный): предупреждение —
+ * строкой со значком прямо в нём, а не вложенным блоком с рамкой. Заголовок страницы
+ * «№ 4165 · Отклонено» — внутри блока. «Создать исправленное» — последним в блоке у задания,
+ * которое требует действия (ADR-0011).
  */
 export function StatusBlock({ task, headingId }: { task: InitiatorTaskCard; headingId: string }) {
   const { icon: Icon, tone, text } = TASK_STATUS_VISUAL[task.status];
+  const blockTone =
+    task.warning !== null
+      ? ALERT_TONE.warning
+      : task.status === 'done'
+        ? ALERT_TONE.success
+        : task.actionRequired
+          ? ALERT_TONE.destructive
+          : null;
   return (
     <section
       aria-labelledby={headingId}
-      className={cn(
-        'flex flex-col gap-4 rounded-lg border bg-card p-4 sm:p-6',
-        task.actionRequired && 'border-destructive/45 bg-destructive/5',
-        task.status === 'done' && 'border-success/45 bg-success/5',
-        task.warning !== null && 'border-warning/45 bg-warning/5',
-      )}
+      className={cn('flex flex-col gap-4 rounded-lg border bg-card p-4 sm:p-6', blockTone)}
     >
       <div className="flex items-start gap-3 sm:gap-4">
         <Icon className={cn('mt-0.5 size-8 shrink-0 sm:size-9', tone)} aria-hidden />
@@ -58,19 +62,19 @@ export function StatusBlock({ task, headingId }: { task: InitiatorTaskCard; head
               />
             )}
           </div>
-          <p className="text-sm text-muted-foreground">
+          <p className="type-body text-muted-foreground">
             <span className="tabular-nums">{formatAmount(task.amountKopecks)}</span> ·{' '}
             {task.recipient.name}
           </p>
-          {task.actionRequired && <p className="text-sm font-semibold">{task.actionLine}</p>}
-          {task.text.length > 0 && <p className="text-sm">{formatTextParts(task.text)}</p>}
+          {task.actionRequired && <p className="type-body font-semibold">{task.actionLine}</p>}
+          {task.text.length > 0 && <p className="type-body">{formatTextParts(task.text)}</p>}
         </div>
       </div>
 
       <TaskPath stations={initiatorTaskStations(task)} className="sm:ml-13" />
 
       {task.warning !== null && (
-        <div role="note" className="flex items-start gap-2 text-sm sm:ml-13">
+        <div role="note" className="type-body flex items-start gap-2 sm:ml-13">
           <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
           <div className="flex flex-col gap-0.5">
             <p className="font-semibold text-warning-ink">{task.warning.text}</p>

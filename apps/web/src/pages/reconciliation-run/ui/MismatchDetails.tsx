@@ -10,6 +10,7 @@ import { OperatorTaskLink } from '@/entities/task';
 import { formatDateTime, formatPreciseDateTime, formatTaskNumber } from '@/shared/lib/format';
 import { Alert, AlertTitle } from '@/shared/ui/alert';
 import { buttonVariants } from '@/shared/ui/button';
+import { CopyableKey } from '@/shared/ui/copyable-key';
 import { Detail, DetailList } from '@/shared/ui/details';
 
 interface MismatchDetailsProps {
@@ -28,8 +29,8 @@ interface MismatchDetailsProps {
 /**
  * Раскрытая строка: что случилось и чем грозит, обе стороны так, как их увидела сверка, ключ
  * операции, разбор и переход в карточку задания. Неразобранное расхождение отмечается
- * разобранным прямо здесь — комментарий вводится на месте, как у записи очереди в карточке
- * (вариант C этапа 6). После «Отмены» фокус возвращается на кнопку.
+ * разобранным прямо здесь — комментарий вводится на месте, как у записи очереди в карточке.
+ * После «Отмены» фокус возвращается на кнопку.
  */
 export function MismatchDetails({
   mismatch,
@@ -65,7 +66,7 @@ export function MismatchDetails({
       <DetailList compact>
         <Detail term="Категория">{mismatch.categoryLabel}</Detail>
         <Detail term="Ключ операции">
-          <span className="font-mono text-xs break-all">{mismatch.operationKey}</span>
+          <CopyableKey value={mismatch.operationKey} label="Скопировать ключ операции" />
         </Detail>
         {record !== null &&
           (record.resolution === null ? (
@@ -98,7 +99,7 @@ export function MismatchDetails({
           <OperatorTaskLink
             number={mismatch.taskNumber}
             backLabel="К запуску сверки"
-            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            className={buttonVariants({ variant: 'secondary', size: 'sm' })}
           >
             Карточка задания {formatTaskNumber(mismatch.taskNumber)}
           </OperatorTaskLink>

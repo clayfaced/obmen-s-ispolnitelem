@@ -56,6 +56,24 @@ export default defineConfig(
     },
   },
   {
+    // Сквозные проверки — клиент приложения: из контрактов они берут только типы (ADR-0025).
+    files: ['e2e/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@obmen/contracts', '@obmen/contracts/*'],
+              allowTypeImports: true,
+              message: 'Сквозные проверки берут из контрактов только типы (ADR-0025).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Миграции работают с `Kysely<any>`: схема на момент миграции не совпадает со сгенерированными типами.
     files: ['**/db/migrations/*.ts'],
     rules: { '@typescript-eslint/no-explicit-any': 'off' },

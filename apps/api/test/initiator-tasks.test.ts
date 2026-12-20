@@ -369,7 +369,7 @@ describe('Создание задания и карточка инициатор
         actionRequired: false,
         actionLine: 'Ваше действие: не требуется',
         text: [
-          `Исполнитель отказал: сумма больше лимита. Заменено исправленным заданием № ${corrected.number}.`,
+          `Исполнитель отказал: «Сумма больше лимита». Заменено исправленным заданием № ${corrected.number}.`,
         ],
         rejection: { code: 'amount_over_limit', text: 'Сумма больше лимита' },
         replacesNumber: null,

@@ -127,7 +127,7 @@ export function retryNowSummary(attemptInFlight: boolean): string {
 export function taskChangedMessage(summaries: readonly string[]): string {
   return summaries.length === 0
     ? 'Задание изменилось.'
-    : `Задание изменилось: ${summaries.join('; ')}.`;
+    : `Задание изменилось: ${summaries.map(afterColon).join('; ')}.`;
 }
 
 /**
@@ -191,12 +191,12 @@ export const RECONCILIATION_STARTED_SUMMARY = 'Сверка запущена';
 export function reconciliationFailureReason(executorDetail: string | null): string {
   return executorDetail === null
     ? 'Внутренняя ошибка приложения'
-    : `Исполнитель не отдал список операций: ${executorDetail}`;
+    : `Исполнитель не отдал список операций: ${afterColon(executorDetail)}`;
 }
 
 /** Суть записи журнала о незавершённой сверке. */
 export function reconciliationFailedSummary(reason: string): string {
-  return `Сверка не завершена: ${reason}`;
+  return `Сверка не завершена: ${afterColon(reason)}`;
 }
 
 /**

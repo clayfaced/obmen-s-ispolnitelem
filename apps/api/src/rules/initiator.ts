@@ -8,7 +8,7 @@ import {
 } from './model.js';
 import { stateReasons } from './reasons.js';
 import { statusOf, techStateOf } from './status.js';
-import { afterColon } from './phrase.js';
+import { rejectionPhrase } from './phrase.js';
 
 /**
  * Факт парой «поле — значение». Момент (`dateTime`) интерфейс показывает полной датой
@@ -113,12 +113,12 @@ function explain(
         ? {
             actionRequired: true,
             text: [
-              `Исполнитель отказал: ${afterColon(task.rejectionText ?? '')}. Создайте исправленное задание.`,
+              `${rejectionPhrase('Исполнитель отказал', task.rejectionText)}. Создайте исправленное задание.`,
             ],
             ...quiet,
           }
         : plain(
-            `Исполнитель отказал: ${afterColon(task.rejectionText ?? '')}. Заменено исправленным заданием № ${ctx.replacedByNumber}.`,
+            `${rejectionPhrase('Исполнитель отказал', task.rejectionText)}. Заменено исправленным заданием № ${ctx.replacedByNumber}.`,
           );
 
     case 'closed':

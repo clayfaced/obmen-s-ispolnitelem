@@ -5,8 +5,8 @@ import { type ExchangeStand, startExchangeStand } from './support/exchange-stand
 import { http } from './support/http.js';
 import { UNTIL } from './support/wait.js';
 
-/** Сколько запросов подряд исполнитель недоступен. */
-const UNAVAILABLE_FOR = 5;
+/** Сколько попыток подряд должно упасть, чтобы пауза дошла до потолка: 1, 2, 4 с. */
+const FAILURES_TO_CEILING = 3;
 
 /** Потолок паузы автоповтора на стенде, с. */
 const RETRY_PAUSE_MAX_SECONDS = 4;
@@ -15,17 +15,8 @@ const RETRY_PAUSE_MAX_SECONDS = 4;
 const pauseAfterAttempt = (attemptNumber: number) =>
   [1, 2, 4][attemptNumber - 1] ?? RETRY_PAUSE_MAX_SECONDS;
 
-/**
- * Порог «Долго не доставляется», с. Первый сбой случается в первую секунду, серия длится
- * больше 10 с: порог с запасом и после первого сбоя, и до конца серии.
- */
+/** Порог «Долго не доставляется», с. Серия сбоев длится, пока проверка не выключит сбой. */
 const SLOW_DELIVERY_AFTER_SECONDS = 8;
-
-/**
- * Запас на сам запрос в верхнем окне «прочитать до порога» (≥ 1,5–2 с): чтение начинается не
- * позже чем за столько до порога. Первый сбой — в первую секунду, так что обычно запас ~6 с.
- */
-const REQUEST_MARGIN_MS = 2_000;
 
 /**
  * Уровень 3 (ADR-0022): исполнитель недоступен — сбой «недоступность» на пульте эмулятора,
@@ -48,17 +39,16 @@ describe('Исполнитель недоступен', () => {
     await stand?.close();
   });
 
-  it('недоступность на N запросов: автоповторы с паузой, растущей удвоением до потолка; после порога — «Долго не доставляется» и «Оператор в курсе»; квитанция убирает задание из очереди, операция исполнена один раз', async () => {
+  it('недоступность до выключения сбоя: автоповторы с паузой, растущей удвоением до потолка; после порога — «Долго не доставляется» и «Оператор в курсе»; квитанция убирает задание из очереди, операция исполнена один раз', async () => {
     // Ключ операции появляется при создании задания, а фоновый процесс берёт задание сразу.
-    // Пока сбой для ключа не включён, исполнитель недоступен для всех: сбой для ключа срабатывает
-    // раньше общего, поэтому серия — одна-две попытки до него и ещё N.
+    // Пока сбой для ключа не включён, исполнитель недоступен для всех. Сбой для ключа действует,
+    // пока проверка его не выключит: окна «серия ещё идёт» не зависят от того, как долго идёт прогон.
     const everyone = await stand.emulatorConsole.enableFault({ kind: 'unavailable' });
     const created = await stand.createTask();
     const key = await stand.operationKey(created.number);
-    await stand.emulatorConsole.enableFault({
+    const unavailable = await stand.emulatorConsole.enableFault({
       kind: 'unavailable',
       operationKey: key,
-      count: UNAVAILABLE_FOR,
     });
     await stand.emulatorConsole.disableFault(everyone);
 
@@ -76,17 +66,20 @@ describe('Исполнитель недоступен', () => {
       failingSince: first.outcomeAt,
     });
 
+    // Инициатор видит недоступность сразу, «Оператор в курсе» — с порога. Что из этого увидеть,
+    // решает момент чтения: на занятой машине первый сбой может прийти уже после порога.
     const slowAt = Date.parse(failing.techStateSince) + SLOW_DELIVERY_AFTER_SECONDS * 1_000;
-    expect(Date.now() + REQUEST_MARGIN_MS, 'до порога остался запас на запрос').toBeLessThan(
-      slowAt,
-    );
-    const early = await stand.card(created.number);
-    expect(Date.now(), 'карточка инициатора прочитана раньше порога').toBeLessThan(slowAt);
-    expect(early.text).toEqual([
+    const unavailableText = (operatorAware: boolean) => [
       'Исполнитель недоступен ',
       { since: first.outcomeAt },
-      ', повторяем автоматически.',
-    ]);
+      `, повторяем автоматически.${operatorAware ? ' Оператор в курсе.' : ''}`,
+    ];
+    const readFrom = Date.now();
+    const early = await stand.card(created.number);
+    const readUntil = Date.now();
+    if (readUntil < slowAt) expect(early.text).toEqual(unavailableText(false));
+    else if (readFrom >= slowAt) expect(early.text).toEqual(unavailableText(true));
+    else expect([unavailableText(false), unavailableText(true)]).toContainEqual(early.text);
 
     // Карточка оператора между попытками на потолке паузы: начало серии сбоев, сами сбои
     // в журнале обмена и срок следующей попытки — момент сбоя плюс пауза.
@@ -94,7 +87,7 @@ describe('Исполнитель недоступен', () => {
       const card = await stand.operatorCard(created.number);
       const last = attemptsOf(card).at(-1);
       expect(last?.outcome).toBe('temporary_failure');
-      expect(last?.attemptNumber).toBeGreaterThanOrEqual(3);
+      expect(last?.attemptNumber).toBeGreaterThanOrEqual(FAILURES_TO_CEILING);
       return card;
     }, UNTIL);
     const series = attemptsOf(between);
@@ -115,13 +108,10 @@ describe('Исполнитель недоступен', () => {
     expect(slow.since).toBe(secondsAfter(failing.techStateSince, SLOW_DELIVERY_AFTER_SECONDS));
     const late = await stand.card(created.number);
     expect(late.status).toBe('sending');
-    expect(late.text).toEqual([
-      'Исполнитель недоступен ',
-      { since: first.outcomeAt },
-      ', повторяем автоматически. Оператор в курсе.',
-    ]);
+    expect(late.text).toEqual(unavailableText(true));
 
-    // Сбой исчерпан: попытка получает квитанцию, задание уходит из очереди само.
+    // Сбой выключен: попытка получает квитанцию, задание уходит из очереди само.
+    await stand.emulatorConsole.disableFault(unavailable);
     await vi.waitFor(
       async () => expect((await stand.card(created.number)).status).not.toBe('sending'),
       UNTIL,
@@ -142,7 +132,7 @@ describe('Исполнитель недоступен', () => {
     expect(settled.failingSince).toBeNull();
     const attempts = attemptsOf(settled);
     const failed = attempts.slice(0, -1);
-    expect(failed.length).toBeGreaterThanOrEqual(UNAVAILABLE_FOR);
+    expect(failed.length).toBeGreaterThanOrEqual(FAILURES_TO_CEILING);
     expect(failed.map((attempt) => attempt.outcome)).toEqual(failed.map(() => 'temporary_failure'));
     expect(attempts.at(-1)?.outcome).toBe('receipt');
     // Каждая следующая попытка начата не раньше, чем истекла пауза после сбоя предыдущей.

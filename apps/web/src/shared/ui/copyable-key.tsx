@@ -8,7 +8,7 @@ import { Hint } from '@/shared/ui/hint';
 const COPIED_MS = 1500;
 
 /**
- * Длинный идентификатор — ключ операции, идентификатор попытки (F54): моноширинным шрифтом,
+ * Длинный идентификатор — ключ операции, идентификатор попытки: моноширинным шрифтом,
  * перенос только по дефисам (сами браузеры не переносят дефис между цифрами), рядом — кнопка
  * «Скопировать». Оператор передаёт ключ исполнителю или ищет по нему в «Всех заданиях», поэтому
  * копирование — одним нажатием, а не выделением. Отметку «Скопировано» слышит и экранный диктор.
@@ -16,11 +16,17 @@ const COPIED_MS = 1500;
 export function CopyableKey({
   value,
   label,
+  tabIndex,
   className,
 }: {
   value: string;
   /** Что копирует кнопка: «Скопировать ключ операции». */
   label: string;
+  /**
+   * Порядок Tab кнопки копирования: в строке таблицы с одной остановкой Tab она доступна только
+   * у выбранной строки (`-1` у остальных).
+   */
+  tabIndex?: number;
   className?: string;
 }) {
   const [copied, setCopied] = useState<'done' | 'failed' | null>(null);
@@ -59,6 +65,7 @@ export function CopyableKey({
           variant="ghost"
           size="icon-xs"
           aria-label={label}
+          tabIndex={tabIndex}
           onClick={() => void copy()}
           className="text-muted-foreground"
         >

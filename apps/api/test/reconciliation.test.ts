@@ -163,7 +163,7 @@ describe('Сверка: запуск и страница запуска', () => 
       state: 'failed',
       stateLabel: 'Не завершена',
       error:
-        'Исполнитель не отдал список операций: Ответ 503: unavailable — Исполнитель недоступен',
+        'Исполнитель не отдал список операций: ответ 503: unavailable — Исполнитель недоступен',
       totals: null,
       taskCount: null,
       mismatches: [],
@@ -181,7 +181,13 @@ describe('Сверка: запуск и страница запуска', () => 
       )
       .items.filter((entry) => entry.reconciliationRunId === run.id);
     expect(journal.map((entry) => [entry.actor?.name, entry.object, entry.text])).toEqual([
-      ['Олег Миронов', 'reconciliation_run', [`Сверка не завершена: ${run.error}`]],
+      [
+        'Олег Миронов',
+        'reconciliation_run',
+        [
+          'Сверка не завершена: исполнитель не отдал список операций: ответ 503: unavailable — Исполнитель недоступен',
+        ],
+      ],
       ['Олег Миронов', 'reconciliation_run', ['Сверка запущена']],
     ]);
   });

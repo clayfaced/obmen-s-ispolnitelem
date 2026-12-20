@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { type NavigateOptions, useSearchParams } from 'react-router';
 import type { z } from 'zod';
 
@@ -14,18 +14,28 @@ export interface SearchCodec<State> {
  *
  * `update` принимает изменённые поля или функцию от текущего состояния. По умолчанию
  * изменение добавляет запись в историю; `{ replace: true }` — для ввода по буквам.
+ *
+ * Изменение ложится на последние параметры адреса, даже если `update` взят из прошлого рендера:
+ * поле поиска отдаёт строку через паузу, и за паузу могли сменить причину или фильтр.
+ * `setSearchParams` React Router передаёт в функцию параметры своего рендера, поэтому
+ * последние параметры хранятся здесь: из адреса после каждого рендера и сразу после своего
+ * изменения — второе изменение подряд ляжет на первое, не дожидаясь нового адреса.
  */
 export function useSearchState<State>(codec: SearchCodec<State>) {
   const [params, setParams] = useSearchParams();
   const state = useMemo(() => codec.read(params), [codec, params]);
+  const latest = useRef(params);
+  useLayoutEffect(() => {
+    latest.current = params;
+  }, [params]);
 
   const update = useCallback(
     (change: Partial<State> | ((current: State) => State), options?: NavigateOptions) => {
-      setParams((current) => {
-        const before = codec.read(current);
-        const after = typeof change === 'function' ? change(before) : { ...before, ...change };
-        return codec.write(after);
-      }, options);
+      const before = codec.read(latest.current);
+      const after = typeof change === 'function' ? change(before) : { ...before, ...change };
+      const next = codec.write(after);
+      latest.current = next;
+      setParams(next, options);
     },
     [codec, setParams],
   );

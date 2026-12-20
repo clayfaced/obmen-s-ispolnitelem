@@ -31,14 +31,14 @@ import { Skeleton } from '@/shared/ui/skeleton';
 import { Spinner } from '@/shared/ui/spinner';
 import { type MismatchResolveOutcome, useResolveMismatch } from '../model/resolve-mismatch';
 import { type RunSearch, runSearchCodec } from '../model/run-search';
-import { CategoryRail } from './CategoryRail';
+import { MismatchCategoryRail } from './MismatchCategoryRail';
 import { MismatchDetails } from './MismatchDetails';
 import { mismatchColumns } from './mismatch-columns';
 
 const rowId = (mismatch: ReconciliationMismatch) => mismatch.id;
 
 /**
- * Страница запуска сверки (ADR-0009, ADR-0014) по варианту C этапа 6: кто и за какой период
+ * Страница запуска сверки (ADR-0009, ADR-0014): кто и за какой период
  * запустил сверку, итог по категориям колонкой слева, несовпадения плотной таблицей —
  * критические первыми и отмечены. Щелчок по строке или Enter на номере задания раскрывает
  * несовпадение: обе стороны, как их увидела сверка, и разбор; неразобранное расхождение
@@ -177,7 +177,7 @@ function RunView({
       <RunStateNotice run={run} />
 
       <RailLayout>
-        <CategoryRail run={run} search={search} />
+        <MismatchCategoryRail run={run} search={search} />
 
         <div className="flex min-w-0 flex-col gap-3">
           <div className="rounded-lg border">
@@ -257,7 +257,7 @@ function RunHeader({
         <Freshness updatedAt={updatedAt} failed={failed} error={error} />
         <Link
           to={routes.operator.reconciliation}
-          className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'sm:ml-auto')}
+          className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'sm:ml-auto')}
         >
           <PlayIcon data-icon="inline-start" />
           Новая сверка
@@ -316,7 +316,7 @@ function RunNotFound() {
       <h1 className="type-page-title font-semibold">Запуск сверки не найден</h1>
       <Link
         to={routes.operator.reconciliation}
-        className={cn(buttonVariants({ variant: 'outline' }))}
+        className={cn(buttonVariants({ variant: 'secondary' }))}
       >
         К сверке
       </Link>

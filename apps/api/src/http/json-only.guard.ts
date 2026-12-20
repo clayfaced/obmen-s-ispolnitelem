@@ -15,8 +15,8 @@ const ANY_MEDIA_TYPE_METADATA = 'obmen:any-media-type';
 export const AcceptsAnyMediaType = () => SetMetadata(ANY_MEDIA_TYPE_METADATA, true);
 
 /**
- * Изменяющие запросы принимаются только с `Content-Type: application/json`, даже без тела
- * (спецификация, «API приложения»). HTML-форма другого сайта такой запрос отправить не может.
+ * Изменяющие запросы принимаются только с `Content-Type: application/json`, даже без тела.
+ * HTML-форма другого сайта такой запрос отправить не может.
  */
 @Injectable()
 export class JsonOnlyGuard implements CanActivate {

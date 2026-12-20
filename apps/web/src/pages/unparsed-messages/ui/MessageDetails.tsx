@@ -5,6 +5,7 @@ import { formatPreciseDateTime, formatTaskNumber } from '@/shared/lib/format';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Detail, DetailList } from '@/shared/ui/details';
 import { CopyableKey } from '@/shared/ui/copyable-key';
+import { textLinkVariants } from '@/shared/ui/text-link';
 
 interface MessageDetailsProps {
   message: UnparsedMessage;
@@ -22,8 +23,8 @@ interface MessageDetailsProps {
 /**
  * Раскрытая строка: текст целиком моноширинным шрифтом с переносом, слева; справа — поля
  * и разбор: кто, когда и с каким комментарием, а у неразобранного — «Отметить разобранным…»,
- * комментарий вводится тут же, без диалога, как у записи очереди в карточке (вариант C
- * этапа 6 «Разбор на месте»). После «Отмены» фокус возвращается на кнопку.
+ * комментарий вводится тут же, без диалога, как у записи очереди в карточке. После «Отмены»
+ * фокус возвращается на кнопку.
  */
 export function MessageDetails({
   message,
@@ -40,7 +41,7 @@ export function MessageDetails({
         {message.body === '' ? (
           <p className="text-sm text-muted-foreground">Пустое тело</p>
         ) : (
-          <pre className="max-h-96 overflow-auto rounded-lg border bg-card p-3 font-mono text-xs break-all whitespace-pre-wrap">
+          <pre className="max-h-96 overflow-auto rounded-lg border bg-card p-3 type-table-secondary font-mono break-all whitespace-pre-wrap">
             {message.body}
           </pre>
         )}
@@ -67,7 +68,7 @@ export function MessageDetails({
               <OperatorTaskLink
                 number={message.taskNumber}
                 backLabel="К неразобранным сообщениям"
-                className="font-medium underline underline-offset-4"
+                className={textLinkVariants({ className: 'font-medium tabular-nums' })}
               >
                 {formatTaskNumber(message.taskNumber)}
               </OperatorTaskLink>

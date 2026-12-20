@@ -374,7 +374,7 @@ describe('Сверка с исполнителем по всем категор�
     expect(after.queueRecords).toEqual([
       expect.objectContaining({
         kind: 'discrepancy',
-        summary: 'Выплата под сомнением · у исполнителя отказ: получатель заблокирован',
+        summary: 'Выплата под сомнением · у исполнителя отказ: «Получатель заблокирован»',
         reconciliationRun: expect.objectContaining({ id: changed.id }) as unknown,
       }),
     ]);

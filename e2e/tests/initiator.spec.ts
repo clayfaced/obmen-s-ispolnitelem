@@ -116,7 +116,7 @@ test.describe('инициатор', () => {
       const replaced = page
         .getByRole('note')
         .filter({ hasText: `задание ${taskNumber(rejected.number)}` });
-      await expect(replaced).toContainText('сумма выше лимита исполнителя');
+      await expect(replaced).toContainText('Причина отказа: «Сумма выше лимита исполнителя');
       await expect(page.getByRole('combobox', { name: 'Получатель' })).toHaveValue(recipient.name);
       await expect(page.getByLabel('Назначение')).toHaveValue(purpose);
 

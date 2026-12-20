@@ -1,4 +1,4 @@
-import type { JournalEntry } from '@obmen/contracts';
+import type { JournalEntry, UnparsedResponse } from '@obmen/contracts';
 import { cn } from 'cn';
 import {
   ChevronDownIcon,
@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import {
   createContext,
-  type KeyboardEvent,
   type ReactNode,
   use,
   useEffect,
@@ -28,13 +27,13 @@ import {
   formatEventTime,
   formatPreciseDateTime,
   formatTextParts,
-  inPhrase,
 } from '@/shared/lib/format';
-import { Link } from 'react-router';
 import { unparsedMessagePath } from '@/shared/config/routes';
 import { Badge } from '@/shared/ui/badge';
 import { CopyableKey } from '@/shared/ui/copyable-key';
 import { Detail, DetailList } from '@/shared/ui/details';
+import { moveRowFocus, type RowRoving } from '@/shared/ui/row-roving';
+import { TextLink } from '@/shared/ui/text-link';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import {
   type JournalKind,
@@ -58,43 +57,12 @@ type Filter = JournalKind | 'all';
  * (строка, на которой был фокус, иначе первая), ↑/↓ и j/k, Home/End выбирают строку,
  * Enter раскрывает её. Без этого журнал на 120 записей — 120 остановок Tab.
  */
-const JournalRowsContext = createContext<{
-  tabbableKey: string | null;
-  select: (key: string) => void;
-}>({
-  tabbableKey: null,
+const JournalRowsContext = createContext<RowRoving>({
+  tabbableId: null,
   select: () => undefined,
 });
 
 const JOURNAL_ROW = '[data-journal-row]';
-
-function moveBetweenRows(event: KeyboardEvent<HTMLOListElement>) {
-  if (event.altKey || event.ctrlKey || event.metaKey) return;
-  const { target } = event;
-  if (!(target instanceof HTMLElement) || !target.matches(JOURNAL_ROW)) return;
-  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>(JOURNAL_ROW)];
-  const index = rows.indexOf(target);
-  const focusAt = (next: number) => {
-    event.preventDefault();
-    rows[Math.max(0, Math.min(next, rows.length - 1))]?.focus();
-  };
-  switch (event.key) {
-    case 'ArrowDown':
-    case 'j':
-      focusAt(index + 1);
-      return;
-    case 'ArrowUp':
-    case 'k':
-      focusAt(index - 1);
-      return;
-    case 'Home':
-      focusAt(0);
-      return;
-    case 'End':
-      focusAt(rows.length - 1);
-      return;
-  }
-}
 
 const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
   { value: 'all', label: 'Всё' },
@@ -102,17 +70,17 @@ const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
   { value: 'status_query', label: 'Запросы состояния' },
   { value: 'info', label: 'Сведения' },
   { value: 'message', label: 'Сообщения' },
-  // Не «Действия»: так называется колонка кнопок справа (F43). Записи этого вида — значимые
+  // Не «Действия»: так называется колонка кнопок справа. Записи этого вида — значимые
   // изменения задания из журнала действий: людей и Системы.
   { value: 'action', label: 'Изменения' },
 ];
 
 /**
- * Журнал обмена — центр карточки (вариант C этапа 6): попытки, запросы состояния, сведения
+ * Журнал обмена — центр карточки: попытки, запросы состояния, сведения
  * исполнителя, неразобранные сообщения и действия одной хронологией, новые сверху. Однообразные
- * записи подряд свёрнуты в серию с подписью по содержанию (F20, F21); при выбранном виде записей
- * свёртки нет (F22). Запись раскрывается: подписанные поля, время в поясе браузера, исходный вид —
- * у сведений и сообщений исполнителя (F23).
+ * записи подряд свёрнуты в серию с подписью по содержанию; при выбранном виде записей
+ * свёртки нет. Запись раскрывается: подписанные поля, время в поясе браузера, исходный вид —
+ * у сведений и сообщений исполнителя.
  */
 export function ExchangeJournal({
   entries,
@@ -159,8 +127,10 @@ export function ExchangeJournal({
     return result;
   }, [entries]);
   const highlighted = useMemo(() => new Set(focus?.keys ?? []), [focus]);
-  const tabbableKey = selectedRow ?? lines[0]?.key ?? null;
-  const rowsContext = useMemo(() => ({ tabbableKey, select: setSelectedRow }), [tabbableKey]);
+  // Остановка Tab может стоять и на записи внутри раскрытой серии: её нет среди `lines`, поэтому
+  // «строки больше нет» проверяется по самому списку на экране (ниже), а не по ключам строк.
+  const tabbableId = selectedRow ?? lines[0]?.key ?? null;
+  const rowsContext = useMemo(() => ({ tabbableId, select: setSelectedRow }), [tabbableId]);
   // Выбранной строки больше нет на экране (сменили вид, запись ушла в серию при опросе) —
   // остановка Tab снова у первой строки.
   useLayoutEffect(() => {
@@ -210,7 +180,7 @@ export function ExchangeJournal({
           <ol
             ref={listRef}
             aria-labelledby={headingId}
-            onKeyDown={moveBetweenRows}
+            onKeyDown={(event) => moveRowFocus(event, JOURNAL_ROW)}
             className="rounded-lg border bg-card"
           >
             {lines.map((line) => (
@@ -229,17 +199,16 @@ export function ExchangeJournal({
   );
 }
 
-/** Строка журнала — плотная, как строка таблицы: 13 px, табличные цифры (DESIGN.md). */
+/** Строка журнала — плотная, как строка таблицы: 13 px, табличные цифры. */
 const ROW_GRID =
   'type-table grid w-full grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-3 gap-y-0.5 px-3 py-1.5 text-left sm:grid-cols-[1rem_8.5rem_minmax(0,1fr)]';
 
 /** Строка в фокусе с клавиатуры — как строка таблицы: подсветка и полоса чернилами слева. */
-const ROW_FOCUS =
-  'outline-none focus-visible:bg-muted focus-visible:shadow-[inset_3px_0_0_var(--color-foreground)]';
+const ROW_FOCUS = 'outline-none focus-visible:bg-muted focus-visible:focus-stripe';
 
 /**
  * Серия: одна строка с подписью по содержанию; раскрывается в свои записи. У раскрытой серии
- * строка прилипает к верху окна, пока видны её записи: свернуть длинную серию можно и снизу (F39).
+ * строка прилипает к верху окна, пока видны её записи: свернуть длинную серию можно и снизу.
  */
 function SeriesRow({ line }: { line: Extract<JournalLine, { kind: 'series' }> }) {
   const [open, setOpen] = useState(false);
@@ -253,7 +222,7 @@ function SeriesRow({ line }: { line: Extract<JournalLine, { kind: 'series' }> })
       <button
         type="button"
         data-journal-row
-        tabIndex={rows.tabbableKey === line.key ? 0 : -1}
+        tabIndex={rows.tabbableId === line.key ? 0 : -1}
         onFocus={() => rows.select(line.key)}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
@@ -329,17 +298,11 @@ function EntryRow({
   const rows = use(JournalRowsContext);
   const key = journalEntryKey(entry);
   return (
-    <div
-      data-entry={key}
-      className={cn(
-        highlighted && 'bg-muted shadow-[inset_3px_0_0_var(--color-foreground)]',
-        nested && 'pl-4',
-      )}
-    >
+    <div data-entry={key} className={cn(highlighted && 'focus-stripe bg-muted', nested && 'pl-4')}>
       <button
         type="button"
         data-journal-row
-        tabIndex={rows.tabbableKey === key ? 0 : -1}
+        tabIndex={rows.tabbableId === key ? 0 : -1}
         onFocus={() => rows.select(key)}
         aria-expanded={open}
         aria-controls={open ? detailsId : undefined}
@@ -374,7 +337,7 @@ function EventTime({ iso, bare = false }: { iso: string; bare?: boolean }) {
   );
 }
 
-/** Суть записи одной строкой. У сведений видна суть итога: документ или текст отказа (F24). */
+/** Суть записи одной строкой. У сведений видна суть итога: документ или текст отказа. */
 function EntrySummary({ entry }: { entry: JournalEntry }) {
   switch (entry.type) {
     case 'attempt':
@@ -416,7 +379,7 @@ function EntrySummary({ entry }: { entry: JournalEntry }) {
             {actorName(entry.actor)}:
           </span>{' '}
           {formatTextParts(entry.text)}
-          {/* Причина, которой ещё нет в самом тексте (F40). */}
+          {/* Причина, которой ещё нет в самом тексте. */}
           {entry.reason !== null && !formatTextParts(entry.text).includes(entry.reason) && (
             <Muted>«{entry.reason}»</Muted>
           )}
@@ -430,10 +393,13 @@ function EntrySummary({ entry }: { entry: JournalEntry }) {
 
 type InfoEntry = Extract<JournalEntry, { type: 'info' }>;
 
-/** «, документ 104113» или « — получатель заблокирован». */
+/**
+ * Суть итога после вида сведений: у результата — документ («, документ 104113»), у отказа — тире
+ * и текст исполнителя в кавычках, как пришёл: это цитата другой стороны.
+ */
 function outcomeGist(entry: InfoEntry): string {
   if (entry.result !== null) return `, документ ${entry.result.paymentDocument}`;
-  if (entry.rejection !== null) return ` — ${inPhrase(entry.rejection.text)}`;
+  if (entry.rejection !== null) return ` — «${entry.rejection.text}»`;
   return '';
 }
 
@@ -451,7 +417,7 @@ function Muted({ children }: { children: ReactNode }) {
   return <span className="text-muted-foreground"> · {children}</span>;
 }
 
-/** Раскрытая запись: поля по-русски, время в поясе браузера (F23). */
+/** Раскрытая запись: поля по-русски, время в поясе браузера. */
 function EntryDetails({ entry }: { entry: JournalEntry }) {
   switch (entry.type) {
     case 'attempt':
@@ -471,9 +437,7 @@ function EntryDetails({ entry }: { entry: JournalEntry }) {
             <CopyableKey value={entry.id} label="Скопировать идентификатор попытки" />
           </Detail>
           {entry.unparsedResponse !== null && (
-            <Detail term="Ответ как пришёл">
-              <Raw>{entry.unparsedResponse}</Raw>
-            </Detail>
+            <UnparsedResponseDetails response={entry.unparsedResponse} />
           )}
         </DetailList>
       );
@@ -488,9 +452,7 @@ function EntryDetails({ entry }: { entry: JournalEntry }) {
             <Detail term="Подробность">{entry.failureDetail}</Detail>
           )}
           {entry.unparsedResponse !== null && (
-            <Detail term="Ответ как пришёл">
-              <Raw>{entry.unparsedResponse}</Raw>
-            </Detail>
+            <UnparsedResponseDetails response={entry.unparsedResponse} />
           )}
         </DetailList>
       );
@@ -540,12 +502,9 @@ function EntryDetails({ entry }: { entry: JournalEntry }) {
             <Raw>{entry.body}</Raw>
           </Detail>
           <Detail term="Неразобранные">
-            <Link
-              to={unparsedMessagePath(entry.id)}
-              className="text-primary underline underline-offset-4"
-            >
+            <UnparsedMessageLink id={entry.id}>
               {entry.resolution === null ? 'Открыть и отметить разобранным' : 'Открыть'}
-            </Link>
+            </UnparsedMessageLink>
           </Detail>
         </DetailList>
       );
@@ -564,6 +523,25 @@ function EntryDetails({ entry }: { entry: JournalEntry }) {
         </DetailList>
       );
   }
+}
+
+/** Переход к сообщению на странице «Неразобранные сообщения»: оно там открыто раскрытым. */
+function UnparsedMessageLink({ id, children }: { id: string; children: string }) {
+  return <TextLink to={unparsedMessagePath(id)}>{children}</TextLink>;
+}
+
+/** Неразобранный ответ на попытку или запрос состояния: тело как пришло и переход к нему. */
+function UnparsedResponseDetails({ response }: { response: UnparsedResponse }) {
+  return (
+    <>
+      <Detail term="Ответ как пришёл">
+        <Raw>{response.body}</Raw>
+      </Detail>
+      <Detail term="Неразобранные">
+        <UnparsedMessageLink id={response.messageId}>Открыть</UnparsedMessageLink>
+      </Detail>
+    </>
+  );
 }
 
 /** Текст как пришёл от исполнителя. */

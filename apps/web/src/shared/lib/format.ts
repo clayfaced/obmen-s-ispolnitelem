@@ -14,6 +14,13 @@ export function formatAmount(kopecks: number): string {
   return amountFormat.format(kopecks / 100);
 }
 
+const countFormat = new Intl.NumberFormat('ru-RU');
+
+/** Число с разрядами: «1 250» — счётчики и итоги. */
+export function formatCount(count: number): string {
+  return countFormat.format(count);
+}
+
 /** Номер задания так, как его называют люди: «№ 1024». */
 export function formatTaskNumber(number: number): string {
   return `№ ${number}`;
@@ -83,17 +90,6 @@ export function formatDuration(since: string, now: number): string {
   if (hours < 24) return minutes % 60 === 0 ? `${hours} ч` : `${hours} ч ${minutes % 60} мин`;
   const days = Math.floor(hours / 24);
   return hours % 24 === 0 ? `${days} д` : `${days} д ${hours % 24} ч`;
-}
-
-/**
- * Причина исполнителя внутри нашей фразы — со строчной буквы, как в текстах API (F52):
- * «отказ — получатель заблокирован». Аббревиатура в начале (две заглавные) — как есть.
- */
-export function inPhrase(text: string): string {
-  const [first, second] = text;
-  if (first === undefined) return text;
-  if (second !== undefined && second !== second.toLowerCase()) return text;
-  return first.toLowerCase() + text.slice(1);
 }
 
 /** Автор автоматических записей журнала (ADR-0014). */

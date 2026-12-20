@@ -25,7 +25,7 @@ const NO_ROWS: AuditEntry[] = [];
 const rowId = (entry: AuditEntry) => entry.id;
 
 /**
- * «Журнал действий» (ADR-0014) по варианту C этапа 6: все записи по всем объектам, только для
+ * «Журнал действий» (ADR-0014): все записи по всем объектам, только для
  * чтения, новые первыми. Фильтры — панелью над таблицей: автор (с «Системой»), вид действия,
  * период; они и страница — в адресе. Щелчок по строке или Enter на времени раскрывает запись
  * целиком. Пока запись раскрыта, журнал не опрашивается: новые записи сверху не сдвигают её
@@ -90,7 +90,7 @@ export function ActionJournalPage() {
                     </EmptyHeader>
                     {filtered && (
                       <EmptyContent>
-                        <Button variant="outline" onClick={() => setFilters(NO_FILTERS)}>
+                        <Button variant="secondary" onClick={() => setFilters(NO_FILTERS)}>
                           Сбросить фильтры
                         </Button>
                       </EmptyContent>

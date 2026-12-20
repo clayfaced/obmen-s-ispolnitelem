@@ -12,27 +12,27 @@ import { TooltipProvider } from '@/shared/ui/tooltip';
 import { roleNavigation } from './role-navigation';
 
 /**
- * Одна сетка для шапки и страниц (находка F29 этапа 6): одна наибольшая ширина и одни поля,
+ * Одна сетка для шапки и страниц: одна наибольшая ширина и одни поля,
  * поэтому край шапки и край страницы совпадают. Ширина рассчитана на рабочее место оператора:
  * колонка причин, таблица и карточка с колонкой справа.
  */
 const PAGE_GRID = 'mx-auto w-full max-w-screen-2xl px-4 sm:px-6';
 
 /**
- * Пункт навигации на тёмно-синей шапке (DESIGN.md, «Шапка»): значок и подпись белым 80 %,
+ * Пункт навигации на тёмно-синей шапке: значок и подпись белым 80 %,
  * под указателем — белый 8 % и белый текст, текущий раздел — белый с подчёркиванием 3 px
  * голубой отметкой. Кольцо фокуса — голубой отметкой: синее на тёмно-синем не видно.
  */
 const NAV_LINK =
-  'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-medium whitespace-nowrap text-shell-foreground/80 outline-none transition-colors hover:bg-shell-foreground/8 hover:text-shell-foreground focus-visible:ring-3 focus-visible:ring-shell-current/70 aria-[current=page]:rounded-none aria-[current=page]:text-shell-foreground aria-[current=page]:shadow-[inset_0_-3px_0_var(--color-shell-current)] [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0';
+  'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 type-body font-medium whitespace-nowrap text-shell-foreground/80 outline-none transition-colors hover:bg-shell-foreground/8 hover:text-shell-foreground focus-visible:ring-3 focus-visible:ring-shell-current/70 aria-[current=page]:rounded-none aria-[current=page]:text-shell-foreground aria-[current=page]:shadow-[inset_0_-3px_0_var(--color-shell-current)] [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0';
 
 /** Подсказки после первой открываются без задержки: так их можно смотреть подряд. */
 const TOOLTIP_DELAY_MS = 200;
 
 /**
  * Раскладка страниц роли: шапка с навигацией роли и выходом, под ней — страница.
- * На узком экране навигация уходит второй строкой и переносится, «Выйти» остаётся в первой
- * (F31). `onSignOut` — пользователь нажал «Выйти»: зовётся до того, как сессия закончится.
+ * На узком экране навигация уходит второй строкой и переносится, «Выйти» остаётся в первой.
+ * `onSignOut` — пользователь нажал «Выйти»: зовётся до того, как сессия закончится.
  */
 export function AppShell({ user, onSignOut }: { user: SessionUser; onSignOut: () => void }) {
   const queryClient = useQueryClient();

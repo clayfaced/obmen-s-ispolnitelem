@@ -81,13 +81,38 @@ describe('Путь задания в карточке инициатора', () 
     ]);
   });
 
-  it('квитанция пришла уже после закрытия: приём пройден, исход по-прежнему закрытие', () => {
+  // Путь — дорога к исходу: событие, пришедшее после исхода, станцию до него не закрашивает.
+  // Поздняя квитанция видна в строке «Исполнитель» и в хронологии, а не на пути.
+  it('квитанция пришла уже после закрытия: приём пропущен, без времени; исход — закрытие', () => {
     const late = '2026-12-20T09:06:00.000Z';
     const card = initiatorCard('closed', entry('closed', OUTCOME), entry('receipt', late));
     expect(stations(initiatorTaskStations(card)).slice(1)).toEqual([
-      { label: 'Принято исполнителем', state: 'passed', tone: null, at: late },
+      { label: 'Принято исполнителем', state: 'skipped', tone: null, at: null },
       { label: 'Закрыто без подтверждения', state: 'passed', tone: 'closed', at: OUTCOME },
     ]);
+  });
+
+  it('квитанция пришла после отказа: приём пропущен, исход — отказ', () => {
+    const late = '2026-12-20T09:06:00.000Z';
+    const card = initiatorCard('rejected', entry('rejection', OUTCOME), entry('receipt', late));
+    expect(stations(initiatorTaskStations(card)).slice(1)).toEqual([
+      { label: 'Принято исполнителем', state: 'skipped', tone: null, at: null },
+      { label: 'Отклонено', state: 'passed', tone: 'rejected', at: OUTCOME },
+    ]);
+  });
+
+  it('квитанция пришла после результата: приём пройден (исполнил — значит, принял), но без времени', () => {
+    const late = '2026-12-20T09:06:00.000Z';
+    const card = initiatorCard('done', entry('result', OUTCOME), entry('receipt', late));
+    expect(stations(initiatorTaskStations(card)).slice(1)).toEqual([
+      { label: 'Принято исполнителем', state: 'passed', tone: null, at: null },
+      { label: 'Выполнено', state: 'passed', tone: 'done', at: OUTCOME },
+    ]);
+  });
+
+  it('квитанция в тот же момент, что и закрытие: приём пройден', () => {
+    const card = initiatorCard('closed', entry('receipt', OUTCOME), entry('closed', OUTCOME));
+    expect(initiatorTaskStations(card)[1]).toMatchObject({ state: 'passed', at: OUTCOME });
   });
 
   it('выплата пришла после закрытия: исход — «Выполнено» со временем результата, а не закрытия', () => {
@@ -128,6 +153,20 @@ describe('Путь задания в шапке карточки операто�
     expect(stations(path)).toEqual([
       { label: 'Создано', state: 'passed', tone: null, at: CREATED },
       { label: 'Принято исполнителем', state: 'passed', tone: null, at: RECEIPT },
+      { label: 'Закрыто без подтверждения', state: 'passed', tone: 'closed', at: OUTCOME },
+    ]);
+  });
+
+  it('квитанция пришла уже после закрытия: приём пропущен, исход — закрытие', () => {
+    const path = operatorTaskStations({
+      status: 'closed',
+      createdAt: CREATED,
+      receiptAt: '2026-12-20T09:06:00.000Z',
+      closure: { closedAt: OUTCOME },
+      journal: [],
+    });
+    expect(stations(path).slice(1)).toEqual([
+      { label: 'Принято исполнителем', state: 'skipped', tone: null, at: null },
       { label: 'Закрыто без подтверждения', state: 'passed', tone: 'closed', at: OUTCOME },
     ]);
   });

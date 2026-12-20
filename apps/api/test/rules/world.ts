@@ -302,7 +302,7 @@ export class World {
   reverse(id: string): void {
     const op = this.operations.get(this.task(id).key)!;
     const emitted: ExecutorMessage[] = [];
-    op.reason = 'выплата возвращена';
+    op.reason = 'Выплата возвращена';
     this.exSetState(op, 'rejected', emitted);
     this.emit(emitted);
   }
@@ -356,7 +356,7 @@ export class World {
 
   private exIntake(op: ExecutorOperation, emitted: ExecutorMessage[]): void {
     if (op.content === 'blocked') {
-      op.reason = 'получатель заблокирован';
+      op.reason = 'Получатель заблокирован';
       this.exSetState(op, 'rejected', emitted);
       return;
     }

@@ -185,7 +185,7 @@ describe('Карточка задания оператора', () => {
       type: 'attempt',
       outcome: 'unparsed',
       outcomeLabel: 'ответ не разобран',
-      unparsedResponse: 'не JSON',
+      unparsedResponse: { messageId: expect.any(String) as unknown, body: 'не JSON' },
     });
     expect(receiptInfo).toMatchObject({
       type: 'info',

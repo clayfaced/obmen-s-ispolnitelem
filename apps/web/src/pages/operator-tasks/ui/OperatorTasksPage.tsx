@@ -28,8 +28,8 @@ import {
   toApiQuery,
 } from '../model/operator-tasks-search';
 import { InitiatorFilter } from './InitiatorFilter';
-import { operatorTasksColumns } from './operator-tasks-columns';
-import { BACK_LABEL, RowLinks } from './RowLinks';
+import { BACK_LABEL, operatorTasksColumns } from './operator-tasks-columns';
+import { RowLinks } from './RowLinks';
 
 const NO_ROWS: OperatorTaskListItem[] = [];
 
@@ -43,8 +43,8 @@ const TECH_STATE_ITEMS = TECH_STATES.map((state) => ({
 /**
  * «Все задания» оператора: любое задание из всех инициаторов. Страницы, сортировка и фильтры
  * выполняются на сервере; их состояние лежит в адресе страницы. Список опрашивается раз в 5 с.
- * По образцу очереди (вариант C): фильтры панелью над плотной таблицей (DESIGN.md, Layout),
- * щелчок по строке и Enter открывают карточку, у таблицы одна остановка Tab ({@link RowLinks}).
+ * По образцу очереди: фильтры панелью над плотной таблицей, щелчок по строке и Enter открывают
+ * карточку, у таблицы одна остановка Tab ({@link RowLinks}).
  */
 export function OperatorTasksPage() {
   const navigate = useNavigate();
@@ -114,7 +114,7 @@ export function OperatorTasksPage() {
           value={search.period}
           onValueChange={(period) => setFilters({ period })}
         />
-        {/* Включённый фильтр — не только фоном: галочка и рамка, как у инициатора (F36). */}
+        {/* Включённый фильтр — не только фоном: галочка и рамка, как у инициатора. */}
         <Toggle
           variant="outline"
           pressed={search.closedByOperator}

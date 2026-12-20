@@ -2,7 +2,7 @@ import type { InitiatorTaskCard } from '@obmen/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeftIcon } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { initiatorTaskCardQuery, parseTaskNumber, TaskNotFound } from '@/entities/task';
 import { ApiError } from '@/shared/api';
 import { initiatorTaskPath, routes } from '@/shared/config/routes';
@@ -11,14 +11,15 @@ import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Detail, DetailList } from '@/shared/ui/details';
 import { Freshness } from '@/shared/ui/freshness';
 import { Skeleton } from '@/shared/ui/skeleton';
+import { TextLink } from '@/shared/ui/text-link';
 import { StatusBlock } from './StatusBlock';
 import { TaskTimeline } from './TaskTimeline';
 
-/** Лист раздела под блоком статуса: белый, с волосяной обводкой, без тени (DESIGN.md). */
+/** Лист раздела под блоком статуса: белый, с волосяной обводкой, без тени. */
 const SHEET = 'flex flex-col gap-3 rounded-lg border bg-card p-4 sm:p-6';
 
 /**
- * Карточка задания инициатора (вариант A этапа 6, DESIGN.md «Карточки»): до 56rem шириной,
+ * Карточка задания инициатора: до 56rem шириной,
  * сверху блок статуса, ниже в две колонки — листы «Содержание» и «Хронология». Ссылка назад
  * к «Моим заданиям» есть и пока карточка грузится, и при ошибке. Карточка опрашивается раз в 5 с.
  */
@@ -90,16 +91,16 @@ function CardSkeleton() {
   );
 }
 
-/** Назад к списку — ссылка, поэтому синяя (The Action-Only Blue Rule). */
+/** Назад к списку — ссылка, поэтому синяя, как всё нажимаемое. */
 function BackLink() {
   return (
-    <Link
+    <TextLink
       to={routes.initiator.tasks}
-      className="inline-flex items-center gap-1 rounded-sm text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="type-body inline-flex items-center gap-1 font-medium"
     >
       <ArrowLeftIcon className="size-4" aria-hidden />
       Мои задания
-    </Link>
+    </TextLink>
   );
 }
 
@@ -182,11 +183,8 @@ function useStatusAnnouncement(task: InitiatorTaskCard): string {
 
 function TaskLink({ number }: { number: number }) {
   return (
-    <Link
-      to={initiatorTaskPath(number)}
-      className="font-medium text-primary tabular-nums underline-offset-4 hover:underline"
-    >
+    <TextLink to={initiatorTaskPath(number)} className="font-medium tabular-nums">
       {formatTaskNumber(number)}
-    </Link>
+    </TextLink>
   );
 }

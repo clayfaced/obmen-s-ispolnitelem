@@ -2,10 +2,10 @@ import { CRITICAL_MISMATCH_CATEGORIES, type ReconciliationRunSummary } from '@ob
 import { useQuery } from '@tanstack/react-query';
 import { CheckIcon, HistoryIcon } from 'lucide-react';
 import { useId } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { RunStateBadge } from '@/entities/reconciliation-run';
 import { reconciliationRunPath } from '@/shared/config/routes';
-import { formatShortDateTime } from '@/shared/lib/format';
+import { formatCount, formatShortDateTime } from '@/shared/lib/format';
 import { formatPeriod } from '@/shared/lib/period';
 import { useSearchState } from '@/shared/lib/use-search-state';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
@@ -19,18 +19,14 @@ import {
   useServerTable,
   useServerTablePages,
 } from '@/shared/ui/server-table';
+import { TextLink } from '@/shared/ui/text-link';
 import { reconciliationRunsQuery } from '../api/reconciliation-runs';
 import { historySearchCodec, toApiQuery } from '../model/history-search';
 
 const NO_ROWS: ReconciliationRunSummary[] = [];
 const rowId = (run: ReconciliationRunSummary) => run.id;
-const countFormat = new Intl.NumberFormat('ru-RU');
 
 const column = createServerColumnHelper<ReconciliationRunSummary>();
-
-/** Кольцо фокуса ссылки в таблице: строка таблицы рамку не рисует. */
-const LINK =
-  'font-medium tabular-nums underline-offset-4 outline-none hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-foreground';
 
 /**
  * История запусков (ADR-0014): когда и кто запустил, за какой период, итог и сколько найденных
@@ -45,9 +41,9 @@ const columns = column.columns([
     meta: { width: 'w-32 sm:w-44' },
     cell: ({ row }) => (
       <div className="flex flex-col gap-0.5 whitespace-normal">
-        <Link to={reconciliationRunPath(row.original.id)} className={LINK}>
+        <TextLink to={reconciliationRunPath(row.original.id)} className="font-medium tabular-nums">
           {formatShortDateTime(row.original.startedAt)}
-        </Link>
+        </TextLink>
         {/* На узком экране период — под временем запуска. */}
         <span className="type-table-secondary text-muted-foreground sm:hidden">
           {periodOf(row.original)}
@@ -104,11 +100,11 @@ function RunTotals({ run }: { run: ReconciliationRunSummary }) {
     0,
   );
   const parts = [
-    `совпадает ${countFormat.format(totals.match)}`,
-    `применено ${countFormat.format(totals.applied)}`,
-    `расхождений ${countFormat.format(run.discrepancies)}`,
+    `совпадает ${formatCount(totals.match)}`,
+    `применено ${formatCount(totals.applied)}`,
+    `расхождений ${formatCount(run.discrepancies)}`,
     ...(totals.already_resolved > 0
-      ? [`уже разобрано ${countFormat.format(totals.already_resolved)}`]
+      ? [`уже разобрано ${formatCount(totals.already_resolved)}`]
       : []),
   ];
   return (
@@ -118,7 +114,7 @@ function RunTotals({ run }: { run: ReconciliationRunSummary }) {
           variant={run.unresolved === 0 ? 'outline' : 'destructive'}
           className="mr-1.5 align-text-bottom"
         >
-          критических {countFormat.format(critical)}
+          критических {formatCount(critical)}
         </Badge>
       )}
       {parts.join(' · ')}
@@ -139,13 +135,13 @@ function Unresolved({ run }: { run: ReconciliationRunSummary }) {
   }
   return (
     <span className="font-medium tabular-nums">
-      {countFormat.format(run.unresolved)} из {countFormat.format(run.discrepancies)}
+      {formatCount(run.unresolved)} из {formatCount(run.discrepancies)}
     </span>
   );
 }
 
 /**
- * «История запусков» под панелью запуска (вариант C этапа 6): плотная таблица, новые первыми,
+ * «История запусков» под панелью запуска: плотная таблица, новые первыми,
  * страница — в адресе. Опрашивается, как и другие списки: запуск другого оператора появится сам.
  */
 export function RunHistory() {
