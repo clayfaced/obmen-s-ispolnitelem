@@ -9,6 +9,7 @@ import {
   UNPARSED_LABELS,
 } from '../audit/exchange-texts.js';
 import { INFO_SOURCE_LABELS, VERDICT_LABELS } from '../rules/index.js';
+import { RUN_REF_COLUMNS, runRefOf } from './reconciliation-run-ref.js';
 import { timelineText } from './timeline-text.js';
 
 type ActionJournalEntry = Extract<JournalEntry, { type: 'action' }>;
@@ -73,11 +74,14 @@ export async function loadExchangeJournal(
     .orderBy('q.id')
     .execute();
   const infos = await db
-    .selectFrom('executor_info')
-    .selectAll()
-    .where('task_number', '=', taskNumber)
-    .orderBy('received_at')
-    .orderBy('id')
+    .selectFrom('executor_info as i')
+    .leftJoin('reconciliation_runs as run', 'run.id', 'i.reconciliation_run_id')
+    .leftJoin('users as starter', 'starter.id', 'run.started_by')
+    .selectAll('i')
+    .select([...RUN_REF_COLUMNS])
+    .where('i.task_number', '=', taskNumber)
+    .orderBy('i.received_at')
+    .orderBy('i.id')
     .execute();
   const unparsed = await db
     .selectFrom('executor_messages as m')
@@ -193,6 +197,7 @@ export async function loadExchangeJournal(
       verdictLabel: VERDICT_LABELS[info.verdict],
       // jsonb отдаёт разобранный JSON; типы JSON у kysely-codegen и zod записаны по-разному.
       raw: info.raw as RawJson,
+      reconciliationRun: runRefOf(info),
     });
   }
 
@@ -205,12 +210,15 @@ export async function loadExchangeJournal(
   );
 }
 
-/** Записи журнала действий задания с автором. */
+/** Записи журнала действий задания с автором и запуском сверки, если действие — по её итогам. */
 function auditEntries(db: Kysely<DB>, taskNumber: number) {
   return db
     .selectFrom('audit_log as a')
     .leftJoin('users as u', 'u.id', 'a.actor_id')
+    .leftJoin('reconciliation_runs as run', 'run.id', 'a.reconciliation_run_id')
+    .leftJoin('users as starter', 'starter.id', 'run.started_by')
     .select([
+      ...RUN_REF_COLUMNS,
       'a.id',
       'a.at',
       'a.action',
@@ -235,6 +243,7 @@ function actionEntry(row: AuditRow): ActionJournalEntry {
     actor: row.actor_id === null ? null : { id: row.actor_id, name: row.actor_name ?? '' },
     text: timelineText(row.summary, row.details),
     reason: row.reason,
+    reconciliationRun: runRefOf(row),
   };
 }
 

@@ -45,7 +45,7 @@ export type MessageParseResult = "parsed" | "unknown_key" | "unparsed";
 
 export type QueueRecordKind = "after_close" | "contradiction" | "discrepancy";
 
-export type ReconciliationCategory = "applied" | "done_mismatch" | "executed_twice" | "match" | "receipt_missing" | "rejected_executed" | "unknown_operation";
+export type ReconciliationCategory = "already_resolved" | "applied" | "done_mismatch" | "executed_twice" | "match" | "receipt_missing" | "rejected_executed" | "unknown_operation";
 
 export type ReconciliationState = "completed" | "failed" | "running";
 
@@ -131,6 +131,7 @@ export interface QueueRecords {
   id: Generated<Int8>;
   kind: QueueRecordKind;
   operation_key: string;
+  reconciliation_run_id: Int8 | null;
   resolution_comment: string | null;
   resolved_at: Timestamp | null;
   resolved_by: number | null;
@@ -152,6 +153,7 @@ export interface ReconciliationMismatches {
   id: Generated<Int8>;
   operation_key: string;
   ours: Json | null;
+  queue_record_id: Int8 | null;
   run_id: Int8;
   summary: string;
   task_number: number | null;

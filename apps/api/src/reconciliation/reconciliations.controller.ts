@@ -1,12 +1,15 @@
 import { Controller, Get, HttpCode, Param, type PipeTransform, Post } from '@nestjs/common';
 import {
   type ReconciliationRun,
+  type ReconciliationRunList,
+  type ReconciliationRunListQuery,
+  reconciliationRunListQuerySchema,
   type SessionUser,
   startReconciliationRequestSchema,
 } from '@obmen/contracts';
 import { CurrentUser, ForRole } from '../auth/access.js';
 import { ApiError } from '../http/api-error.js';
-import { ZodBody } from '../http/zod-validation.pipe.js';
+import { ZodBody, ZodQuery } from '../http/zod-validation.pipe.js';
 import { ReconciliationRunsService } from './reconciliation-runs.service.js';
 import { ReconciliationService } from './reconciliation.service.js';
 
@@ -20,7 +23,7 @@ class RunIdPipe implements PipeTransform<unknown, string> {
   }
 }
 
-/** Сверка (ADR-0009): запуск за период и страница запуска. Только для оператора. */
+/** Сверка (ADR-0009): запуск за период, история запусков и страница запуска. Только для оператора. */
 @Controller('operator/reconciliations')
 @ForRole('operator')
 export class ReconciliationsController {
@@ -46,7 +49,15 @@ export class ReconciliationsController {
     return this.runs.run(id);
   }
 
-  /** Запуск: итоги по категориям и несовпадения. */
+  /** История запусков, новые первыми: кто, когда, за какой период, итоги и что не разобрано. */
+  @Get()
+  list(
+    @ZodQuery(reconciliationRunListQuerySchema) query: ReconciliationRunListQuery,
+  ): Promise<ReconciliationRunList> {
+    return this.runs.list(query);
+  }
+
+  /** Запуск: итоги по категориям и несовпадения с разбором каждого расхождения. */
   @Get(':id')
   run(@Param('id', new RunIdPipe()) id: string): Promise<ReconciliationRun> {
     return this.runs.run(id);

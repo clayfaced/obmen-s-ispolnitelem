@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Kysely } from 'kysely';
 import { appendAudit } from '../audit/audit-log.js';
-import { reconciliationFinishedSummary } from '../audit/exchange-texts.js';
+import { discrepancyFoundSummary, reconciliationFinishedSummary } from '../audit/exchange-texts.js';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
 import type { DB } from '../db/schema.generated.js';
@@ -14,6 +14,7 @@ import {
 } from '../exchange/executor-client.js';
 import {
   addSeconds,
+  alreadyResolved,
   type ExecutorOperation,
   RECONCILIATION_CATEGORIES,
   type ReconciliationCategory,
@@ -45,6 +46,23 @@ interface KnownOperation {
 
 type Totals = Record<ReconciliationCategory, number>;
 
+/** Несовпадение вместе с записью очереди, к которой оно относится. */
+interface SettledItem {
+  item: ReconciliationItem;
+  /** Запись очереди расхождения; у применённых сведений — `null`. */
+  recordId: string | null;
+  /** Запись поставлена в очередь этим запуском. */
+  created: boolean;
+}
+
+/** Чьи несовпадения: задание (или только ключ операции, которой нет у нас) и снимки сторон. */
+interface MismatchTarget {
+  operationKey: string;
+  taskNumber: number | null;
+  ours: StoredTaskSnapshot | null;
+  theirs: StoredExecutorOperation | null;
+}
+
 /**
  * Сверка (ADR-0009, ADR-0016; спецификация, «Сверка»): оператор запускает её за период, и она
  * выполняется прямо в запросе.
@@ -58,6 +76,10 @@ type Totals = Record<ReconciliationCategory, number>;
  *    (в журнале — от имени Системы, ADR-0014), несовпадения — в запуск.
  * 4. Операции, ключа которых нет ни у одного задания, — расхождения без задания.
  * 5. Итоги по категориям и запись журнала. Исполнитель не ответил — запуск «не завершён».
+ *
+ * Каждое расхождение — запись очереди «Расхождение по сверке» (ADR-0016) со ссылкой на запуск и
+ * отпечатком содержания (`settle`). Повторная сверка находит запись с тем же отпечатком: открытую
+ * не дублирует, а уже разобранную заново не поднимает — категория «уже разобрано».
  */
 @Injectable()
 export class ReconciliationService {
@@ -156,9 +178,9 @@ export class ReconciliationService {
 
     const totals = Object.fromEntries(RECONCILIATION_CATEGORIES.map((c) => [c, 0])) as Totals;
     let critical = 0;
-    const count = (items: readonly ReconciliationItem[]) => {
-      if (items.length === 0) totals.match += 1;
-      for (const item of items) {
+    const count = (settled: readonly SettledItem[]) => {
+      if (settled.length === 0) totals.match += 1;
+      for (const { item } of settled) {
         totals[item.category] += 1;
         if (item.critical) critical += 1;
       }
@@ -188,14 +210,7 @@ export class ReconciliationService {
     const foreign = await this.foreignOperations([...operations.keys()]);
     for (const key of foreign) {
       const operation = operations.get(key)!;
-      const items = reconcileOperation(operation.operation);
-      await this.saveMismatches(this.db, runId, items, {
-        operationKey: key,
-        taskNumber: null,
-        ours: null,
-        theirs: operation.snapshot,
-      });
-      count(items);
+      count(await this.reconcileForeign(runId, key, operation));
     }
 
     return { taskCount: tasks.length, operationCount: listed.length, totals, critical };
@@ -206,7 +221,7 @@ export class ReconciliationService {
     runId: string,
     number: number,
     operation: KnownOperation | null,
-  ): Promise<ReconciliationItem[]> {
+  ): Promise<SettledItem[]> {
     return this.db.transaction().execute(async (trx) => {
       const row = await trx
         .selectFrom('tasks')
@@ -230,6 +245,15 @@ export class ReconciliationService {
         this.ctx(now),
       );
 
+      const target: MismatchTarget = {
+        operationKey: row.operation_key,
+        taskNumber: number,
+        ours: taskSnapshot(rules),
+        theirs: operation?.snapshot ?? null,
+      };
+      const settled = await this.settle(trx, runId, target, items, now);
+
+      let version = task.version;
       if (decision !== null && info !== null && operation !== null) {
         await saveInfo(trx, {
           taskNumber: number,
@@ -239,20 +263,163 @@ export class ReconciliationService {
           receivedAt: now,
           verdict: decision.verdict,
         });
-        await writeDecision(trx, task, decision, {
+        version = await writeDecision(trx, task, decision, {
           now,
           actorId: null,
           reconciliationRunId: runId,
         });
       }
-      await this.saveMismatches(trx, runId, items, {
-        operationKey: row.operation_key,
-        taskNumber: number,
-        ours: taskSnapshot(rules),
-        theirs: operation?.snapshot ?? null,
-      });
-      return items;
+      // Новая запись очереди меняет версию карточки (ADR-0016), если её не сменило решение.
+      if (version === task.version && settled.some((entry) => entry.created)) {
+        version += 1;
+        await trx
+          .updateTable('tasks')
+          .set({ version, updated_at: now })
+          .where('number', '=', number)
+          .execute();
+      }
+      await this.recordFound(trx, runId, target, settled, { now, taskVersion: version });
+      await this.saveMismatches(trx, runId, settled, target);
+      return settled;
     });
+  }
+
+  /** Операция, которой нет у нас: расхождения без задания — своей транзакцией. */
+  private reconcileForeign(
+    runId: string,
+    operationKey: string,
+    operation: KnownOperation,
+  ): Promise<SettledItem[]> {
+    return this.db.transaction().execute(async (trx) => {
+      const now = new Date();
+      const target: MismatchTarget = {
+        operationKey,
+        taskNumber: null,
+        ours: null,
+        theirs: operation.snapshot,
+      };
+      const items = reconcileOperation(operation.operation);
+      const settled = await this.settle(trx, runId, target, items, now);
+      await this.recordFound(trx, runId, target, settled, { now, taskVersion: null });
+      await this.saveMismatches(trx, runId, settled, target);
+      return settled;
+    });
+  }
+
+  /**
+   * Записи очереди расхождений (ADR-0009, ADR-0016) по отпечатку содержания в пределах ключа
+   * операции:
+   * - открытая запись с тем же отпечатком — расхождение уже в очереди, вторая не нужна;
+   * - разобранная — «уже разобрано»: только считаем, запись не создаём;
+   * - иначе — новая запись «Расхождение по сверке» со ссылкой на запуск. Открытая запись на одно
+   *   содержание одна (уникальный индекс): если одновременная сверка успела поставить её раньше,
+   *   расхождение относится к ней.
+   */
+  private async settle(
+    trx: Kysely<DB>,
+    runId: string,
+    target: MismatchTarget,
+    items: readonly ReconciliationItem[],
+    now: Date,
+  ): Promise<SettledItem[]> {
+    const settled: SettledItem[] = [];
+    for (const item of items) {
+      const { fingerprint } = item;
+      if (fingerprint === null) {
+        settled.push({ item, recordId: null, created: false });
+        continue;
+      }
+      const known = await this.knownRecord(trx, target.operationKey, fingerprint);
+      if (known !== undefined) {
+        const resolved = known.resolved_at !== null;
+        settled.push({
+          item: resolved ? alreadyResolved(item) : item,
+          recordId: known.id,
+          created: false,
+        });
+        continue;
+      }
+      const inserted = await trx
+        .insertInto('queue_records')
+        .values({
+          kind: 'discrepancy',
+          task_number: target.taskNumber,
+          operation_key: target.operationKey,
+          critical: item.critical,
+          summary: item.summary,
+          description: item.description,
+          fingerprint,
+          reconciliation_run_id: runId,
+          created_at: now,
+        })
+        .onConflict((conflict) =>
+          conflict
+            .columns(['operation_key', 'fingerprint'])
+            .where('fingerprint', 'is not', null)
+            .where('resolved_at', 'is', null)
+            .doNothing(),
+        )
+        .returning('id')
+        .executeTakeFirst();
+      if (inserted !== undefined) {
+        settled.push({ item, recordId: inserted.id, created: true });
+        continue;
+      }
+      const open = await this.knownRecord(trx, target.operationKey, fingerprint);
+      if (open === undefined) throw new Error('Открытая запись расхождения пропала');
+      settled.push({ item, recordId: open.id, created: false });
+    }
+    return settled;
+  }
+
+  /** Запись расхождения с этим содержанием: открытая, иначе последняя разобранная. */
+  private knownRecord(trx: Kysely<DB>, operationKey: string, fingerprint: string) {
+    return (
+      trx
+        .selectFrom('queue_records')
+        .select(['id', 'resolved_at'])
+        .where('operation_key', '=', operationKey)
+        .where('fingerprint', '=', fingerprint)
+        // По убыванию NULL первыми: открытая запись, затем разобранные, последняя первой.
+        .orderBy('resolved_at', 'desc')
+        .orderBy('id', 'desc')
+        .limit(1)
+        .executeTakeFirst()
+    );
+  }
+
+  /**
+   * Журнал действий: что сверка поставила в очередь (ADR-0014). Автор — Система, как у сведений,
+   * которые применила сверка; ссылка — на запуск, где видно, кто его начал. У задания — объект
+   * «задание» с версией карточки после записи, у операции без задания — «запись очереди».
+   */
+  private async recordFound(
+    trx: Kysely<DB>,
+    runId: string,
+    target: MismatchTarget,
+    settled: readonly SettledItem[],
+    { now, taskVersion }: { now: Date; taskVersion: number | null },
+  ): Promise<void> {
+    for (const { item, recordId, created } of settled) {
+      if (!created || recordId === null) continue;
+      await appendAudit(trx, {
+        at: now,
+        actorId: null,
+        action: 'reconciliation',
+        object: target.taskNumber === null ? 'queue_record' : 'task',
+        taskNumber: target.taskNumber,
+        taskVersion,
+        queueRecordId: recordId,
+        reconciliationRunId: runId,
+        summary: discrepancyFoundSummary(item),
+        details: {
+          queueRecordId: recordId,
+          category: item.category,
+          critical: item.critical,
+          operationKey: target.operationKey,
+        },
+      });
+    }
   }
 
   /** Операция по ключу запросом состояния: `null` — исполнитель её не знает. */
@@ -292,21 +459,17 @@ export class ReconciliationService {
   private async saveMismatches(
     db: Kysely<DB>,
     runId: string,
-    items: readonly ReconciliationItem[],
-    target: {
-      operationKey: string;
-      taskNumber: number | null;
-      ours: StoredTaskSnapshot | null;
-      theirs: StoredExecutorOperation | null;
-    },
+    settled: readonly SettledItem[],
+    target: MismatchTarget,
   ): Promise<void> {
-    if (items.length === 0) return;
+    if (settled.length === 0) return;
     const now = new Date();
     await db
       .insertInto('reconciliation_mismatches')
       .values(
-        items.map((item) => ({
+        settled.map(({ item, recordId }) => ({
           run_id: runId,
+          queue_record_id: recordId,
           category: item.category,
           critical: item.critical,
           operation_key: target.operationKey,

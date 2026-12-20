@@ -3,6 +3,7 @@ import type { Kysely, NotNull } from 'kysely';
 import type { DB } from '../db/schema.generated.js';
 import { ApiError } from '../http/api-error.js';
 import { QUEUE_REASON_LABELS } from '../rules/index.js';
+import { RUN_REF_COLUMNS, runRefOf } from './reconciliation-run-ref.js';
 
 /** Разбор записи очереди: кто, когда и с каким комментарием. */
 export interface RecordResolution {
@@ -53,7 +54,10 @@ export async function readResolvedRecord(db: Kysely<DB>, id: string): Promise<Re
   const row = await db
     .selectFrom('queue_records as q')
     .innerJoin('users as u', 'u.id', 'q.resolved_by')
+    .leftJoin('reconciliation_runs as run', 'run.id', 'q.reconciliation_run_id')
+    .leftJoin('users as starter', 'starter.id', 'run.started_by')
     .select([
+      ...RUN_REF_COLUMNS,
       'q.id',
       'q.kind',
       'q.task_number',
@@ -79,6 +83,7 @@ export async function readResolvedRecord(db: Kysely<DB>, id: string): Promise<Re
     summary: row.summary,
     description: row.description,
     createdAt: row.created_at.toISOString(),
+    reconciliationRun: runRefOf(row),
     taskNumber: row.task_number,
     operationKey: row.operation_key,
     resolution: {

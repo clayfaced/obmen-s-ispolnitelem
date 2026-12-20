@@ -403,6 +403,7 @@ describe('Очередь оператора', () => {
             summary: 'Операции нет у нас',
             description: 'Операции у нас нет',
             createdAt: at(700),
+            reconciliationRun: null,
           },
         ],
       });

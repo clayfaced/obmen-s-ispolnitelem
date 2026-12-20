@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   auditListSchema,
+  operatorQueueSchema,
   type ReconciliationCategory,
   type ReconciliationRun,
   reconciliationRunSchema,
@@ -186,6 +187,7 @@ describe('Сверка с исполнителем по всем категор�
       receipt_missing: 1,
       unknown_operation: 1,
       executed_twice: 1,
+      already_resolved: 0,
     };
     expect(run).toMatchObject({ state: 'completed', taskCount: 9, operationCount: 7 });
     expect(run.totals).toEqual(expected);
@@ -269,7 +271,7 @@ describe('Сверка с исполнителем по всем категор�
       [null, run.id],
     ]);
     const runEntries = journal.filter(
-      (entry) => entry.kind === 'reconciliation' && entry.reconciliationRunId === run.id,
+      (entry) => entry.object === 'reconciliation_run' && entry.reconciliationRunId === run.id,
     );
     expect(runEntries.map((entry) => entry.actor?.name)).toEqual(['Олег Миронов', 'Олег Миронов']);
   });
@@ -294,4 +296,92 @@ describe('Сверка с исполнителем по всем категор�
       ),
     ).toEqual(versions);
   });
+
+  it('разобранное расхождение повторная сверка не поднимает: «уже разобрано», записи в очереди нет', async () => {
+    const card = await stand.operatorCard(cases.rejectedExecuted.number);
+    const [critical] = card.queueRecords;
+    expect(critical).toMatchObject({ kind: 'discrepancy', critical: true });
+    await resolve(critical!.id, {
+      version: card.version,
+      comment: 'Выплату вернули, инициатор предупреждён',
+    });
+    const foreign = run.mismatches.find((m) => m.operationKey === foreignKey)?.record;
+    await resolve(foreign!.id, { comment: 'Операция исполнителя из другой системы' });
+    const version = (await stand.operatorCard(cases.rejectedExecuted.number)).version;
+
+    const again = await reconcile();
+
+    expect(categoriesOf(again, cases.rejectedExecuted.key)).toEqual([['already_resolved', false]]);
+    expect(categoriesOf(again, foreignKey)).toEqual([['already_resolved', false]]);
+    expect(again.totals?.already_resolved).toBe(2);
+    const after = await stand.operatorCard(cases.rejectedExecuted.number);
+    expect(after.queueRecords).toEqual([]);
+    expect(after.version).toBe(version);
+    const queued = await discrepancyRecords();
+    expect(queued.get(cases.rejectedExecuted.key)).toBeUndefined();
+    expect(queued.get(foreignKey)).toBeUndefined();
+    // Неразобранные расхождения в очереди по одному разу, сколько бы сверок их ни нашли.
+    for (const { key } of [cases.doneNotExecuted, cases.receiptWithoutOperation]) {
+      expect(queued.get(key)).toHaveLength(1);
+    }
+  });
+
+  it('состояние у исполнителя изменилось после разбора — расхождение снова в очереди', async () => {
+    const { number, key } = cases.doneWithoutOperation;
+    const card = await stand.operatorCard(number);
+    await resolve(card.queueRecords[0]!.id, {
+      version: card.version,
+      comment: 'Подтверждено банком',
+    });
+    expect(categoriesOf(await reconcile(), key)).toEqual([['already_resolved', false]]);
+
+    // Операция появилась у исполнителя — отклонённой.
+    await emulator.importOperations([rejectedOperation(key)]);
+    const changed = await reconcile();
+
+    expect(categoriesOf(changed, key)).toEqual([['done_mismatch', false]]);
+    const after = await stand.operatorCard(number);
+    expect(after.queueRecords).toEqual([
+      expect.objectContaining({
+        kind: 'discrepancy',
+        summary: 'Выплата под сомнением · у исполнителя отказ: Получатель заблокирован',
+        reconciliationRun: expect.objectContaining({ id: changed.id }) as unknown,
+      }),
+    ]);
+    expect((await discrepancyRecords()).get(key)).toEqual([after.queueRecords[0]!.id]);
+  });
+
+  function rejectedOperation(key: string): ImportedOperation {
+    return {
+      operationKey: key,
+      recipient: { code: 'RCP-004', name: 'Получатель проверки' },
+      amountKopecks: 300_00,
+      purpose: 'Оплата по договору',
+      registeredAt: new Date().toISOString(),
+      attempts: [],
+      state: 'rejected',
+      rejection: { code: 'recipient_blocked', message: 'Получатель заблокирован' },
+    };
+  }
+
+  async function resolve(recordId: string, body: object): Promise<void> {
+    const response = await http(stand.api.app)
+      .post(`/api/operator/queue-records/${recordId}/resolve`)
+      .set('Cookie', stand.operator)
+      .send(body);
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
+  }
+
+  /** Открытые записи «Расхождение по сверке» в очереди по ключу операции. */
+  async function discrepancyRecords(): Promise<Map<string, string[]>> {
+    const response = await http(stand.api.app)
+      .get('/api/operator/queue')
+      .set('Cookie', stand.operator);
+    const group = operatorQueueSchema
+      .parse(response.body)
+      .groups.find((candidate) => candidate.reason === 'discrepancy');
+    return new Map(
+      (group?.items ?? []).map((item) => [item.operationKey, item.records.map((r) => r.id)]),
+    );
+  }
 });

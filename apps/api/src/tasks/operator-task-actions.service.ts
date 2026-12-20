@@ -45,6 +45,8 @@ export interface ActionRecord {
   details?: Json | null;
   /** Запись очереди, над которой действие: объект записи журнала — она, а не задание. */
   queueRecordId?: string;
+  /** Запуск сверки, который нашёл расхождение, если действие — его разбор. */
+  reconciliationRunId?: string | null;
 }
 
 /**
@@ -64,6 +66,8 @@ export interface TaskQueueRecord {
   taskNumber: number;
   /** Суть записи: «Возможна двойная выплата · документ 104113». */
   summary: string;
+  /** Запуск сверки, который поставил запись; у записей не от сверки — `null`. */
+  reconciliationRunId: string | null;
 }
 
 /** Кто действует и какую версию карточки он видел, когда решал (ADR-0013). */
@@ -136,6 +140,7 @@ export class OperatorTaskActionsService {
         summary: QUEUE_RECORD_RESOLVED_SUMMARIES[record.kind],
         reason: comment,
         queueRecordId: record.id,
+        reconciliationRunId: record.reconciliationRunId,
         details: { queueRecordId: record.id, kind: record.kind, recordSummary: record.summary },
       }),
       {
