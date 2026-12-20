@@ -1,7 +1,8 @@
 import { type Kysely, sql } from 'kysely';
 import { z } from 'zod';
 import type { DB, OperationsTable } from '../db/schema.js';
-import type { ExecutorMessage } from '../messages/outgoing-messages.js';
+import { messagesSoFar, outgoingRow } from '../messages/outgoing-messages.js';
+import type { OperationRow } from '../operations/operation-view.js';
 
 /** Сколько операций принимает один запрос импорта. */
 export const IMPORT_LIMIT = 1_000;
@@ -82,7 +83,7 @@ export async function importOperations(
       .insertInto('operations')
       .values(operations.map(operationRow))
       .onConflict((oc) => oc.column('operation_key').doNothing())
-      .returning('operation_key')
+      .returningAll()
       .execute();
     const fresh = new Set(inserted.map((row) => row.operation_key));
     const imported = operations.filter((operation) => fresh.has(operation.operationKey));
@@ -99,7 +100,7 @@ export async function importOperations(
     );
     if (attempts.length > 0) await trx.insertInto('received_attempts').values(attempts).execute();
 
-    const messages = imported.flatMap(deliveredMessages);
+    const messages = inserted.flatMap(deliveredMessages);
     if (messages.length > 0) await trx.insertInto('outgoing_messages').values(messages).execute();
 
     // Номера платёжных документов новых исполнений продолжают импортированные.
@@ -166,48 +167,11 @@ type OperationRowValues = {
       : OperationsTable[Column];
 };
 
-/** Сообщения, которые исполнитель уже отправил и приложение получило. */
-function deliveredMessages(operation: ImportedOperation) {
-  const head = { operationKey: operation.operationKey };
-  const sent: Array<{ message: ExecutorMessage; at: string }> = [];
-  if (operation.state === 'rejected') {
-    sent.push({
-      message: { ...head, messageNumber: 1, kind: 'rejection', rejection: operation.rejection },
-      at: operation.registeredAt,
-    });
-  } else {
-    sent.push({
-      message: {
-        ...head,
-        messageNumber: 1,
-        kind: 'receipt',
-        receipt: { registeredAt: new Date(operation.registeredAt).toISOString() },
-      },
-      at: operation.registeredAt,
-    });
-  }
-  if (operation.state === 'executed') {
-    sent.push({
-      message: {
-        ...head,
-        messageNumber: 2,
-        kind: 'result',
-        result: {
-          paymentDocumentNumber: operation.result.paymentDocumentNumber,
-          executedAt: new Date(operation.result.executedAt).toISOString(),
-        },
-      },
-      at: operation.result.executedAt,
-    });
-  }
-  return sent.map(({ message, at }) => ({
-    operation_key: message.operationKey,
-    message_number: message.messageNumber,
-    kind: message.kind,
-    body: JSON.stringify(message),
-    created_at: new Date(at),
-    send_at: new Date(at),
+/** Сообщения, которые исполнитель уже отправил и приложение получило: доставлены с первой отправки. */
+function deliveredMessages(row: OperationRow) {
+  return messagesSoFar(row).map(({ message, at }) => ({
+    ...outgoingRow(message, at),
     send_count: 1,
-    delivered_at: new Date(at),
+    delivered_at: at,
   }));
 }
