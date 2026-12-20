@@ -43,11 +43,13 @@ export {
   type OperatorAction,
 } from './actions.js';
 export {
+  alreadyResolved,
   DISCREPANCY_CATEGORIES,
   RECONCILIATION_CATEGORIES,
   RECONCILIATION_CATEGORY_LABELS,
   reconcileOperation,
   reconcileTask,
+  type DiscrepancyCategory,
   type ExecutorOperation,
   type ReconciliationCategory,
   type ReconciliationItem,

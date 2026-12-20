@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  alreadyResolved,
   applyInfo,
   createTask,
   type ExecutorInfo,
@@ -136,6 +137,7 @@ describe('сверка применяет сведения по общим пр�
       {
         category: 'applied',
         critical: false,
+        fingerprint: null,
         summary: 'Получено сверкой · документ ПП-0001',
         description:
           'Исполнитель исполнил операцию (документ ПП-0001), а у нас результата не было. Результат применён: задание «Выполнено»',
@@ -221,6 +223,85 @@ describe('сводка и описание расхождения: риск пе
     expect(item?.description).toBe(
       'У нас «Отклонено» (сумма выше лимита), а исполнитель операцию исполнил (документ ПП-0001). Инициатор мог создать исправленное задание: выплата пройдёт дважды',
     );
+  });
+});
+
+describe('отпечаток содержания расхождения: по нему повторная сверка узнаёт уже разобранное (ADR-0009)', () => {
+  /** Отпечатки расхождений задания при сверке в момент `now`. */
+  const fingerprints = (
+    our: keyof typeof ours,
+    their: ExecutorOperation | null,
+    now = ctx.now,
+  ): Array<string | null> => {
+    const { task, received } = ours[our]();
+    return reconcileTask(task, their, received, { ...ctx, now }).items.map((i) => i.fingerprint);
+  };
+
+  it('то же содержание через час — тот же отпечаток', () => {
+    for (const [our, their] of [
+      ['done', null],
+      ['done', theirs.accepted],
+      ['rejected', theirs.executed],
+      ['accepted', null],
+      ['done', operation(result(2, 'ПП-0001'), 2)],
+    ] as const) {
+      const first = fingerprints(our, their);
+
+      expect(first.every((fingerprint) => typeof fingerprint === 'string')).toBe(true);
+      expect(fingerprints(our, their, at(120))).toEqual(first);
+    }
+    expect(reconcileOperation(theirs.executed).map((i) => i.fingerprint)).toEqual(
+      reconcileOperation(operation(result(2, 'ПП-0001'))).map((i) => i.fingerprint),
+    );
+  });
+
+  it('изменилось состояние у исполнителя или у нас — другой отпечаток', () => {
+    const all = [
+      ...fingerprints('done', null),
+      ...fingerprints('done', theirs.accepted),
+      ...fingerprints('done', theirs.rejected),
+      ...fingerprints('done', theirs.executedOther),
+      ...fingerprints('done', operation(result(2, 'ПП-0003'))),
+      ...fingerprints('rejected', theirs.executed),
+      ...fingerprints('rejected', theirs.executedOther),
+      ...fingerprints('accepted', null),
+      ...reconcileOperation(theirs.accepted).map((i) => i.fingerprint),
+      ...reconcileOperation(theirs.executed).map((i) => i.fingerprint),
+      ...reconcileOperation(theirs.rejected).map((i) => i.fingerprint),
+    ];
+    const twice = fingerprints('done', operation(result(2, 'ПП-0001'), 2));
+    const thrice = fingerprints('done', operation(result(2, 'ПП-0001'), 3));
+
+    expect(new Set(all).size).toBe(all.length);
+    expect(twice).not.toEqual(thrice);
+  });
+
+  it('двойное исполнение — то же расхождение, применила сверка результат или он уже был', () => {
+    const doubled = operation(result(2, 'ПП-0001'), 2);
+    const accepted = ours.accepted();
+    const done = ours.done();
+
+    const withApplied = reconcileTask(accepted.task, doubled, accepted.received, ctx).items;
+    const alone = reconcileTask(done.task, doubled, done.received, ctx).items;
+
+    expect(withApplied.map((i) => [i.category, i.fingerprint === null])).toEqual([
+      ['applied', true],
+      ['executed_twice', false],
+    ]);
+    expect(withApplied[1]?.fingerprint).toBe(alone[0]?.fingerprint);
+  });
+
+  it('уже разобранное: категория «уже разобрано», без критичности, суть и отпечаток те же', () => {
+    const { task, received } = ours.rejected();
+    const [found] = reconcileTask(task, theirs.executed, received, ctx).items;
+
+    expect(alreadyResolved(found!)).toEqual({
+      category: 'already_resolved',
+      critical: false,
+      fingerprint: found!.fingerprint,
+      summary: found!.summary,
+      description: found!.description,
+    });
   });
 });
 
