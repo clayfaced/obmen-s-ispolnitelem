@@ -18,7 +18,10 @@ import {
   formatPreciseDateTime,
   formatTextParts,
 } from '@/shared/lib/format';
+import { Link } from 'react-router';
+import { unparsedMessagePath } from '@/shared/config/routes';
 import { Badge } from '@/shared/ui/badge';
+import { CopyableKey } from '@/shared/ui/copyable-key';
 import { Detail, DetailList } from '@/shared/ui/details';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import {
@@ -44,7 +47,9 @@ const FILTERS: ReadonlyArray<{ value: Filter; label: string }> = [
   { value: 'status_query', label: 'Запросы состояния' },
   { value: 'info', label: 'Сведения' },
   { value: 'message', label: 'Сообщения' },
-  { value: 'action', label: 'Действия' },
+  // Не «Действия»: так называется колонка кнопок справа (F43). Записи этого вида — значимые
+  // изменения задания из журнала действий: людей и Системы.
+  { value: 'action', label: 'Изменения' },
 ];
 
 /**
@@ -158,7 +163,10 @@ const ROW_GRID =
 const ROW_FOCUS =
   'outline-none focus-visible:bg-muted focus-visible:shadow-[inset_3px_0_0_var(--color-foreground)]';
 
-/** Серия: одна строка с подписью по содержанию; раскрывается в свои записи. */
+/**
+ * Серия: одна строка с подписью по содержанию; раскрывается в свои записи. У раскрытой серии
+ * строка прилипает к верху окна, пока видны её записи: свернуть длинную серию можно и снизу (F39).
+ */
 function SeriesRow({ line }: { line: Extract<JournalLine, { kind: 'series' }> }) {
   const [open, setOpen] = useState(false);
   const newest = line.entries[0];
@@ -171,7 +179,12 @@ function SeriesRow({ line }: { line: Extract<JournalLine, { kind: 'series' }> })
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className={cn(ROW_GRID, ROW_FOCUS, 'hover:bg-muted')}
+        className={cn(
+          ROW_GRID,
+          ROW_FOCUS,
+          'hover:bg-muted',
+          open && 'sticky top-0 z-10 border-b bg-card',
+        )}
       >
         <Chevron className="mt-px size-4 text-muted-foreground" aria-hidden />
         <EventTime iso={newest.at} />
@@ -190,7 +203,7 @@ function SeriesRow({ line }: { line: Extract<JournalLine, { kind: 'series' }> })
         </span>
       </button>
       {open && (
-        <ol className="border-t bg-background">
+        <ol className="bg-background">
           {line.entries.map((entry) => (
             <li key={journalEntryKey(entry)} className="border-b last:border-b-0">
               <EntryRow entry={entry} highlighted={false} nested />
@@ -372,7 +385,7 @@ function EntryDetails({ entry }: { entry: JournalEntry }) {
             <Detail term="Подробность">{entry.failureDetail}</Detail>
           )}
           <Detail term="Идентификатор попытки">
-            <span className="font-mono text-xs break-all select-all">{entry.id}</span>
+            <CopyableKey value={entry.id} label="Скопировать идентификатор попытки" />
           </Detail>
           {entry.unparsedResponse !== null && (
             <Detail term="Ответ как пришёл">
@@ -442,6 +455,14 @@ function EntryDetails({ entry }: { entry: JournalEntry }) {
           )}
           <Detail term="Исходный вид">
             <Raw>{entry.body}</Raw>
+          </Detail>
+          <Detail term="Неразобранные">
+            <Link
+              to={unparsedMessagePath(entry.id)}
+              className="text-primary underline underline-offset-4"
+            >
+              {entry.resolution === null ? 'Открыть и отметить разобранным' : 'Открыть'}
+            </Link>
           </Detail>
         </DetailList>
       );

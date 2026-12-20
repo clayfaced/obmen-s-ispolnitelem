@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { operatorTaskPath } from '@/shared/config/routes';
 import { formatAmount, formatDateTime, formatTaskNumber } from '@/shared/lib/format';
 import { Badge } from '@/shared/ui/badge';
+import { CopyableKey } from '@/shared/ui/copyable-key';
 import { Detail, DetailList } from '@/shared/ui/details';
 import { Moment } from '@/shared/ui/moment';
 import { RunRef } from './RunRef';
@@ -118,7 +119,7 @@ export function ContentDetails({ task }: { task: OperatorTaskCard }) {
         <span className="break-words whitespace-pre-wrap">{task.purpose}</span>
       </Detail>
       <Detail term="Ключ операции">
-        <span className="font-mono text-xs break-all select-all">{task.operationKey}</span>
+        <CopyableKey value={task.operationKey} label="Скопировать ключ операции" />
       </Detail>
       <Detail term="Создано">
         {formatDateTime(task.createdAt)}
