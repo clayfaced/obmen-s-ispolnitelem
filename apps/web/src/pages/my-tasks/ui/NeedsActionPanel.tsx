@@ -60,14 +60,18 @@ export function NeedsActionPanel({ showAllHref }: { showAllHref: string }) {
             </Link>
             <span className="min-w-0 break-words">{task.recipient.name}</span>
             <span className="text-right tabular-nums">{formatAmount(task.amountKopecks)}</span>
-            <time
-              dateTime={task.updatedAt}
-              title={formatDateTime(task.updatedAt)}
-              className="col-span-2 text-muted-foreground md:col-span-1"
-            >
-              {formatShortDateTime(task.updatedAt)}
-            </time>
-            <CreateCorrectedLink number={task.number} className="justify-self-end" />
+            {/* На узком экране время и кнопка — своей строкой под получателем, чтобы кнопка
+                не сужала его столбец; с `md` — две последние колонки сетки. */}
+            <div className="col-span-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 md:contents">
+              <time
+                dateTime={task.updatedAt}
+                title={formatDateTime(task.updatedAt)}
+                className="text-muted-foreground"
+              >
+                {formatShortDateTime(task.updatedAt)}
+              </time>
+              <CreateCorrectedLink number={task.number} className="md:justify-self-end" />
+            </div>
           </li>
         ))}
       </ul>
