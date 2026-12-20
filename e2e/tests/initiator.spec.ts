@@ -1,95 +1,268 @@
-import { expect, type Page, test } from '@playwright/test';
-import { EmulatorConsole, type ExecutorRules } from '../support/emulator-console.js';
-import { doneWithinMs } from '../support/stand.js';
+import { readFile } from 'node:fs/promises';
+import type { Page } from '@playwright/test';
+import { kovaleva, lebedev, sokolova } from '../support/accounts.js';
+import { expect, test } from '../support/fixtures.js';
+import {
+  acceptedAmountKopecks,
+  acceptedRecipient,
+  amountText,
+  overLimitAmountKopecks,
+  uniquePurpose,
+} from '../support/payouts.js';
+import { answeredWithinMs, doneWithinMs } from '../support/stand.js';
+import { section, signIn, taskNumber } from '../support/ui.js';
 
-/** Демо-инициатор (`apps/api/src/auth/demo-accounts.ts`). */
-const DEMO_INITIATOR = 'Анна Соколова';
+/** Заголовок карточки инициатора — «№ 1024 · Статус». */
+const cardHeading = (number: number | string, status: string) =>
+  new RegExp(`^№ ${number} · ${status}$`);
 
-test('инициатор создаёт задание и видит «Выполнено» с номером платёжного документа', async ({
-  page,
-  request,
-}) => {
-  const emulator = new EmulatorConsole(request);
-  const rules = await emulator.rules();
-  const doneTimeout = doneWithinMs(rules.executionDelaySeconds);
-  test.setTimeout(doneTimeout + 30_000);
+test.describe('инициатор', () => {
+  test('создаёт задание и видит «Выполнено» с номером платёжного документа', async ({
+    page,
+    emulator,
+    apiAs,
+  }) => {
+    const rules = await emulator.rules();
+    const doneTimeout = doneWithinMs(rules.executionDelaySeconds);
+    test.setTimeout(doneTimeout + 30_000);
 
-  await test.step('вход демо-инициатором со страницы входа', async () => {
-    await page.goto('/');
-    await page
-      .getByRole('list', { name: 'Демо-доступ' })
-      .getByRole('button', { name: DEMO_INITIATOR })
-      .click();
-    await page.getByRole('button', { name: 'Войти' }).click();
-    await expect(page.getByRole('link', { name: 'Новое задание' })).toBeVisible();
-  });
+    const recipient = acceptedRecipient(await (await apiAs(sokolova)).recipients(), rules);
+    const amountKopecks = acceptedAmountKopecks(rules);
+    const purpose = uniquePurpose('создание');
 
-  const payout = await payoutTheExecutorAccepts(page, rules);
+    await signIn(page, sokolova);
 
-  await test.step('«Новое задание»: получатель, сумма ниже лимита, назначение', async () => {
-    await page.getByRole('link', { name: 'Новое задание' }).click();
-    await page.getByRole('combobox', { name: 'Получатель' }).fill(payout.recipientName);
-    await page.getByRole('option', { name: payout.recipientName, exact: true }).click();
-    await page.getByLabel('Сумма').fill(payout.amountText);
-    await page.getByLabel('Назначение').fill(payout.purpose);
-    await page.getByRole('button', { name: 'Создать задание' }).click();
-  });
-
-  // Заголовок карточки — «№ 1024 · Статус»; смену статуса при опросе объявляет живая область.
-  const heading = page.getByRole('heading', { level: 1 });
-
-  await test.step('после создания карточка показывает «Передаётся»', async () => {
-    await expect(page).toHaveURL(/\/initiator\/tasks\/\d+$/);
-    await expect(heading).toHaveText(/^№ \d+ · Передаётся$/);
-  });
-
-  await test.step('затем «Выполнено» с номером платёжного документа', async () => {
-    await expect(heading).toHaveText(/^№ \d+ · Выполнено$/, { timeout: doneTimeout });
-    await expect(page.getByRole('status', { name: 'Смена статуса' })).toHaveText(
-      'Статус изменился: Выполнено',
-    );
-
-    const operations = await emulator.operationsWithPurpose(payout.purpose);
-    expect(operations, 'исполнитель получил одну операцию').toHaveLength(1);
-    const [operation] = operations;
-    expect(operation, 'операция исполнена ровно один раз').toMatchObject({
-      state: 'executed',
-      executionCount: 1,
-      amountKopecks: payout.amountKopecks,
+    await test.step('«Новое задание»: получатель, сумма ниже лимита, назначение', async () => {
+      await section(page, 'Новое задание').click();
+      await page.getByRole('combobox', { name: 'Получатель' }).fill(recipient.name);
+      await page.getByRole('option', { name: recipient.name, exact: true }).click();
+      await page.getByLabel('Сумма').fill(amountText(amountKopecks));
+      await page.getByLabel('Назначение').fill(purpose);
+      await page.getByRole('button', { name: 'Создать задание' }).click();
     });
-    const paymentDocument = operation?.result?.paymentDocumentNumber;
-    expect(paymentDocument, 'исполнитель выдал номер платёжного документа').toBeTruthy();
 
-    await expect(
-      page
-        .getByRole('list', { name: 'Хронология' })
-        .getByRole('listitem')
-        .filter({ hasText: 'Выплата произведена' }),
-    ).toContainText(`платёжный документ ${paymentDocument}`);
+    // Смену статуса при опросе объявляет живая область.
+    const heading = page.getByRole('heading', { level: 1 });
+
+    await test.step('после создания карточка показывает «Передаётся»', async () => {
+      await expect(page).toHaveURL(/\/initiator\/tasks\/\d+$/);
+      await expect(heading).toHaveText(cardHeading('\\d+', 'Передаётся'));
+    });
+
+    await test.step('затем «Выполнено» с номером платёжного документа', async () => {
+      await expect(heading).toHaveText(cardHeading('\\d+', 'Выполнено'), {
+        timeout: doneTimeout,
+      });
+      await expect(page.getByRole('status', { name: 'Смена статуса' })).toHaveText(
+        'Статус изменился: Выполнено',
+      );
+
+      const operations = await emulator.operationsWithPurpose(purpose);
+      expect(operations, 'исполнитель получил одну операцию').toHaveLength(1);
+      const [operation] = operations;
+      expect(operation, 'операция исполнена ровно один раз').toMatchObject({
+        state: 'executed',
+        executionCount: 1,
+        amountKopecks,
+      });
+      const paymentDocument = operation?.result?.paymentDocumentNumber;
+      expect(paymentDocument, 'исполнитель выдал номер платёжного документа').toBeTruthy();
+
+      await expect(
+        page
+          .getByRole('list', { name: 'Хронология' })
+          .getByRole('listitem')
+          .filter({ hasText: 'Выплата произведена' }),
+      ).toContainText(`платёжный документ ${paymentDocument}`);
+    });
+  });
+
+  test('после отказа создаёт исправленное задание, и оно выполняется', async ({
+    page,
+    emulator,
+    apiAs,
+  }) => {
+    const rules = await emulator.rules();
+    const doneTimeout = doneWithinMs(rules.executionDelaySeconds);
+    test.setTimeout(answeredWithinMs() + doneTimeout + 30_000);
+
+    const api = await apiAs(sokolova);
+    const recipient = acceptedRecipient(await api.recipients(), rules);
+    const purpose = uniquePurpose('исправленное');
+    const correctedAmount = acceptedAmountKopecks(rules);
+    // Отказ по правилу исполнителя «сумма выше лимита»: исправленное задание сумму уменьшит.
+    const rejected = await api.createTask({
+      recipientId: recipient.id,
+      amountKopecks: overLimitAmountKopecks(rules),
+      purpose,
+    });
+
+    await signIn(page, sokolova);
+    await page.goto(`/initiator/tasks/${rejected.number}`);
+    const heading = page.getByRole('heading', { level: 1 });
+
+    await test.step('исполнитель отказал: «Отклонено», «Создать исправленное»', async () => {
+      await expect(heading).toHaveText(cardHeading(rejected.number, 'Отклонено'), {
+        timeout: answeredWithinMs(),
+      });
+      await page
+        .getByRole('link', { name: `Создать исправленное вместо ${taskNumber(rejected.number)}` })
+        .click();
+    });
+
+    await test.step('форма заполнена данными отклонённого, сумма исправлена', async () => {
+      await expect(heading).toHaveText('Исправленное задание');
+      const replaced = page.getByRole('note');
+      await expect(replaced).toContainText(`задание ${taskNumber(rejected.number)}`);
+      await expect(replaced).toContainText('Сумма выше лимита исполнителя');
+      await expect(page.getByRole('combobox', { name: 'Получатель' })).toHaveValue(recipient.name);
+      await expect(page.getByLabel('Назначение')).toHaveValue(purpose);
+
+      await page.getByLabel('Сумма').fill(amountText(correctedAmount));
+      await page.getByRole('button', { name: 'Создать задание' }).click();
+    });
+
+    await test.step('исправленное задание доходит до «Выполнено»', async () => {
+      await expect(page).toHaveURL(/\/initiator\/tasks\/\d+$/);
+      await expect(page).not.toHaveURL(new RegExp(`/${rejected.number}$`));
+      await expect(heading).toHaveText(cardHeading('\\d+', 'Выполнено'), {
+        timeout: doneTimeout,
+      });
+
+      // Исполнитель получил обе операции: отклонённую не исполнял, исправленную исполнил один раз.
+      const operations = await emulator.operationsWithPurpose(purpose);
+      expect(operations, 'отклонённая и исправленная операции').toHaveLength(2);
+      expect(operations.find(({ state }) => state === 'rejected')).toMatchObject({
+        executionCount: 0,
+        amountKopecks: rejected.amountKopecks,
+      });
+      expect(operations.find(({ state }) => state === 'executed')).toMatchObject({
+        executionCount: 1,
+        amountKopecks: correctedAmount,
+      });
+    });
+  });
+
+  test('не видит чужое задание ни в списке, ни по прямой ссылке', async ({
+    page,
+    emulator,
+    apiAs,
+    pageAs,
+  }) => {
+    const rules = await emulator.rules();
+    const api = await apiAs(lebedev);
+    const foreign = await api.createTask({
+      recipientId: acceptedRecipient(await api.recipients(), rules).id,
+      amountKopecks: acceptedAmountKopecks(rules),
+      purpose: uniquePurpose('чужое задание'),
+    });
+    const number = taskNumber(foreign.number);
+
+    await test.step('владелец находит задание поиском по номеру', async () => {
+      const owner = await pageAs(lebedev);
+      await section(owner, 'Мои задания').click();
+      await owner
+        .getByRole('searchbox', { name: 'Номер или получатель' })
+        .fill(String(foreign.number));
+      await expect(
+        owner.getByRole('table', { name: 'Мои задания' }).getByRole('link', { name: number }),
+      ).toBeVisible();
+    });
+
+    await signIn(page, kovaleva);
+
+    await test.step('другой инициатор тем же поиском не находит ничего', async () => {
+      await section(page, 'Мои задания').click();
+      await page
+        .getByRole('searchbox', { name: 'Номер или получатель' })
+        .fill(String(foreign.number));
+      const table = page.getByRole('table', { name: 'Мои задания' });
+      await expect(table.getByText('Ничего не найдено')).toBeVisible();
+      await expect(table.getByRole('link', { name: number })).toHaveCount(0);
+    });
+
+    await test.step('по прямой ссылке — «Задание не найдено»', async () => {
+      await page.goto(`/initiator/tasks/${foreign.number}`);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Задание не найдено');
+      await expect(page.getByText(number)).toHaveCount(0);
+    });
+  });
+
+  test('видит выполненное задание в отчёте о выполнении за день исполнения', async ({
+    page,
+    emulator,
+    apiAs,
+  }) => {
+    const rules = await emulator.rules();
+    const doneTimeout = doneWithinMs(rules.executionDelaySeconds);
+    test.setTimeout(doneTimeout + 60_000);
+
+    const api = await apiAs(kovaleva);
+    const amountKopecks = acceptedAmountKopecks(rules);
+    const created = await api.createTask({
+      recipientId: acceptedRecipient(await api.recipients(), rules).id,
+      amountKopecks,
+      purpose: uniquePurpose('отчёт'),
+    });
+    const number = taskNumber(created.number);
+
+    const result = await test.step('задание выполнено', async () => {
+      await expect
+        .poll(async () => (await api.initiatorTask(created.number)).status, {
+          timeout: doneTimeout,
+        })
+        .toBe('done');
+      const { result } = await api.initiatorTask(created.number);
+      if (result === null) throw new Error(`У выполненного задания ${number} нет результата`);
+      return result;
+    });
+
+    await signIn(page, kovaleva);
+
+    await test.step('отчёт за день исполнения: строка задания с документом', async () => {
+      // День исполнения — в поясе браузера, как его считает страница отчёта.
+      const day = await page.evaluate((iso) => {
+        const date = new Date(iso);
+        const pad = (value: number) => String(value).padStart(2, '0');
+        return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+      }, result.executedAt);
+      // Период и размер страницы — в адресе отчёта, как в ссылке, которой делятся.
+      await page.goto(`/initiator/report?from=${day}&to=${day}&size=100`);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Отчёт о выполнении');
+
+      const row = await findReportRow(page, number);
+      await expect(row).toContainText(result.paymentDocument);
+    });
+
+    await test.step('CSV отчёта содержит ту же строку', async () => {
+      const downloading = page.waitForEvent('download');
+      await page.getByRole('button', { name: 'Скачать CSV' }).click();
+      const text = await readFile(await (await downloading).path(), 'utf8');
+      expect(text.startsWith('\uFEFF'), 'UTF-8 с BOM для Excel').toBe(true);
+      const line = text.split('\r\n').find((cells) => cells.startsWith(`${created.number};`));
+      expect(line, `строка задания ${number} в CSV`).toBeDefined();
+      expect(line).toContain(result.paymentDocument);
+      expect(line).toContain(amountText(amountKopecks));
+    });
   });
 });
 
 /**
- * Выплата, которую исполнитель примет: получатель не в списке заблокированных, сумма ниже
- * лимита. Сумма своя у каждого прогона, назначение — уникальное: повторный прогон на том же
- * стенде не упирается в «похожее задание» и находит свою операцию на пульте эмулятора.
+ * Строка задания в отчёте. Отчёт идёт по времени исполнения, поэтому задание сценария — среди
+ * последних, но соседние сценарии могут выполнить свои позже: страницы просматриваются по порядку.
  */
-async function payoutTheExecutorAccepts(page: Page, rules: ExecutorRules) {
-  return test.step('выплата, которую исполнитель примет', async () => {
-    const response = await page.request.get('/api/recipients');
-    await expect(response).toBeOK();
-    const { items } = (await response.json()) as { items: { code: string; name: string }[] };
-    const recipient = items.find(({ code }) => !rules.blockedRecipientCodes.includes(code));
-    if (recipient === undefined) throw new Error('В справочнике нет незаблокированных получателей');
+async function findReportRow(page: Page, number: string) {
+  const table = page.getByRole('table', { name: 'Отчёт о выполнении' });
+  const row = table.getByRole('row').filter({ has: page.getByRole('link', { name: number }) });
+  const pages = page.getByText(/^Страница \d+ из \d+$/);
+  const next = page.getByRole('button', { name: 'Следующая страница' });
 
-    const amountKopecks = 1_000_00 + (Date.now() % 1_000_000);
-    expect(amountKopecks, 'сумма ниже лимита исполнителя').toBeLessThan(rules.amountLimitKopecks);
-
-    return {
-      recipientName: recipient.name,
-      amountKopecks,
-      amountText: `${Math.trunc(amountKopecks / 100)},${String(amountKopecks % 100).padStart(2, '0')}`,
-      purpose: `Сквозная проверка ${new Date().toISOString()}`,
-    };
-  });
+  await expect(pages).toHaveText(/^Страница 1 из \d+$/);
+  for (let current = 1; ; current += 1) {
+    // Таблица — срез ответа, который уже загружен: строка страницы видна сразу.
+    if ((await row.count()) > 0) return row;
+    await expect(next, `задания ${number} нет ни на одной странице отчёта`).toBeEnabled();
+    await next.click();
+    await expect(pages).toHaveText(new RegExp(`^Страница ${current + 1} из \\d+$`));
+  }
 }

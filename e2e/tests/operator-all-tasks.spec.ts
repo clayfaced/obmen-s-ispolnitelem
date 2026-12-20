@@ -1,23 +1,14 @@
 import { expect, test } from '@playwright/test';
-
-/** Демо-оператор (`apps/api/src/auth/demo-accounts.ts`). */
-const DEMO_OPERATOR = 'Олег Миронов';
+import { mironov } from '../support/accounts.js';
+import { section, signIn } from '../support/ui.js';
 
 /**
  * «Все задания» с клавиатуры — по образцу очереди (вариант C этапа 6): у таблицы одна остановка
  * Tab, j/k и стрелки выбирают строку, Enter открывает карточку задания. Строки — демо-данные.
  */
 test('оператор открывает задание из «Всех заданий» с клавиатуры', async ({ page }) => {
-  await page.goto('/');
-  await page
-    .getByRole('list', { name: 'Демо-доступ' })
-    .getByRole('button', { name: DEMO_OPERATOR })
-    .click();
-  await page.getByRole('button', { name: 'Войти' }).click();
-  await page
-    .getByRole('navigation', { name: 'Разделы' })
-    .getByRole('link', { name: 'Все задания' })
-    .click();
+  await signIn(page, mironov);
+  await section(page, 'Все задания').click();
 
   const table = page.getByRole('table', { name: 'Все задания' });
   const rows = table.getByRole('row');

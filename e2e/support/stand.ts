@@ -21,13 +21,36 @@ export const demoProfile = {
   firstStatusQueryAfterSeconds: positiveInt('FIRST_STATUS_QUERY_AFTER_SECONDS', 30),
   /** Цикл фонового процесса: за это время он берёт новое задание. */
   workerPollIntervalMs: positiveInt('WORKER_POLL_INTERVAL_MS', 1_000),
+  /** Порог причины очереди «Нет результата»: столько ждать результата после квитанции. */
+  noResultAfterSeconds: positiveInt('NO_RESULT_AFTER_SECONDS', 120),
 } as const;
 
-/** Карточка задания в интерфейсе обновляется раз в 5 с. */
+/** Карточка задания и очередь в интерфейсе обновляются раз в 5 с. */
 export const CARD_REFRESH_MS = 5_000;
 
 /** Запас на сборку страниц, сеть и медленный Docker. */
 const RESERVE_MS = 15_000;
+
+/**
+ * Сколько ждать первого ответа исполнителя на карточке: захват задания фоновым процессом,
+ * попытка, обновление карточки. Так приходит квитанция или отказ по правилам исполнителя.
+ */
+export function answeredWithinMs(): number {
+  return demoProfile.workerPollIntervalMs + CARD_REFRESH_MS + RESERVE_MS;
+}
+
+/**
+ * Сколько ждать задание в очереди с причиной «Нет результата», если результата не будет:
+ * квитанция, порог причины, обновление очереди.
+ */
+export function noResultWithinMs(): number {
+  return (
+    demoProfile.workerPollIntervalMs +
+    demoProfile.noResultAfterSeconds * 1_000 +
+    CARD_REFRESH_MS +
+    RESERVE_MS
+  );
+}
 
 /**
  * Сколько ждать «Выполнено» на карточке после создания задания.
