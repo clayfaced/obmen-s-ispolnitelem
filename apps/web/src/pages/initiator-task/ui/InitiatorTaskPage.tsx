@@ -13,26 +13,30 @@ import {
 import { cn } from 'cn';
 import { Alert, AlertTitle } from '@/shared/ui/alert';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
-import { buttonVariants } from '@/shared/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/ui/card';
-import { Skeleton } from '@/shared/ui/skeleton';
+import { Detail, DetailList } from '@/shared/ui/details';
 import { StaleDataNotice } from '@/shared/ui/stale-data-notice';
 import { ApiError } from '@/shared/api';
-import { TaskStatusBadge, initiatorTaskCardQuery } from '@/entities/task';
+import {
+  initiatorTaskCardQuery,
+  parseTaskNumber,
+  TaskCardSkeleton,
+  TaskNotFound,
+  TaskStatusBadge,
+} from '@/entities/task';
 
 /** Карточка задания инициатора: статус, «Ваше действие», пояснение, содержание и хронология. */
 export function InitiatorTaskPage() {
-  const number = Number(useParams().number);
-  const valid = Number.isSafeInteger(number) && number > 0;
-  const task = useQuery({ ...initiatorTaskCardQuery(number), enabled: valid });
+  const number = parseTaskNumber(useParams().number);
+  const task = useQuery({ ...initiatorTaskCardQuery(number ?? 0), enabled: number !== null });
 
-  if (!valid || (task.error instanceof ApiError && task.error.code === 'not_found')) {
-    return <TaskNotFound />;
+  if (number === null || (task.error instanceof ApiError && task.error.code === 'not_found')) {
+    return <TaskNotFound backTo={routes.initiator.tasks} backLabel="К моим заданиям" />;
   }
   if (task.isLoadingError) {
     return <ApiErrorAlert error={task.error} onRetry={() => void task.refetch()} />;
   }
-  if (task.data === undefined) return <TaskSkeleton />;
+  if (task.data === undefined) return <TaskCardSkeleton className="max-w-3xl" />;
   return (
     <TaskCard
       task={task.data}
@@ -78,7 +82,7 @@ function TaskCard({ task, notice }: { task: InitiatorTaskCard; notice: ReactNode
           <CardTitle>Содержание</CardTitle>
         </CardHeader>
         <CardContent>
-          <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[max-content_1fr]">
+          <DetailList>
             <Detail term="Получатель">{task.recipient.name}</Detail>
             <Detail term="Сумма">{formatAmount(task.amountKopecks)}</Detail>
             <Detail term="Назначение">
@@ -95,7 +99,7 @@ function TaskCard({ task, notice }: { task: InitiatorTaskCard; notice: ReactNode
                 <TaskLink number={task.replacedByNumber} />
               </Detail>
             )}
-          </dl>
+          </DetailList>
         </CardContent>
       </Card>
 
@@ -120,40 +124,10 @@ function TaskCard({ task, notice }: { task: InitiatorTaskCard; notice: ReactNode
   );
 }
 
-function Detail({ term, children }: { term: string; children: ReactNode }) {
-  return (
-    <>
-      <dt className="text-muted-foreground">{term}</dt>
-      <dd>{children}</dd>
-    </>
-  );
-}
-
 function TaskLink({ number }: { number: number }) {
   return (
     <Link to={initiatorTaskPath(number)} className="underline underline-offset-4">
       {formatTaskNumber(number)}
     </Link>
-  );
-}
-
-function TaskNotFound() {
-  return (
-    <div className="flex max-w-3xl flex-col items-start gap-3">
-      <h1 className="text-xl font-semibold">Задание не найдено</h1>
-      <Link to={routes.initiator.tasks} className={buttonVariants({ variant: 'outline' })}>
-        К моим заданиям
-      </Link>
-    </div>
-  );
-}
-
-function TaskSkeleton() {
-  return (
-    <div className="flex max-w-3xl flex-col gap-4" aria-busy="true">
-      <Skeleton className="h-7 w-64" />
-      <Skeleton className="h-24 w-full" />
-      <Skeleton className="h-40 w-full" />
-    </div>
   );
 }

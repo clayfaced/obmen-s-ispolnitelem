@@ -3,17 +3,16 @@ import { useQuery } from '@tanstack/react-query';
 import { TriangleAlertIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
-import { TaskStatusBadge } from '@/entities/task';
+import { parseTaskNumber, TaskCardSkeleton, TaskNotFound, TaskStatusBadge } from '@/entities/task';
 import { ApiError } from '@/shared/api';
 import { operatorTaskPath, routes } from '@/shared/config/routes';
 import { formatAmount, formatDateTime, formatTaskNumber } from '@/shared/lib/format';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Badge } from '@/shared/ui/badge';
-import { buttonVariants } from '@/shared/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/ui/card';
+import { Detail, DetailList } from '@/shared/ui/details';
 import { Moment } from '@/shared/ui/moment';
-import { Skeleton } from '@/shared/ui/skeleton';
 import { StaleDataNotice } from '@/shared/ui/stale-data-notice';
 import { operatorTaskCardQuery } from '../api/operator-task-card';
 import { ExchangeJournal } from './ExchangeJournal';
@@ -24,17 +23,16 @@ import { ExchangeJournal } from './ExchangeJournal';
  * уже несёт список действий с причинами недоступности (`actions`), кнопки рисуются по нему.
  */
 export function OperatorTaskPage() {
-  const number = Number(useParams().number);
-  const valid = Number.isSafeInteger(number) && number > 0;
-  const task = useQuery({ ...operatorTaskCardQuery(number), enabled: valid });
+  const number = parseTaskNumber(useParams().number);
+  const task = useQuery({ ...operatorTaskCardQuery(number ?? 0), enabled: number !== null });
 
-  if (!valid || (task.error instanceof ApiError && task.error.code === 'not_found')) {
-    return <TaskNotFound />;
+  if (number === null || (task.error instanceof ApiError && task.error.code === 'not_found')) {
+    return <TaskNotFound backTo={routes.operator.tasks} backLabel="Ко всем заданиям" />;
   }
   if (task.isLoadingError) {
     return <ApiErrorAlert error={task.error} onRetry={() => void task.refetch()} />;
   }
-  if (task.data === undefined) return <TaskSkeleton />;
+  if (task.data === undefined) return <TaskCardSkeleton className="max-w-4xl" />;
   return (
     <TaskCard
       task={task.data}
@@ -91,7 +89,7 @@ function TaskCard({
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[max-content_1fr]">
+          <DetailList>
             <Detail term="Дальше">
               <NextAction task={task} fetchedAt={fetchedAt} />
             </Detail>
@@ -135,7 +133,7 @@ function TaskCard({
                 {task.closure.reason}»
               </Detail>
             )}
-          </dl>
+          </DetailList>
         </CardContent>
       </Card>
 
@@ -144,7 +142,7 @@ function TaskCard({
           <CardTitle>Содержание</CardTitle>
         </CardHeader>
         <CardContent>
-          <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[max-content_1fr]">
+          <DetailList>
             <Detail term="Инициатор">{task.initiator.name}</Detail>
             <Detail term="Получатель">
               {task.recipient.name}{' '}
@@ -175,7 +173,7 @@ function TaskCard({
                 <TaskLink number={task.replacedByNumber} />
               </Detail>
             )}
-          </dl>
+          </DetailList>
         </CardContent>
       </Card>
 
@@ -208,41 +206,10 @@ function NextAction({ task, fetchedAt }: { task: OperatorTaskCard; fetchedAt: nu
   );
 }
 
-function Detail({ term, children }: { term: string; children: ReactNode }) {
-  return (
-    <>
-      <dt className="text-muted-foreground">{term}</dt>
-      <dd>{children}</dd>
-    </>
-  );
-}
-
 function TaskLink({ number }: { number: number }) {
   return (
     <Link to={operatorTaskPath(number)} className="underline underline-offset-4">
       {formatTaskNumber(number)}
     </Link>
-  );
-}
-
-function TaskNotFound() {
-  return (
-    <div className="flex max-w-4xl flex-col items-start gap-3">
-      <h1 className="text-xl font-semibold">Задание не найдено</h1>
-      <Link to={routes.operator.tasks} className={buttonVariants({ variant: 'outline' })}>
-        Ко всем заданиям
-      </Link>
-    </div>
-  );
-}
-
-function TaskSkeleton() {
-  return (
-    <div className="flex max-w-4xl flex-col gap-4" aria-busy="true">
-      <Skeleton className="h-7 w-64" />
-      <Skeleton className="h-32 w-full" />
-      <Skeleton className="h-40 w-full" />
-      <Skeleton className="h-64 w-full" />
-    </div>
   );
 }
