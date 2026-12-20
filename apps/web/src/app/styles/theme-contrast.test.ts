@@ -113,6 +113,21 @@ describe('Тема по DESIGN.md', () => {
     expect(contrast(color('destructive-ink'), dangerButton)).toBeGreaterThanOrEqual(4.5);
   });
 
+  // Блок внимания на странице стоит прямо на поле: тон 5 % ложится на голубовато-серое, а не
+  // на белое — так «Требуют моего действия», блок статуса карточки и блок отклонённого задания
+  // над формой исправленного.
+  it('текст и ссылки в тонированных блоках на поле — не ниже 4,5:1', () => {
+    for (const tint of ['destructive', 'warning', 'success'] as const) {
+      const block = over(color(tint), 0.05, color('background'));
+      for (const ink of ['foreground', 'muted-foreground', 'primary', `${tint}-ink`]) {
+        expect(
+          contrast(color(ink), block),
+          `${ink} на ${tint} 5 % поверх поля`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
   it('шапка: пункты (белый 80 %) и подписи (белый 62 %) — не ниже 4,5:1', () => {
     const shell = color('shell');
     expect(contrast(over(white, 0.8, shell), shell)).toBeGreaterThanOrEqual(4.5);
