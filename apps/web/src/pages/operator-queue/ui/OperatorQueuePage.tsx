@@ -90,7 +90,7 @@ export function OperatorQueuePage() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h1 className="text-xl font-semibold">Очередь оператора</h1>
+        <h1 className="type-page-title font-semibold">Очередь оператора</h1>
         {/* Итог быстрого действия для диктора: строка с итогом может уже уйти из очереди. */}
         <p role="status" className="sr-only">
           {quickActions.announcement}
@@ -165,7 +165,7 @@ function QueueEmpty({
 }) {
   if (searching) {
     return (
-      <Empty className="border">
+      <Empty className="border bg-card">
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <SearchXIcon />
@@ -174,7 +174,7 @@ function QueueEmpty({
           <EmptyDescription>Поиск идёт по номеру задания и получателю.</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <Button variant="outline" onClick={onClearSearch}>
+          <Button variant="secondary" onClick={onClearSearch}>
             Сбросить поиск
           </Button>
         </EmptyContent>
@@ -182,7 +182,7 @@ function QueueEmpty({
     );
   }
   return (
-    <Empty className="border">
+    <Empty className="border bg-card">
       <EmptyHeader>
         <EmptyMedia variant="icon">
           <InboxIcon />
