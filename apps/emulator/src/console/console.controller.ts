@@ -164,6 +164,7 @@ function toConsoleMessage(row: Selectable<OutgoingMessagesTable>) {
     sendCount: row.send_count,
     deliveredAt: row.delivered_at?.toISOString() ?? null,
     lastError: row.last_error,
+    faults: row.faults,
   };
 }
 
@@ -174,5 +175,6 @@ function toConsoleAttempt(row: Selectable<ReceivedAttemptsTable>) {
     expiresAt: row.expires_at.toISOString(),
     receivedAt: row.received_at.toISOString(),
     outcome: row.outcome,
+    faults: row.faults,
   };
 }

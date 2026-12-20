@@ -11,7 +11,12 @@ import { BaseExceptionFilter } from '@nestjs/core';
 import type { Request, Response } from 'express';
 
 export type ContractErrorCode =
-  'format_error' | 'unauthorized' | 'operation_not_found' | 'not_found' | 'internal_error';
+  | 'format_error'
+  | 'unauthorized'
+  | 'operation_not_found'
+  | 'not_found'
+  | 'unavailable'
+  | 'internal_error';
 
 /** Ошибка контракта: `{ error, message }` с кодом из описания контракта. */
 export class ContractError extends HttpException {
@@ -44,7 +49,9 @@ export class ContractExceptionFilter extends BaseExceptionFilter implements Exce
     }
     const response = http.getResponse<Response>();
     const { status, body } = this.toContract(exception);
-    if (status >= 500) {
+    if (exception instanceof ContractError && status === HttpStatus.SERVICE_UNAVAILABLE) {
+      this.logger.warn({ path: request.path, ...body }, 'Запрос отклонён: сбой «недоступность»');
+    } else if (status >= 500) {
       this.logger.error({ err: exception, path: request.path }, 'Ошибка обработки запроса');
     } else if (status === 400 || status === 401) {
       this.logger.warn({ path: request.path, ...body }, 'Запрос отклонён');

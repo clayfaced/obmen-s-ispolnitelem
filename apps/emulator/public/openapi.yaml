@@ -66,6 +66,8 @@ paths:
                 $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/Unavailable'
 
   /v1/operations/{operationKey}:
     get:
@@ -89,6 +91,8 @@ paths:
                 $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/Unavailable'
 
 webhooks:
   executorMessage:
@@ -137,6 +141,14 @@ components:
   responses:
     Unauthorized:
       description: '`unauthorized`: нет токена или он неверный'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unavailable:
+      description: |
+        `unavailable`: исполнитель недоступен, запрос не обработан. Временный сбой, как и любой
+        другой `5xx`
       content:
         application/json:
           schema:
@@ -357,7 +369,15 @@ components:
       properties:
         error:
           type: string
-          enum: [format_error, unauthorized, operation_not_found, not_found, internal_error]
+          enum:
+            [
+              format_error,
+              unauthorized,
+              operation_not_found,
+              not_found,
+              unavailable,
+              internal_error,
+            ]
         message:
           type: string
           description: Текст на русском для людей

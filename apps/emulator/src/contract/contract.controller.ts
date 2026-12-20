@@ -16,13 +16,14 @@ import { AttemptRequest, describeIssues, OperationKey } from './attempt-request.
 import { ContractError } from './contract-error.js';
 import { type AttemptResponse, RegistrationService } from './registration.service.js';
 import { TokenGuard } from './token.guard.js';
+import { UnavailabilityGuard } from './unavailability.guard.js';
 
 /**
  * Контракт с исполнителем (ADR-0018): попытка и запрос состояния по ключу операции.
  * Описание контракта в OpenAPI — `public/openapi.yaml`, эмулятор отдаёт его по `/openapi.yaml`.
  */
 @Controller('v1/operations')
-@UseGuards(TokenGuard)
+@UseGuards(UnavailabilityGuard, TokenGuard)
 export class ContractController {
   constructor(
     private readonly registration: RegistrationService,
@@ -43,7 +44,7 @@ export class ContractController {
     if (!attempt.success) {
       throw ContractError.format(`Запрос не разобран: ${describeIssues(attempt.error)}`);
     }
-    return this.registration.register(operationKey.data, attempt.data);
+    return this.registration.receive(operationKey.data, attempt.data);
   }
 
   @Get(':operationKey')
