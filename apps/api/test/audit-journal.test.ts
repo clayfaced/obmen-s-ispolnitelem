@@ -139,6 +139,23 @@ describe('Журнал действий', () => {
       kind: 'result',
       result: { paymentDocumentNumber: 'ПП-7001', executedAt: new Date().toISOString() },
     });
+    // Второй итог по A противоречит первому: запись очереди, оператор отмечает её разобранной.
+    await stand.sendMessage({
+      operationKey: keyA,
+      messageNumber: 3,
+      kind: 'rejection',
+      rejection: { code: 'payment_returned', message: 'Выплата возвращена банком получателя' },
+    });
+    const contradicted = await stand.operatorCard(a.number);
+    const record = contradicted.queueRecords.find((open) => open.kind === 'contradiction');
+    if (record === undefined) throw new Error('Противоречия нет');
+    const recordComment = 'Уточнили у исполнителя: выплата прошла один раз';
+    const recordResolved = await http(stand.api.app)
+      .post(`/api/operator/queue-records/${record.id}/resolve`)
+      .set('Cookie', stand.operator)
+      .send({ version: contradicted.version, comment: recordComment });
+    expect(recordResolved.status).toBe(200);
+
     const c = await stand.createTask({ replacesNumber: b.number });
 
     await stand.sendMessage({ note: 'Не по контракту' });
@@ -186,6 +203,14 @@ describe('Журнал действий', () => {
           messageId: unparsed.id,
           text: ['Сообщение исполнителя отмечено разобранным'],
           reason: comment,
+        },
+        {
+          actor: operator,
+          object: 'queue_record',
+          taskNumber: a.number,
+          queueRecordId: record.id,
+          text: ['Противоречивые сведения отмечены разобранными'],
+          reason: recordComment,
         },
       ],
       task_created: [

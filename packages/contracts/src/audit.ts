@@ -116,6 +116,8 @@ export const auditEntrySchema = z.object({
   taskVersion: z.number().int().nullable(),
   /** Сообщение исполнителя, если запись о нём. */
   messageId: z.string().nullable(),
+  /** Запись очереди, если запись о её разборе. */
+  queueRecordId: z.string().nullable(),
   /** Подробности как записаны: идентификатор попытки, исход, ответ исполнителя и т. п. */
   details: z.json().nullable(),
 });
