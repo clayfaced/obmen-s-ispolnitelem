@@ -93,7 +93,7 @@ function DialogFooter({
     >
       {children}
       {showCloseButton && (
-        <DialogPrimitive.Close render={<Button variant="outline" />}>Закрыть</DialogPrimitive.Close>
+        <DialogPrimitive.Close render={<Button variant="secondary" />}>Закрыть</DialogPrimitive.Close>
       )}
     </div>
   );

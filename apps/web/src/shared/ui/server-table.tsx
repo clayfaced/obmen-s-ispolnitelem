@@ -487,7 +487,7 @@ export function ServerTablePagination<TData extends RowData>({
             Страница {pageIndex + 1} из {pageCount}
           </span>
           <Button
-            variant="outline"
+            variant="secondary"
             size="icon-sm"
             aria-label="Предыдущая страница"
             disabled={!table.getCanPreviousPage()}
@@ -496,7 +496,7 @@ export function ServerTablePagination<TData extends RowData>({
             <ChevronLeftIcon />
           </Button>
           <Button
-            variant="outline"
+            variant="secondary"
             size="icon-sm"
             aria-label="Следующая страница"
             disabled={!table.getCanNextPage()}

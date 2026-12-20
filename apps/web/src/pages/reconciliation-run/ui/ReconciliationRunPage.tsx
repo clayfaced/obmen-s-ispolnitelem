@@ -257,7 +257,7 @@ function RunHeader({
         <Freshness updatedAt={updatedAt} failed={failed} error={error} />
         <Link
           to={routes.operator.reconciliation}
-          className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'sm:ml-auto')}
+          className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'sm:ml-auto')}
         >
           <PlayIcon data-icon="inline-start" />
           Новая сверка
@@ -316,7 +316,7 @@ function RunNotFound() {
       <h1 className="type-page-title font-semibold">Запуск сверки не найден</h1>
       <Link
         to={routes.operator.reconciliation}
-        className={cn(buttonVariants({ variant: 'outline' }))}
+        className={cn(buttonVariants({ variant: 'secondary' }))}
       >
         К сверке
       </Link>

@@ -90,7 +90,7 @@ export function ActionJournalPage() {
                     </EmptyHeader>
                     {filtered && (
                       <EmptyContent>
-                        <Button variant="outline" onClick={() => setFilters(NO_FILTERS)}>
+                        <Button variant="secondary" onClick={() => setFilters(NO_FILTERS)}>
                           Сбросить фильтры
                         </Button>
                       </EmptyContent>

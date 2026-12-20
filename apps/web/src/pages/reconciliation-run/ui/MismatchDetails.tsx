@@ -99,7 +99,7 @@ export function MismatchDetails({
           <OperatorTaskLink
             number={mismatch.taskNumber}
             backLabel="К запуску сверки"
-            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            className={buttonVariants({ variant: 'secondary', size: 'sm' })}
           >
             Карточка задания {formatTaskNumber(mismatch.taskNumber)}
           </OperatorTaskLink>
