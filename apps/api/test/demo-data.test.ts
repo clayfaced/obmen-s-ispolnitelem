@@ -531,7 +531,11 @@ describe('Демо-данные', () => {
     const noResult = noResultAfterFill;
     // Свежие «Принято исполнителем» исполнятся (сверка выше могла применить их результат раньше).
     expect(acceptedAfterFill).toBeGreaterThan(noResult);
-    const slowDelivery = await groupTotal('slow_delivery');
+    // Не группа «Долго не доставляется»: к этому моменту в неё могли попасть и свежие
+    // «Передаётся» — порог в минуту от заполнения под нагрузкой уже прошёл.
+    const unavailable = (await emulatorApi().faults()).filter(
+      (fault) => fault.kind === 'unavailable' && fault.operationKey !== null,
+    ).length;
 
     // Как в compose: API принимает сообщения эмулятора, эмулятор работает в обычном цикле.
     const server = (await app.listen(0, '127.0.0.1')) as Server;
@@ -557,7 +561,7 @@ describe('Демо-данные', () => {
     const formatErrors = await groupTotal('format_error');
     await expect
       .poll(async () => (await operatorTasks('status=sending')).total, UNTIL)
-      .toBe(formatErrors + slowDelivery);
+      .toBe(formatErrors + unavailable);
     await expect
       .poll(async () => (await operatorTasks('status=accepted')).total, UNTIL)
       .toBe(noResult);
