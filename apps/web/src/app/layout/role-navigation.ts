@@ -5,12 +5,14 @@ import {
   InboxIcon,
   ListIcon,
   type LucideIcon,
+  MailWarningIcon,
   PlusIcon,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { routes } from '@/shared/config/routes';
 import { NeedsActionCount } from './NeedsActionCount';
-import { QueueCounts } from './QueueCounts';
+import { QueueCount } from './QueueCount';
+import { UnparsedCount } from './UnparsedCount';
 
 export interface NavigationItem {
   to: string;
@@ -33,7 +35,13 @@ export const roleNavigation: Record<Role, NavigationItem[]> = {
     { to: routes.initiator.report, label: 'Отчёт', icon: FileCheckIcon },
   ],
   operator: [
-    { to: routes.operator.queue, label: 'Очередь', icon: InboxIcon, counter: QueueCounts },
+    { to: routes.operator.queue, label: 'Очередь', icon: InboxIcon, counter: QueueCount },
     { to: routes.operator.tasks, label: 'Все задания', icon: ListIcon },
+    {
+      to: routes.operator.unparsedMessages,
+      label: 'Неразобранные',
+      icon: MailWarningIcon,
+      counter: UnparsedCount,
+    },
   ],
 };
