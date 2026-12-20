@@ -214,6 +214,7 @@ export function QueueTable({
                 tabIndex={active ? 0 : -1}
                 aria-describedby={row.item.records.length > 0 ? descriptionId : undefined}
                 data-departed={row.departed || undefined}
+                data-clickable={rowPath(row) !== null || undefined}
                 onFocus={(event) => keyboard.onRowFocus(event, row.key, index)}
                 onClick={(event) => {
                   if (isOwnClick(event)) onOpen(row);
@@ -222,7 +223,6 @@ export function QueueTable({
                   // Рамка у строки таблицы не рисуется: выбранная строка — фоном и полосой слева
                   // (полосу у первой ячейки рисует `Table`).
                   'align-top focus-visible:bg-muted',
-                  rowPath(row) !== null && 'cursor-pointer',
                   row.departed && 'text-muted-foreground opacity-60',
                 )}
               >

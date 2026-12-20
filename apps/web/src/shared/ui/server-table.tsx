@@ -276,10 +276,8 @@ export function ServerTable<TData extends RowData>({
                 <TableRow
                   data-row-id={row.id}
                   data-expanded={details !== null || undefined}
-                  className={cn(
-                    clickRow !== undefined && 'cursor-pointer',
-                    details !== null && 'border-b-0',
-                  )}
+                  data-clickable={clickRow !== undefined || undefined}
+                  className={cn(details !== null && 'border-b-0')}
                   onClick={
                     clickRow === undefined
                       ? undefined
