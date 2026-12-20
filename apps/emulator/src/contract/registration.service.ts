@@ -1,7 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import type { Kysely } from 'kysely';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
-import type { AttemptOutcome, FaultKind } from '../db/schema.js';
+import type { AttemptOutcome, DB, FaultKind } from '../db/schema.js';
 import { FaultsService } from '../faults/faults.service.js';
 import { enqueueMessages, messageAbout } from '../messages/outgoing-messages.js';
 import {
@@ -106,7 +107,7 @@ export class RegistrationService {
       // Повтор с известным ключом получает известное состояние раньше проверки срока: операция
       // уже зарегистрирована, срок новой попытки этого не меняет.
       const known = await knownOperation();
-      if (known) return answer(known, 'known_state');
+      if (known) return answer(await this.executeAgainIfFaulty(trx, journal, known), 'known_state');
 
       // Срок действия проверяется по часам эмулятора. Просроченная попытка операцию не регистрирует.
       if (expiresAt.getTime() <= now.getTime()) {
@@ -155,6 +156,32 @@ export class RegistrationService {
     });
     this.log(journal, outcome);
     return { response, responseLost };
+  }
+
+  /**
+   * Сбой «без защиты от повторов»: повтор попытки исполняет операцию заново, счётчик
+   * исполнений растёт. Ответ и сообщения прежние: дефект исполнителя виден только сверке.
+   * Отклонённую операцию исполнитель не исполняет и с этим сбоем.
+   */
+  private async executeAgainIfFaulty(
+    trx: Kysely<DB>,
+    journal: Journal,
+    known: OperationRow,
+  ): Promise<OperationRow> {
+    if (known.state === 'rejected') return known;
+    if (!(await this.faults.take('no_idempotency', known.operation_key, trx))) return known;
+    journal.faults.push('no_idempotency');
+    const row = await trx
+      .updateTable('operations')
+      .set((eb) => ({ execution_count: eb('execution_count', '+', 1) }))
+      .where('operation_key', '=', known.operation_key)
+      .returningAll()
+      .executeTakeFirstOrThrow();
+    this.logger.warn(
+      { operationKey: row.operation_key, executionCount: row.execution_count },
+      'Операция исполнена повторно: сбой «без защиты от повторов»',
+    );
+    return row;
   }
 
   private log(journal: Journal, outcome: AttemptOutcome): void {

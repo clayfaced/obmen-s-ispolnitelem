@@ -49,6 +49,7 @@ describe('Сбои эмулятора', () => {
     emulator = await startTestEmulator({
       APP_MESSAGES_URL: receiver.url,
       EXECUTION_DELAY_SECONDS: '0',
+      BLOCKED_RECIPIENTS: 'R-BLOCKED',
       MESSAGE_RETRY_PAUSE_MIN_SECONDS: '1',
       MESSAGE_RETRY_PAUSE_MAX_SECONDS: '2',
     });
@@ -290,6 +291,58 @@ describe('Сбои эмулятора', () => {
       expect((await details(key)).attempts).toEqual([
         expect.objectContaining({ outcome: 'registered', faults: [] }),
       ]);
+    });
+  });
+
+  describe('без защиты от повторов', () => {
+    const executed = async (key: string) => {
+      await emulator.attempt(key, attemptBody({ attemptNumber: 1 }));
+      await expect.poll(async () => (await details(key)).state, UNTIL).toBe('executed');
+    };
+    const repeat = (key: string, attemptNumber: number) =>
+      emulator.attempt(key, attemptBody({ attemptNumber }));
+
+    it('до выключения для одного ключа: каждый повтор исполняет операцию заново, ответ — прежнее состояние', async () => {
+      const key = randomUUID();
+      const other = randomUUID();
+      await enable({ kind: 'no_idempotency', operationKey: key });
+      await executed(key);
+      await executed(other);
+
+      const second = await repeat(key, 2);
+      await repeat(key, 3);
+      await repeat(other, 2);
+
+      expect(second.body).toEqual({
+        outcome: 'receipt',
+        operation: (await emulator.state(key)).body as unknown,
+      });
+      const operation = await details(key);
+      expect(operation.executionCount).toBe(3);
+      expect(operation.attempts.map((a) => [a.attemptNumber, a.outcome, a.faults])).toEqual([
+        [1, 'registered', []],
+        [2, 'known_state', ['no_idempotency']],
+        [3, 'known_state', ['no_idempotency']],
+      ]);
+      // Повторное исполнение не шлёт новых сообщений: дефект виден только по счётчику.
+      expect(operation.messages.map((m) => m.messageNumber)).toEqual([1, 2]);
+      expect((await details(other)).executionCount).toBe(1);
+    });
+
+    it('на N повторов для всех операций: исполняет заново N раз; отклонённая операция не исполняется', async () => {
+      const key = randomUUID();
+      const rejected = randomUUID();
+      await executed(key);
+      await emulator.attempt(rejected, attemptBody({ recipientCode: 'R-BLOCKED' }));
+      await enable({ kind: 'no_idempotency', count: 1 });
+
+      await repeat(rejected, 2);
+      await repeat(key, 2);
+      await repeat(key, 3);
+
+      expect((await details(rejected)).executionCount).toBe(0);
+      expect((await details(key)).executionCount).toBe(2);
+      expect(await activeFaults()).toEqual([]);
     });
   });
 });
