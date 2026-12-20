@@ -10,11 +10,15 @@ import { Button, buttonVariants } from '@/shared/ui/button';
 import { Spinner } from '@/shared/ui/spinner';
 import { roleNavigation } from './role-navigation';
 
-/** Раскладка страниц роли: шапка с навигацией роли и выходом, под ней — страница. */
-export function AppShell({ user }: { user: SessionUser }) {
+/**
+ * Раскладка страниц роли: шапка с навигацией роли и выходом, под ней — страница.
+ * `onSignOut` — пользователь нажал «Выйти»: зовётся до того, как сессия закончится.
+ */
+export function AppShell({ user, onSignOut }: { user: SessionUser; onSignOut: () => void }) {
   const queryClient = useQueryClient();
   const signOut = useMutation({
     mutationFn: logout,
+    onMutate: onSignOut,
     // Выйти можно и без связи с сервером: сессия всё равно истечёт сама.
     onSettled: () => endSession(queryClient),
   });
