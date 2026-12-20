@@ -66,12 +66,17 @@ function EntryIcon({ entry }: { entry: JournalEntry }) {
   );
 }
 
-const VERDICT_VARIANTS = {
-  applied: 'success',
-  stale: 'outline',
-  duplicate: 'outline',
-  conflict: 'destructive',
-} as const;
+type InfoJournalEntry = Extract<JournalEntry, { type: 'info' }>;
+
+/**
+ * Отметка вердикта. Зелёное — только применённый результат: применённые квитанция и отказ
+ * нейтральные, как их статусы (ADR-0004).
+ */
+function verdictVariant(entry: InfoJournalEntry) {
+  if (entry.verdict === 'conflict') return 'destructive';
+  if (entry.verdict !== 'applied') return 'outline';
+  return entry.kind === 'result' ? 'success' : 'secondary';
+}
 
 function EntryBody({ entry }: { entry: JournalEntry }) {
   switch (entry.type) {
@@ -116,7 +121,7 @@ function EntryBody({ entry }: { entry: JournalEntry }) {
         <>
           <span className="flex flex-wrap items-center gap-2">
             <span className="font-medium">Сведения: {entry.kindLabel}</span>
-            <Badge variant={VERDICT_VARIANTS[entry.verdict]}>{entry.verdictLabel}</Badge>
+            <Badge variant={verdictVariant(entry)}>{entry.verdictLabel}</Badge>
           </span>
           <Facts>
             <Fact term="Источник">{entry.sourceLabel}</Fact>
