@@ -2,7 +2,7 @@ import type { OperatorTaskCard } from '@obmen/contracts';
 import { ArrowLeftIcon, ArrowRightIcon } from 'lucide-react';
 import type { ReactNode, Ref } from 'react';
 import { Link } from 'react-router';
-import { TaskStatusBadge } from '@/entities/task';
+import { operatorTaskStations, TaskPath, TaskStatusBadge } from '@/entities/task';
 import {
   LEAVING_LABELS,
   QUEUE_REASON_META,
@@ -20,8 +20,8 @@ import { Moment } from '@/shared/ui/moment';
 import type { QueuePlace } from '../model/queue-place';
 
 /**
- * Шапка карточки: «назад» в очередь с тем же видом и прокруткой (F14), номер, статус,
- * техническое состояние, сумма и получатель; у причин, которые уходят сами, — строка причины
+ * Шапка карточки: «назад» в очередь с тем же видом и прокруткой (F14), номер, статус, путь
+ * задания одной линией (DESIGN.md, компактный — без времени), техническое состояние, сумма и получатель; у причин, которые уходят сами, — строка причины
  * (F19); «Следующее: № …» той же причины (F15).
  */
 export function TaskHeader({
@@ -69,6 +69,7 @@ export function TaskHeader({
           Задание {formatTaskNumber(task.number)}
         </h1>
         <TaskStatusBadge status={task.status} />
+        <TaskPath stations={operatorTaskStations(task)} compact />
         <span className="text-sm text-muted-foreground">
           {task.techStateLabel} <Moment since={task.techStateSince} />
         </span>

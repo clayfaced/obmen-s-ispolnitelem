@@ -17,6 +17,8 @@ interface TaskStatusVisual {
   icon: LucideIcon;
   /** Цвет значка в карточке. */
   tone: string;
+  /** Цвет слова статуса в тексте: чернила исхода, а не цвет значка — контраст 4,5:1 (DESIGN.md). */
+  text: string;
   /** Точка перед статусом в строке очереди: тише причины рядом. */
   dot: string;
 }
@@ -32,25 +34,35 @@ export const TASK_STATUS_VISUAL: Record<TaskStatus, TaskStatusVisual> = {
     badge: 'outline',
     icon: SendIcon,
     tone: 'text-foreground',
+    text: 'text-foreground',
     dot: 'border border-muted-foreground',
   },
   accepted: {
     badge: 'outline',
     icon: HourglassIcon,
     tone: 'text-foreground',
+    text: 'text-foreground',
     dot: 'border border-muted-foreground',
   },
-  done: { badge: 'success', icon: CircleCheckIcon, tone: 'text-success', dot: 'bg-success' },
+  done: {
+    badge: 'success',
+    icon: CircleCheckIcon,
+    tone: 'text-success',
+    text: 'text-success-ink',
+    dot: 'bg-success',
+  },
   rejected: {
     badge: 'destructive',
     icon: CircleXIcon,
     tone: 'text-destructive',
+    text: 'text-destructive-ink',
     dot: 'bg-destructive',
   },
   closed: {
     badge: 'secondary',
     icon: CircleDashedIcon,
     tone: 'text-muted-foreground',
+    text: 'text-closed-ink',
     dot: 'bg-muted-foreground',
   },
 };
