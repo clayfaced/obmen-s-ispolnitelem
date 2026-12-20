@@ -1,21 +1,77 @@
-import type { OperatorAction, TechState } from '@obmen/contracts';
-import type { ActionHandler } from '@/entities/operator-action';
+import type { OperatorAction, OperatorTaskCard, TechState } from '@obmen/contracts';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ACTION_DONE_TEXT,
+  type ActionHandler,
+  type RoutedTaskAction,
+  type TaskActionResult,
+  useTaskAction,
+} from '@/entities/operator-action';
 
 /** Действия над заданием из колонки «Действия»; «Отметить разобранным» — у записи очереди. */
 export type TaskAction = Exclude<OperatorAction, 'resolve'>;
+
+/** Итог последнего действия карточки: что сделано или почему не выполнено. */
+export type CardActionOutcome =
+  { kind: 'done'; text: string } | Exclude<TaskActionResult, { kind: 'done' }>;
 
 export interface CardActionHandlers {
   task: Partial<Record<TaskAction, ActionHandler>>;
   /** «Отметить разобранным» запись очереди с комментарием. */
   resolve?: ActionHandler<[recordId: string, comment: string]>;
+  /** Итог последнего действия; `null` — показывать нечего. */
+  outcome: CardActionOutcome | null;
+  dismissOutcome: () => void;
 }
+
+/** Сколько видна строка «сделано»: отказ и «Задание изменилось» остаются, пока их не закроют. */
+const DONE_VISIBLE_MS = 6_000;
 
 /**
  * Действия карточки, которые интерфейс умеет выполнять. Кнопка рисуется только у действия
  * с ручкой; доступность и причину недоступности карточка берёт из `actions` ответа API.
+ * Действие отправляет версию карточки, которую видит оператор (ADR-0013). Пока одно действие
+ * идёт, другие не запускаются.
  */
-export function useCardActionHandlers(): CardActionHandlers {
-  return { task: {} };
+export function useCardActionHandlers(task: OperatorTaskCard): CardActionHandlers {
+  const perform = useTaskAction();
+  const [pending, setPending] = useState<TaskAction | null>(null);
+  const [outcome, setOutcome] = useState<CardActionOutcome | null>(null);
+  const running = useRef(false);
+
+  // Строка «сделано» уходит сама; отказ остаётся, пока оператор его не закроет.
+  useEffect(() => {
+    if (outcome?.kind !== 'done') return;
+    const timer = setTimeout(() => setOutcome(null), DONE_VISIBLE_MS);
+    return () => clearTimeout(timer);
+  }, [outcome]);
+
+  const handler = (action: RoutedTaskAction & TaskAction): ActionHandler => ({
+    pending: pending === action,
+    run: () => {
+      if (running.current) return;
+      running.current = true;
+      setPending(action);
+      setOutcome(null);
+      void perform({ number: task.number, action, body: { version: task.version } }).then(
+        (result) => {
+          running.current = false;
+          setPending(null);
+          setOutcome(
+            result.kind === 'done'
+              ? { kind: 'done', text: ACTION_DONE_TEXT[action](result.card) }
+              : result,
+          );
+        },
+      );
+    },
+  });
+
+  return {
+    task: { retry_now: handler('retry_now') },
+    outcome,
+    dismissOutcome: () => setOutcome(null),
+  };
 }
 
 /**

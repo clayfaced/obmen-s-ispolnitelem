@@ -4,12 +4,11 @@ import { useId, useLayoutEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router';
 import { readQueueVisit, type QueueVisit } from '@/entities/queue-reason';
 import { parseTaskNumber, TaskCardSkeleton, TaskNotFound } from '@/entities/task';
-import { ApiError, operatorQueueQuery } from '@/shared/api';
+import { ApiError, operatorQueueQuery, operatorTaskCardQuery } from '@/shared/api';
 import { routes } from '@/shared/config/routes';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Freshness } from '@/shared/ui/freshness';
 import { Separator } from '@/shared/ui/separator';
-import { operatorTaskCardQuery } from '../api/operator-task-card';
 import { useCardActionHandlers } from '../model/action-handlers';
 import { queuePlace } from '../model/queue-place';
 import { AttentionBlock } from './AttentionBlock';
@@ -66,7 +65,7 @@ function TaskCard({
   freshness: React.ReactNode;
 }) {
   const queue = useQuery(operatorQueueQuery);
-  const handlers = useCardActionHandlers();
+  const handlers = useCardActionHandlers(task);
   const [journalFocus, setJournalFocus] = useState<JournalFocus | null>(null);
   const stateId = useId();
   const contentId = useId();
@@ -95,7 +94,7 @@ function TaskCard({
               }
             />
           )}
-          <TaskActions task={task} handlers={handlers.task} />
+          <TaskActions task={task} handlers={handlers} />
           <section aria-labelledby={stateId} className="flex flex-col gap-2">
             <h2 id={stateId} className="font-semibold">
               Что происходит

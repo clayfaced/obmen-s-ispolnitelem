@@ -1,0 +1,107 @@
+import {
+  type JournalEntry,
+  type OperatorAction,
+  type OperatorTaskActionRequest,
+  type OperatorTaskCard,
+  operatorTaskCardSchema,
+  taskChangedDetailsSchema,
+} from '@obmen/contracts';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
+import {
+  ApiError,
+  apiRequest,
+  operatorCountersQuery,
+  operatorQueueQuery,
+  operatorTaskCardQuery,
+} from '@/shared/api';
+
+/**
+ * Маршрут каждого действия над заданием, которое интерфейс умеет выполнять:
+ * `POST /api/operator/tasks/{number}/<маршрут>`. Новое действие — строка здесь и текст итога
+ * в `ACTION_DONE_TEXT`.
+ */
+const TASK_ACTION_ROUTES = {
+  retry_now: 'retry-now',
+} as const satisfies Partial<Record<OperatorAction, string>>;
+
+/** Действие над заданием, у которого в интерфейсе есть маршрут. */
+export type RoutedTaskAction = keyof typeof TASK_ACTION_ROUTES;
+
+export interface TaskActionRequest {
+  number: number;
+  action: RoutedTaskAction;
+  /** Версия карточки, которую видел оператор, когда решал (ADR-0013). */
+  body: OperatorTaskActionRequest;
+}
+
+/** Итог действия оператора для интерфейса. */
+export type TaskActionResult =
+  | { kind: 'done'; card: OperatorTaskCard }
+  /** `409 task_changed`: действие не выполнено, свежая карточка уже в кэше. */
+  | {
+      kind: 'changed';
+      message: string;
+      changes: Extract<JournalEntry, { type: 'action' }>[];
+    }
+  /** Действие недопустимо (`422`) или запрос не прошёл: текст для оператора. */
+  | { kind: 'refused'; message: string };
+
+/**
+ * Действие оператора над заданием — общий порядок интерфейса для карточки и строки очереди:
+ * запрос с версией карточки, затем кэш по итогу.
+ *
+ * - Выполнено — новая карточка из ответа в кэш, очередь и счётчики перечитываются сразу.
+ * - `409 task_changed` — в кэш свежая карточка из ответа, очередь перечитывается; итог несёт,
+ *   что изменилось.
+ * - Отказ или сбой — карточка и очередь перечитываются: отказ значит, что они устарели.
+ *
+ * Ошибки сессии (`401`, `403`) обрабатывает клиент запросов, как у любой мутации.
+ */
+export function useTaskAction(): (request: TaskActionRequest) => Promise<TaskActionResult> {
+  const queryClient = useQueryClient();
+  const { mutateAsync } = useMutation({
+    mutationFn: ({ number, action, body }: TaskActionRequest) =>
+      apiRequest(`/api/operator/tasks/${number}/${TASK_ACTION_ROUTES[action]}`, {
+        method: 'POST',
+        body,
+        schema: operatorTaskCardSchema,
+      }),
+  });
+
+  return useCallback(
+    async (request) => {
+      const cardKey = operatorTaskCardQuery(request.number).queryKey;
+      const refreshQueue = () => {
+        void queryClient.invalidateQueries({ queryKey: operatorQueueQuery.queryKey });
+        void queryClient.invalidateQueries({ queryKey: operatorCountersQuery.queryKey });
+      };
+      try {
+        const card = await mutateAsync(request);
+        queryClient.setQueryData(cardKey, card);
+        refreshQueue();
+        return { kind: 'done', card };
+      } catch (error) {
+        refreshQueue();
+        const changed =
+          error instanceof ApiError && error.code === 'task_changed'
+            ? taskChangedDetailsSchema.safeParse(error.details)
+            : null;
+        if (changed?.success === true) {
+          queryClient.setQueryData(cardKey, changed.data.card);
+          return {
+            kind: 'changed',
+            message: (error as ApiError).message,
+            changes: changed.data.changes,
+          };
+        }
+        void queryClient.invalidateQueries({ queryKey: cardKey });
+        return {
+          kind: 'refused',
+          message: error instanceof ApiError ? error.message : 'Что-то пошло не так',
+        };
+      }
+    },
+    [mutateAsync, queryClient],
+  );
+}

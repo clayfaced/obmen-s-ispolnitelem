@@ -11,7 +11,15 @@ import {
   useTable,
 } from '@tanstack/react-table';
 import { cn } from 'cn';
-import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon, TriangleAlertIcon } from 'lucide-react';
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CheckIcon,
+  ChevronsUpDownIcon,
+  CircleAlertIcon,
+  Loader2Icon,
+  TriangleAlertIcon,
+} from 'lucide-react';
 import {
   type FocusEvent,
   type KeyboardEvent,
@@ -40,7 +48,7 @@ import { Hint } from '@/shared/ui/hint';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip';
 import type { QueueSort } from '../model/queue-search';
-import type { QuickActionHandlers } from '../model/quick-actions';
+import type { QuickActions } from '../model/quick-actions';
 import type { ShownRow } from '../model/use-held-rows';
 
 const features = tableFeatures({ rowSortingFeature, sortedRowModel: createSortedRowModel() });
@@ -112,7 +120,7 @@ interface QueueTableProps {
   /** Указатель над таблицей и ушёл с неё: строки не прыгают, пока он над ней. */
   onHold: () => void;
   onRelease: () => void;
-  quickActions: QuickActionHandlers;
+  quickActions: QuickActions;
 }
 
 /**
@@ -248,7 +256,7 @@ export function QueueTable({
                       onDismiss={keyboard.dismissTip}
                     />
                   ) : (
-                    <QuickActionCell row={row} handlers={quickActions} focusable={active} />
+                    <QuickActionCell row={row} quickActions={quickActions} focusable={active} />
                   )}
                 </TableCell>
               </TableRow>
@@ -405,34 +413,59 @@ function RiskSummary({
 
 /**
  * Быстрое действие у причин, которые уходят сами (F9, F27): лёгкая кнопка с доступностью
- * от API. Рисуется, только когда у действия есть ручка.
+ * от API. Рисуется, только когда у действия есть маршрут. Итог — второй строкой на несколько
+ * секунд (F8), и у строки, которая уже ушла из очереди: кнопки у неё нет, итог остаётся.
  */
 function QuickActionCell({
   row,
-  handlers,
+  quickActions,
   focusable,
 }: {
   row: ShownRow;
-  handlers: QuickActionHandlers;
+  quickActions: QuickActions;
   focusable: boolean;
 }) {
   const { quickAction, task } = row.item;
-  if (quickAction === null || task === null || row.departed) return null;
+  if (quickAction === null || task === null) return null;
   if (quickAction.action !== 'retry_now' && quickAction.action !== 'query_state') return null;
-  const handler = handlers[quickAction.action];
-  if (handler === undefined) return null;
-  const Icon = OPERATOR_ACTION_ICONS[quickAction.action];
+  const run = quickActions.run[quickAction.action];
+  if (run === undefined) return null;
+  const state = quickActions.stateOf(task.number);
+  const pending = state?.phase === 'pending';
+  const Icon = pending ? Loader2Icon : OPERATOR_ACTION_ICONS[quickAction.action];
   return (
-    <ActionButton
-      variant="ghost"
-      size="sm"
-      unavailableReason={quickAction.reason}
-      tabIndex={focusable ? 0 : -1}
-      onClick={() => handler.run(task.number)}
-    >
-      <Icon data-icon="inline-start" aria-hidden />
-      {quickAction.label}
-    </ActionButton>
+    <div className="flex flex-col items-start gap-0.5">
+      {!row.departed && (
+        <ActionButton
+          variant="ghost"
+          size="sm"
+          unavailableReason={quickAction.reason}
+          tabIndex={focusable ? 0 : -1}
+          aria-busy={pending || undefined}
+          onClick={() => run(task)}
+        >
+          <Icon data-icon="inline-start" className={cn(pending && 'animate-spin')} aria-hidden />
+          {quickAction.label}
+        </ActionButton>
+      )}
+      {state?.phase === 'outcome' && (
+        // Диктор слышит итог из живой области страницы; здесь — для глаз.
+        <span
+          aria-hidden
+          className={cn(
+            'flex items-start gap-1 px-2.5 text-xs transition-opacity duration-200 ease-out starting:opacity-0',
+            state.ok ? 'text-muted-foreground' : 'text-destructive',
+          )}
+        >
+          {state.ok ? (
+            <CheckIcon className="mt-px size-3.5 shrink-0" />
+          ) : (
+            <CircleAlertIcon className="mt-px size-3.5 shrink-0" />
+          )}
+          <span className="line-clamp-3">{state.text}</span>
+        </span>
+      )}
+    </div>
   );
 }
 
