@@ -6,7 +6,13 @@
 export * from './model.js';
 export { statusOf, techStateOf } from './status.js';
 export { createTask } from './task.js';
-export type { Decision, InitiatorEvent, NewQueueRecord, RuleContext } from './decision.js';
+export {
+  addSeconds,
+  type Decision,
+  type InitiatorEvent,
+  type NewQueueRecord,
+  type RuleContext,
+} from './decision.js';
 export { applyInfo, judgeInfo, type InfoDecision, type InfoEvent } from './info.js';
 export {
   applyAttemptOutcome,
@@ -35,7 +41,12 @@ export {
   type ActionResult,
   type OperatorAction,
 } from './actions.js';
-export { stateReasons, type StateReasonEntry } from './reasons.js';
+export {
+  STATE_REASON_RULES,
+  stateReasons,
+  type StateReasonEntry,
+  type StateReasonRule,
+} from './reasons.js';
 export {
   initiatorView,
   renderText,

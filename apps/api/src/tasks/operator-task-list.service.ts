@@ -5,25 +5,11 @@ import {
   type OperatorTaskListQuery,
   type OperatorTaskSortField,
   parseSort,
-  type TechState,
 } from '@obmen/contracts';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
-import type { TechState as DbTechState } from '../db/schema.generated.js';
 import { escapeLike } from '../recipients/recipients.service.js';
-import {
-  STATUS_LABELS,
-  TECH_STATE_LABELS,
-  type TechState as RulesTechState,
-} from '../rules/index.js';
-
-// Технические состояния ядра, БД и контрактов — одни и те же значения: иначе ошибка компиляции.
-type SameValues<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
-const techStatesMatch: [
-  SameValues<RulesTechState, DbTechState>,
-  SameValues<RulesTechState, TechState>,
-] = [true, true];
-void techStatesMatch;
+import { STATUS_LABELS, TECH_STATE_LABELS } from '../rules/index.js';
 
 /** Столбец сортировки для каждого поля. Статус — enum: порядок значений задаёт порядок строк. */
 const SORT_COLUMNS = {

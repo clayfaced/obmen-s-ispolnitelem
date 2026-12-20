@@ -182,14 +182,22 @@ export interface TaskRules extends StatusInputs {
   notFoundFinalAt: Date | null;
 }
 
-/** Пороги модели состояний в секундах (ADR-0016). Совпадает с `Settings['thresholds']`. */
+/** Пороги модели состояний в секундах (ADR-0016): они же `Settings['thresholds']`. */
 export interface RuleThresholds {
+  /** Пауза автоповторов: с неё начинается удвоение. */
   retryPauseMinSeconds: number;
+  /** Потолок паузы автоповторов. */
   retryPauseMaxSeconds: number;
+  /** Через сколько задание, которое ждёт попытки, попадает в «Долго не доставляется». */
   slowDeliveryAfterSeconds: number;
+  /** Первый запрос состояния после квитанции или закрытия. */
   firstStatusQueryAfterSeconds: number;
+  /** Через сколько задание с квитанцией без результата попадает в «Нет результата». */
   noResultAfterSeconds: number;
+  /** Потолок интервала запросов состояния. */
   statusQueryIntervalMaxSeconds: number;
+  /** Срок действия попытки по часам приложения (ADR-0018). */
   attemptTtlSeconds: number;
+  /** Запас к сроку попытки на расхождение часов. */
   attemptTtlMarginSeconds: number;
 }

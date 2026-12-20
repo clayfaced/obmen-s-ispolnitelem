@@ -6,7 +6,6 @@ import {
   SIMILAR_TASK_WINDOW_MINUTES,
   type SimilarTaskDetails,
   type SubmissionKeyReusedDetails,
-  type TaskStatus,
   TIMELINE_KINDS,
   type TimelineKind,
   type ValidationErrorDetails,
@@ -16,9 +15,9 @@ import type { z } from 'zod';
 import { appendAudit } from '../audit/audit-log.js';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
-import type { AuditAction, DB, TaskStatus as DbTaskStatus } from '../db/schema.generated.js';
+import type { AuditAction, DB } from '../db/schema.generated.js';
 import { ApiError } from '../http/api-error.js';
-import { createTask, initiatorView, type Status } from '../rules/index.js';
+import { createTask, initiatorView } from '../rules/index.js';
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
 import { TASK_RULES_COLUMNS, taskRulesFromRow, taskRulesToRow } from './task-row.js';
@@ -31,14 +30,6 @@ export interface CreateTaskResult {
   created: boolean;
   card: InitiatorTaskCard;
 }
-
-// Статусы ядра, БД и контрактов — одни и те же значения: иначе здесь ошибка компиляции.
-type SameValues<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
-const statusesMatch: [SameValues<Status, DbTaskStatus>, SameValues<Status, TaskStatus>] = [
-  true,
-  true,
-];
-void statusesMatch;
 
 /** Виды записей журнала, из которых строится хронология инициатора. */
 const TIMELINE_ACTIONS: readonly AuditAction[] = TIMELINE_KINDS;

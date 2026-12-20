@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import type { RuleThresholds } from '../rules/index.js';
 
 export const PROFILES = ['demo', 'production'] as const;
 /** «Демо» включён в Docker Compose по умолчанию, «рабочий» описан в README. */
@@ -7,25 +8,8 @@ export type Profile = (typeof PROFILES)[number];
 export const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
-/** Пороги и периодичность модели состояний (ADR-0016), в секундах. */
-export interface Thresholds {
-  /** Пауза автоповторов: с неё начинается удвоение. */
-  retryPauseMinSeconds: number;
-  /** Потолок паузы автоповторов. */
-  retryPauseMaxSeconds: number;
-  /** Через сколько задание, которое ждёт попытки, попадает в «Долго не доставляется». */
-  slowDeliveryAfterSeconds: number;
-  /** Первый запрос состояния после квитанции или закрытия. */
-  firstStatusQueryAfterSeconds: number;
-  /** Через сколько задание с квитанцией без результата попадает в «Нет результата». */
-  noResultAfterSeconds: number;
-  /** Потолок интервала запросов состояния. */
-  statusQueryIntervalMaxSeconds: number;
-  /** Срок действия попытки по часам приложения (ADR-0018). */
-  attemptTtlSeconds: number;
-  /** Запас к сроку попытки на расхождение часов. */
-  attemptTtlMarginSeconds: number;
-}
+/** Пороги и периодичность модели состояний (ADR-0016), в секундах: их читает ядро правил. */
+export type Thresholds = RuleThresholds;
 
 /** Цикл фонового процесса (ADR-0020). */
 export interface WorkerSettings {
