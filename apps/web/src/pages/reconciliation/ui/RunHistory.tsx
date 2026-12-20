@@ -88,7 +88,11 @@ function periodOf(run: ReconciliationRunSummary): string {
   return formatPeriod({ from: new Date(run.from), to: new Date(Date.parse(run.to) - 1) });
 }
 
-/** Итог одной строкой: совпало, применено, расхождений и критических; у незавершённого — состояние. */
+/**
+ * Итог одной строкой: совпало, применено, расхождений и критических; у незавершённого — состояние.
+ * Критические красные, пока у запуска есть неразобранное; всё разобрано — отметка серая, как
+ * у разобранного критического на странице запуска.
+ */
 function RunTotals({ run }: { run: ReconciliationRunSummary }) {
   if (run.state !== 'completed') {
     return <RunStateBadge run={run} />;
@@ -110,7 +114,10 @@ function RunTotals({ run }: { run: ReconciliationRunSummary }) {
   return (
     <span className="whitespace-normal">
       {critical > 0 && (
-        <Badge variant="destructive" className="mr-1.5 align-text-bottom">
+        <Badge
+          variant={run.unresolved === 0 ? 'outline' : 'destructive'}
+          className="mr-1.5 align-text-bottom"
+        >
           критических {countFormat.format(critical)}
         </Badge>
       )}
