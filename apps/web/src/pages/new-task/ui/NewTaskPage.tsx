@@ -15,7 +15,7 @@ import { CircleAlertIcon, InfoIcon, PlusIcon, TriangleAlertIcon } from 'lucide-r
 import { useState } from 'react';
 import { Controller, type UseFormReturn, useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';
-import { taskCardQuery } from '@/entities/task';
+import { initiatorTaskCardQuery } from '@/entities/task';
 import { ApiError } from '@/shared/api';
 import { initiatorTaskPath } from '@/shared/config/routes';
 import { formatTaskNumber } from '@/shared/lib/format';
@@ -74,7 +74,7 @@ export function NewTaskPage() {
       }),
     onSuccess: (task) => {
       // Карточка открывается сразу с тем, что ответил сервер, без повторной загрузки.
-      queryClient.setQueryData(taskCardQuery(task.number).queryKey, task);
+      queryClient.setQueryData(initiatorTaskCardQuery(task.number).queryKey, task);
       void navigate(initiatorTaskPath(task.number), { replace: true });
     },
     onError: (error) => {

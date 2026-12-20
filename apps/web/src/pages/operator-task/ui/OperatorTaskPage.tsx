@@ -3,55 +3,66 @@ import { useQuery } from '@tanstack/react-query';
 import { TriangleAlertIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
-import { TaskStatusBadge } from '@/entities/task';
+import { parseTaskNumber, TaskCardSkeleton, TaskNotFound, TaskStatusBadge } from '@/entities/task';
 import { ApiError } from '@/shared/api';
 import { operatorTaskPath, routes } from '@/shared/config/routes';
-import { formatAmount, formatDateTime, formatMoment, formatTaskNumber } from '@/shared/lib/format';
+import { formatAmount, formatDateTime, formatTaskNumber } from '@/shared/lib/format';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Badge } from '@/shared/ui/badge';
-import { Button, buttonVariants } from '@/shared/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/ui/card';
-import { Skeleton } from '@/shared/ui/skeleton';
+import { Detail, DetailList } from '@/shared/ui/details';
+import { Moment } from '@/shared/ui/moment';
+import { StaleDataNotice } from '@/shared/ui/stale-data-notice';
 import { operatorTaskCardQuery } from '../api/operator-task-card';
 import { ExchangeJournal } from './ExchangeJournal';
 
 /**
  * Карточка задания оператора: что с заданием и что система сделает сама, открытые записи
- * очереди, содержание только для чтения и журнал обмена. Опрос раз в 5 с. Кнопок действий
- * пока нет: их добавляет волна 2 по списку действий из ответа API.
+ * очереди, содержание только для чтения и журнал обмена. Кнопок действий пока нет; ответ API
+ * уже несёт список действий с причинами недоступности (`actions`), кнопки рисуются по нему.
  */
 export function OperatorTaskPage() {
-  const number = Number(useParams().number);
-  const valid = Number.isSafeInteger(number) && number > 0;
-  const task = useQuery({ ...operatorTaskCardQuery(number), enabled: valid });
+  const number = parseTaskNumber(useParams().number);
+  const task = useQuery({ ...operatorTaskCardQuery(number ?? 0), enabled: number !== null });
 
-  if (!valid || (task.error instanceof ApiError && task.error.code === 'not_found')) {
-    return <TaskNotFound />;
+  if (number === null || (task.error instanceof ApiError && task.error.code === 'not_found')) {
+    return <TaskNotFound backTo={routes.operator.tasks} backLabel="Ко всем заданиям" />;
   }
-  if (task.isError) {
-    return (
-      <ApiErrorAlert
-        error={task.error}
-        action={
-          <Button size="sm" variant="outline" onClick={() => void task.refetch()}>
-            Повторить
-          </Button>
-        }
-      />
-    );
+  if (task.isLoadingError) {
+    return <ApiErrorAlert error={task.error} onRetry={() => void task.refetch()} />;
   }
-  if (task.data === undefined) return <TaskSkeleton />;
-  return <TaskCard task={task.data} fetchedAt={task.dataUpdatedAt} />;
+  if (task.data === undefined) return <TaskCardSkeleton className="max-w-4xl" />;
+  return (
+    <TaskCard
+      task={task.data}
+      fetchedAt={task.dataUpdatedAt}
+      notice={
+        task.isRefetchError && <StaleDataNotice error={task.error} updatedAt={task.dataUpdatedAt} />
+      }
+    />
+  );
 }
 
-/** `fetchedAt` — когда получены данные: от него «попытка сейчас» и «попытка в 12:05». */
-function TaskCard({ task, fetchedAt }: { task: OperatorTaskCard; fetchedAt: number }) {
+/**
+ * `fetchedAt` — когда получены данные: от него «попытка сейчас» и «попытка в 12:05».
+ * `notice` — строка у заголовка, если карточку не удалось обновить.
+ */
+function TaskCard({
+  task,
+  fetchedAt,
+  notice,
+}: {
+  task: OperatorTaskCard;
+  fetchedAt: number;
+  notice: ReactNode;
+}) {
   return (
     <div className="flex max-w-4xl flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold">Задание {formatTaskNumber(task.number)}</h1>
-        <TaskStatusBadge status={task.status} label={task.statusLabel} />
+        <TaskStatusBadge status={task.status} />
+        {notice}
       </div>
 
       {task.queueRecords.map((record) => (
@@ -74,34 +85,38 @@ function TaskCard({ task, fetchedAt }: { task: OperatorTaskCard; fetchedAt: numb
         <CardHeader>
           <CardTitle>{task.techStateLabel}</CardTitle>
           <CardDescription>
-            с <Moment at={task.techStateSince} />
+            <Moment since={task.techStateSince} />
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[max-content_1fr]">
+          <DetailList>
             <Detail term="Дальше">
               <NextAction task={task} fetchedAt={fetchedAt} />
             </Detail>
             {task.failingSince !== null && (
               <Detail term="Исполнитель недоступен">
-                с <Moment at={task.failingSince} />
+                <Moment since={task.failingSince} />
               </Detail>
             )}
             {task.notFoundFinalAt !== null && (
               <Detail term="Ответ исполнителя">
-                окончательно «такой операции нет», <Moment at={task.notFoundFinalAt} />
+                окончательно «такой операции нет» <Moment at={task.notFoundFinalAt} />
               </Detail>
             )}
             {task.receiptAt !== null && (
               <Detail term="Квитанция">
-                <Moment at={task.receiptAt} />
+                получена <Moment at={task.receiptAt} />
               </Detail>
             )}
             {task.result !== null && (
-              <Detail term="Результат">
-                платёжный документ {task.result.paymentDocument}, исполнено{' '}
-                <Moment at={task.result.executedAt} />
-              </Detail>
+              <>
+                <Detail term="Результат">платёжный документ {task.result.paymentDocument}</Detail>
+                <Detail term="Время исполнения">
+                  <time dateTime={task.result.executedAt}>
+                    {formatDateTime(task.result.executedAt)}
+                  </time>
+                </Detail>
+              </>
             )}
             {task.rejection !== null && (
               <Detail term="Отказ">
@@ -112,13 +127,13 @@ function TaskCard({ task, fetchedAt }: { task: OperatorTaskCard; fetchedAt: numb
               <Detail term="Сведения">{task.infoSourceLabel}</Detail>
             )}
             {task.closure !== null && (
-              <Detail term="Закрыто">
+              <Detail term="Закрытие">
                 <Moment at={task.closure.closedAt} />
                 {task.closure.closedBy !== null && `, ${task.closure.closedBy.name}`}. Причина: «
                 {task.closure.reason}»
               </Detail>
             )}
-          </dl>
+          </DetailList>
         </CardContent>
       </Card>
 
@@ -127,7 +142,7 @@ function TaskCard({ task, fetchedAt }: { task: OperatorTaskCard; fetchedAt: numb
           <CardTitle>Содержание</CardTitle>
         </CardHeader>
         <CardContent>
-          <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[max-content_1fr]">
+          <DetailList>
             <Detail term="Инициатор">{task.initiator.name}</Detail>
             <Detail term="Получатель">
               {task.recipient.name}{' '}
@@ -158,7 +173,7 @@ function TaskCard({ task, fetchedAt }: { task: OperatorTaskCard; fetchedAt: numb
                 <TaskLink number={task.replacedByNumber} />
               </Detail>
             )}
-          </dl>
+          </DetailList>
         </CardContent>
       </Card>
 
@@ -186,25 +201,7 @@ function NextAction({ task, fetchedAt }: { task: OperatorTaskCard; fetchedAt: nu
   if (Date.parse(nextAction.at) <= fetchedAt) return <>{what} сейчас</>;
   return (
     <>
-      {what} в <Moment at={nextAction.at} />
-    </>
-  );
-}
-
-/** Момент в поясе браузера; полная дата — в подсказке. */
-function Moment({ at }: { at: string }) {
-  return (
-    <time dateTime={at} title={formatDateTime(at)}>
-      {formatMoment(at)}
-    </time>
-  );
-}
-
-function Detail({ term, children }: { term: string; children: ReactNode }) {
-  return (
-    <>
-      <dt className="text-muted-foreground">{term}</dt>
-      <dd>{children}</dd>
+      {what} <Moment at={nextAction.at} />
     </>
   );
 }
@@ -214,27 +211,5 @@ function TaskLink({ number }: { number: number }) {
     <Link to={operatorTaskPath(number)} className="underline underline-offset-4">
       {formatTaskNumber(number)}
     </Link>
-  );
-}
-
-function TaskNotFound() {
-  return (
-    <div className="flex max-w-4xl flex-col items-start gap-3">
-      <h1 className="text-xl font-semibold">Задание не найдено</h1>
-      <Link to={routes.operator.tasks} className={buttonVariants({ variant: 'outline' })}>
-        Ко всем заданиям
-      </Link>
-    </div>
-  );
-}
-
-function TaskSkeleton() {
-  return (
-    <div className="flex max-w-4xl flex-col gap-4" aria-busy="true">
-      <Skeleton className="h-7 w-64" />
-      <Skeleton className="h-32 w-full" />
-      <Skeleton className="h-40 w-full" />
-      <Skeleton className="h-64 w-full" />
-    </div>
   );
 }

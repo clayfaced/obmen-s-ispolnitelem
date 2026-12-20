@@ -34,6 +34,26 @@ export function periodToInstants(period: DayPeriod): { from?: string; to?: strin
   };
 }
 
+/** Период из параметров адреса `from` и `to`; перепутанные концы меняются местами. */
+export function readPeriodParams(params: URLSearchParams): DayPeriod {
+  const from = parseDay(params.get('from'));
+  const to = parseDay(params.get('to'));
+  return from !== null && to !== null && from > to ? { from: to, to: from } : { from, to };
+}
+
+/** Период в адрес страницы днями: `from=2026-12-01&to=2026-12-19`. */
+export function writePeriodParams(params: URLSearchParams, period: DayPeriod): void {
+  if (period.from !== null) params.set('from', formatDay(period.from));
+  if (period.to !== null) params.set('to', formatDay(period.to));
+}
+
+/** Период в запрос к API моментами ({@link periodToInstants}). */
+export function writePeriodToApi(params: URLSearchParams, period: DayPeriod): void {
+  const { from, to } = periodToInstants(period);
+  if (from !== undefined) params.set('from', from);
+  if (to !== undefined) params.set('to', to);
+}
+
 /** Период для кнопки фильтра: «1–19 декабря», «с 1 декабря», «по 19 декабря 2025». */
 export function formatPeriod(period: DayPeriod, now = new Date()): string {
   const day = (date: Date) =>

@@ -1,11 +1,10 @@
 import { initiatorListSchema, operatorTaskListSchema } from '@obmen/contracts';
 import { keepPreviousData, queryOptions } from '@tanstack/react-query';
-import { apiRequest } from '@/shared/api';
+import { apiRequest, polling } from '@/shared/api';
 
 /**
  * Страница «Всех заданий» по параметрам запроса. Пока грузится страница с новыми параметрами,
- * на экране остаются прежние строки (`keepPreviousData`), поэтому опрос не мигает. Опрос раз
- * в 5 с, пока вкладка видна; после ошибки — нет, до «Повторить».
+ * на экране остаются прежние строки (`keepPreviousData`), поэтому опрос не мигает.
  */
 export function operatorTasksQuery(apiQuery: string) {
   return queryOptions({
@@ -13,7 +12,7 @@ export function operatorTasksQuery(apiQuery: string) {
     queryFn: ({ signal }) =>
       apiRequest(`/api/operator/tasks?${apiQuery}`, { schema: operatorTaskListSchema, signal }),
     placeholderData: keepPreviousData,
-    refetchInterval: (query) => (query.state.status === 'error' ? false : 5_000),
+    ...polling,
   });
 }
 

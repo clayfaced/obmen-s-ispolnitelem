@@ -14,21 +14,17 @@ interface SearchInputProps {
   onValueChange: (value: string) => void;
   /** Подпись поля и подсказка внутри него. */
   placeholder: string;
-  delayMs?: number;
   className?: string;
 }
+
+/** Пауза в наборе, после которой строка уходит наружу. */
+const DELAY_MS = 300;
 
 /**
  * Поле поиска по мере ввода. Наружу уходит не каждая буква, а строка после паузы в наборе.
  * Если строка меняется снаружи (сброс фильтров, «Назад»), поле показывает новую.
  */
-export function SearchInput({
-  value,
-  onValueChange,
-  placeholder,
-  delayMs = 300,
-  className,
-}: SearchInputProps) {
+export function SearchInput({ value, onValueChange, placeholder, className }: SearchInputProps) {
   const [text, setText] = useState(value);
   const [shownValue, setShownValue] = useState(value);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -59,7 +55,7 @@ export function SearchInput({
         aria-label={placeholder}
         placeholder={placeholder}
         value={text}
-        onChange={(event) => change(event.target.value, delayMs)}
+        onChange={(event) => change(event.target.value, DELAY_MS)}
       />
       {text !== '' && (
         <InputGroupAddon align="inline-end">
