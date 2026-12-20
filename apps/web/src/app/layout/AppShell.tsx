@@ -5,7 +5,7 @@ import { Link, NavLink, Outlet } from 'react-router';
 import { endSession, logout } from '@/shared/auth';
 import { roleLabels } from '@/shared/config/roles';
 import { homePathFor } from '@/shared/config/routes';
-import { cn } from '@/shared/lib/utils';
+import { cn } from 'cn';
 import { Button, buttonVariants } from '@/shared/ui/button';
 import { Spinner } from '@/shared/ui/spinner';
 import { roleNavigation } from './role-navigation';

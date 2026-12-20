@@ -10,7 +10,7 @@ import {
   formatTaskNumber,
   formatTextParts,
 } from '@/shared/lib/format';
-import { cn } from '@/shared/lib/utils';
+import { cn } from 'cn';
 import { Alert, AlertTitle } from '@/shared/ui/alert';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { buttonVariants } from '@/shared/ui/button';

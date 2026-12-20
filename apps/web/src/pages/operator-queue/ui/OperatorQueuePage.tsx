@@ -6,7 +6,7 @@ import { TaskStatusBadge } from '@/entities/task';
 import { operatorCountersQuery } from '@/shared/api';
 import { operatorTaskPath } from '@/shared/config/routes';
 import { formatAmount, formatTaskNumber } from '@/shared/lib/format';
-import { cn } from '@/shared/lib/utils';
+import { cn } from 'cn';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Badge } from '@/shared/ui/badge';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/shared/ui/empty';

@@ -13,7 +13,7 @@ import { TaskStatusFilter } from '@/entities/task';
 import { initiatorCountersQuery } from '@/shared/api';
 import { initiatorTaskPath, routes } from '@/shared/config/routes';
 import { useSearchState } from '@/shared/lib/use-search-state';
-import { cn } from '@/shared/lib/utils';
+import { cn } from 'cn';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button, buttonVariants } from '@/shared/ui/button';
