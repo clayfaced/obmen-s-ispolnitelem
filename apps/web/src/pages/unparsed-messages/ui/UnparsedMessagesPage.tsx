@@ -1,6 +1,6 @@
 import type { UnparsedMessage, UnparsedMessageList, UnparsedMessageState } from '@obmen/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CircleCheckIcon, MailCheckIcon } from 'lucide-react';
+import { CircleAlertIcon, CircleCheckIcon, MailCheckIcon } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { ApiError, operatorCountersQuery, pollingUnless } from '@/shared/api';
 import { formatEventTime } from '@/shared/lib/format';
@@ -102,8 +102,7 @@ export function UnparsedMessagesPage() {
     setResolvingId(null);
   };
 
-  const showResolution = search.state !== 'unresolved';
-  const columns = useMemo(() => unparsedMessagesColumns(showResolution), [showResolution]);
+  const columns = useMemo(() => unparsedMessagesColumns(search.state), [search.state]);
 
   const total = messages.data?.total;
   const table = useServerTable({
@@ -120,7 +119,7 @@ export function UnparsedMessagesPage() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h1 className="text-xl font-semibold">Неразобранные сообщения</h1>
+        <h1 className="type-page-title font-semibold">Неразобранные сообщения</h1>
         <Freshness
           updatedAt={messages.dataUpdatedAt}
           failed={messages.isRefetchError}
@@ -184,7 +183,14 @@ export function UnparsedMessagesPage() {
 }
 
 function NoticeText({ notice }: { notice: Notice }) {
-  if (notice.kind === 'refused') return <span className="text-destructive">{notice.text}</span>;
+  if (notice.kind === 'refused') {
+    return (
+      <>
+        <CircleAlertIcon className="size-4 shrink-0 text-destructive" aria-hidden />
+        <span className="text-destructive-ink">{notice.text}</span>
+      </>
+    );
+  }
   return (
     <>
       <CircleCheckIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
