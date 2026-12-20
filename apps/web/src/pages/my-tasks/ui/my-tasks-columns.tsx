@@ -1,4 +1,5 @@
 import type { InitiatorTaskListItem, InitiatorTaskSortField } from '@obmen/contracts';
+import { TriangleAlertIcon } from 'lucide-react';
 import { Link } from 'react-router';
 import { TaskStatusBadge } from '@/entities/task';
 import { initiatorTaskPath } from '@/shared/config/routes';
@@ -8,33 +9,46 @@ import {
   formatShortDateTime,
   formatTaskNumber,
 } from '@/shared/lib/format';
+import { IconHint } from '@/shared/ui/icon-hint';
 import { createServerColumnHelper } from '@/shared/ui/server-table';
 
 const column = createServerColumnHelper<InitiatorTaskListItem>();
 
+/** Столбец виден с ширины `md`; уже — его значение показывает столбец номера стопкой. */
+const WIDE_ONLY = 'hidden md:table-cell';
+
 /**
  * Столбцы «Моих заданий». `id` сортируемого столбца — поле сортировки API: состояние
- * сортировки таблицы прямо переводится в параметр `sort`.
+ * сортировки таблицы прямо переводится в параметр `sort`. На узком экране остаётся один
+ * столбец: номер, статус, сумма и получатель стопкой, без обрезки.
  */
 export const myTasksColumns = column.columns([
   column.accessor('number', {
     id: 'number' satisfies InitiatorTaskSortField,
     header: 'Номер',
     sortDescFirst: true,
-    meta: { width: 'w-28' },
-    cell: ({ getValue }) => (
-      <Link
-        to={initiatorTaskPath(getValue())}
-        className="font-medium underline-offset-4 hover:underline"
-      >
-        {formatTaskNumber(getValue())}
-      </Link>
+    meta: { width: 'md:w-28' },
+    cell: ({ row }) => (
+      <div className="flex flex-col items-start gap-1">
+        <Link
+          to={initiatorTaskPath(row.original.number)}
+          className="font-medium tabular-nums underline-offset-4 hover:underline"
+        >
+          {formatTaskNumber(row.original.number)}
+        </Link>
+        <div className="flex flex-col items-start gap-1 whitespace-normal md:hidden">
+          <TaskStatus task={row.original} />
+          <span className="tabular-nums">{formatAmount(row.original.amountKopecks)}</span>
+          <span className="text-muted-foreground">{row.original.recipient.name}</span>
+        </div>
+      </div>
     ),
   }),
   column.accessor((task) => task.recipient.name, {
     id: 'recipient',
     header: 'Получатель',
     enableSorting: false,
+    meta: { className: WIDE_ONLY },
     cell: ({ getValue }) => (
       <span className="block truncate" title={getValue()}>
         {getValue()}
@@ -45,27 +59,20 @@ export const myTasksColumns = column.columns([
     id: 'amount' satisfies InitiatorTaskSortField,
     header: 'Сумма',
     sortDescFirst: true,
-    meta: { align: 'end', width: 'w-40' },
+    meta: { align: 'end', width: 'w-36', className: WIDE_ONLY },
     cell: ({ getValue }) => formatAmount(getValue()),
   }),
   column.accessor('status', {
     id: 'status' satisfies InitiatorTaskSortField,
     header: 'Статус',
-    meta: { width: 'w-80' },
-    cell: ({ row }) => (
-      <span className="flex items-center gap-2">
-        <TaskStatusBadge status={row.original.status} />
-        {row.original.actionRequired && (
-          <span className="text-xs text-destructive">требуется ваше действие</span>
-        )}
-      </span>
-    ),
+    meta: { width: 'w-72', className: WIDE_ONLY },
+    cell: ({ row }) => <TaskStatus task={row.original} />,
   }),
   column.accessor('updatedAt', {
     id: 'updatedAt' satisfies InitiatorTaskSortField,
     header: 'Изменено',
     sortDescFirst: true,
-    meta: { width: 'w-48' },
+    meta: { width: 'w-44', className: 'hidden lg:table-cell' },
     cell: ({ getValue }) => (
       <time dateTime={getValue()} title={formatDateTime(getValue())}>
         {formatShortDateTime(getValue())}
@@ -73,3 +80,27 @@ export const myTasksColumns = column.columns([
     ),
   }),
 ]);
+
+/**
+ * Статус строки и то, что к нему относится: у «Закрыто без подтверждения» — значок
+ * предупреждения с подсказкой, у задания, которое ждёт действия, — отметка об этом
+ * (там же встанет «Создать исправленное»).
+ */
+function TaskStatus({ task }: { task: InitiatorTaskListItem }) {
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <TaskStatusBadge status={task.status} />
+      {task.warning !== null && (
+        <IconHint
+          icon={TriangleAlertIcon}
+          label="Предупреждение"
+          hint={task.warning}
+          className="text-warning"
+        />
+      )}
+      {task.actionRequired && (
+        <span className="text-xs text-destructive">требуется ваше действие</span>
+      )}
+    </span>
+  );
+}

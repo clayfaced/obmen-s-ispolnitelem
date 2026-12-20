@@ -44,6 +44,11 @@ export interface ServerColumnMeta {
    * ширины не прыгают при смене страницы или сортировки. Столбцы без ширины делят остаток.
    */
   width?: string;
+  /**
+   * Классы и заголовка, и ячеек столбца — например, `hidden md:table-cell`: на узком экране
+   * столбец скрыт, его значение показывает другой столбец.
+   */
+  className?: string;
 }
 
 /**
@@ -156,6 +161,7 @@ export function ServerTable<TData extends RowData>({
                 aria-sort={ariaSort(header)}
                 className={cn(
                   header.column.columnDef.meta?.width,
+                  header.column.columnDef.meta?.className,
                   alignOf(header.column.columnDef.meta) === 'end' && 'text-right',
                 )}
               >
@@ -176,7 +182,7 @@ export function ServerTable<TData extends RowData>({
           Array.from({ length: SKELETON_ROWS }, (_, index) => (
             <TableRow key={index} className="hover:bg-transparent">
               {columns.map((column) => (
-                <TableCell key={column.id}>
+                <TableCell key={column.id} className={column.columnDef.meta?.className}>
                   <Skeleton className="h-5 w-full" />
                 </TableCell>
               ))}
@@ -205,6 +211,7 @@ export function ServerTable<TData extends RowData>({
                 <TableCell
                   key={cell.id}
                   className={cn(
+                    cell.column.columnDef.meta?.className,
                     alignOf(cell.column.columnDef.meta) === 'end' && 'text-right tabular-nums',
                   )}
                 >
