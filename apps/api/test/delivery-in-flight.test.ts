@@ -91,13 +91,13 @@ describe('Пока обмен в пути', () => {
     });
   }
 
-  function attempts(taskNumber: number) {
-    return stand.db
-      .selectFrom('attempts')
-      .select(['attempt_number', 'trigger', 'outcome'])
-      .where('task_number', '=', taskNumber)
-      .orderBy('attempt_number')
-      .execute();
+  /** Попытки задания из журнала обмена карточки оператора. */
+  async function attempts(taskNumber: number) {
+    return (await stand.operatorCard(taskNumber)).journal.flatMap((entry) =>
+      entry.type === 'attempt'
+        ? [{ attempt_number: entry.attemptNumber, trigger: entry.trigger, outcome: entry.outcome }]
+        : [],
+    );
   }
 
   it('оператор закрыл задание, пока попытка в пути: сбой не планирует новую попытку, дальше идут запросы состояния', async () => {
@@ -145,17 +145,12 @@ describe('Пока обмен в пути', () => {
         ]),
       UNTIL,
     );
-    const card = await stand.card(task.number);
-    expect(card.status).toBe('closed');
-    expect(card.timeline.map((entry) => entry.text)).toContainEqual([
+    expect((await stand.card(task.number)).timeline.map((entry) => entry.text)).toContainEqual([
       'Исполнитель принял задание уже после закрытия. Результата пока нет',
     ]);
-    const records = await stand.db
-      .selectFrom('queue_records')
-      .select(['kind', 'operation_key', 'resolved_at'])
-      .where('task_number', '=', task.number)
-      .execute();
-    expect(records).toEqual([{ kind: 'after_close', operation_key: task.key, resolved_at: null }]);
+    const card = await stand.operatorCard(task.number);
+    expect(card.status).toBe('closed');
+    expect(card.queueRecords.map((record) => record.kind)).toEqual(['after_close']);
   });
 
   it('оператор нажал «Повторить сейчас», пока попытка в пути: после сбоя следующая попытка идёт сразу, а не через паузу', async () => {
@@ -182,14 +177,11 @@ describe('Пока обмен в пути', () => {
       { attempt_number: 2, trigger: 'retry_now', outcome: 'receipt' },
     ]);
     // Вторая попытка начата раньше, чем истекла бы пауза автоповтора после сбоя первой.
-    const [failed, next] = await stand.db
-      .selectFrom('attempts')
-      .select(['started_at', 'outcome_at'])
-      .where('task_number', '=', task.number)
-      .orderBy('attempt_number')
-      .execute();
-    expect(next!.started_at.getTime()).toBeLessThan(
-      failed!.outcome_at!.getTime() + RETRY_PAUSE_SECONDS * 1_000,
+    const [failed, next] = (await stand.operatorCard(task.number)).journal.flatMap((entry) =>
+      entry.type === 'attempt' ? [entry] : [],
+    );
+    expect(Date.parse(next!.at)).toBeLessThan(
+      Date.parse(failed!.outcomeAt!) + RETRY_PAUSE_SECONDS * 1_000,
     );
   });
 
@@ -224,6 +216,42 @@ describe('Пока обмен в пути', () => {
       .map((request) => request.body as { attemptId: string });
     expect(sent).toHaveLength(2);
     expect(sent[0]?.attemptId).not.toBe(sent[1]?.attemptId);
+  });
+
+  it('процесс убит посреди попытки, а итог пришёл сообщением раньше нового захвата: брошенная попытка всё равно получает «исход неизвестен» (ADR-0020)', async () => {
+    const task = await newTask();
+    stub.respond(
+      task.key,
+      onAttempt(() => 'hang'),
+    );
+    const doomed = await stand.startWorker({ LEASE_SECONDS: '8' });
+    await vi.waitFor(() => expect(stub.received(task.key, 'attempt')).toHaveLength(1), {
+      ...UNTIL,
+      interval: 20,
+    });
+    doomed.kill('SIGKILL');
+    await doomed.exited;
+
+    // Исполнитель провёл выплату и сообщил итог: срока следующего действия у задания больше нет.
+    await stand.sendMessage({
+      operationKey: task.key,
+      messageNumber: 2,
+      kind: 'result',
+      result: { paymentDocumentNumber: 'ПП-9001', executedAt: new Date().toISOString() },
+    });
+    expect((await stand.operatorCard(task.number)).nextAction).toBeNull();
+    worker = await startWorker();
+
+    await vi.waitFor(async () => {
+      const { journal, status } = await stand.operatorCard(task.number);
+      expect(status).toBe('done');
+      expect(
+        journal.flatMap((entry) =>
+          entry.type === 'attempt' ? [[entry.attemptNumber, entry.outcome]] : [],
+        ),
+      ).toEqual([[1, 'unknown']]);
+    }, UNTIL);
+    expect(stub.received(task.key, 'attempt')).toHaveLength(1);
   });
 
   it('остановка процесса: новые задания не берутся, начатый обмен завершается и его исход записан', async () => {

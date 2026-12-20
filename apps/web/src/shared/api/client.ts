@@ -2,7 +2,7 @@ import { type ApiErrorCode, apiErrorSchema } from '@obmen/contracts';
 import type { z } from 'zod';
 
 /** Коды ошибок, которые возникают в браузере, без ответа API. */
-export type ClientErrorCode = 'network_error' | 'unexpected_response';
+type ClientErrorCode = 'network_error' | 'unexpected_response';
 
 /**
  * Ошибка запроса к API. `message` — по-русски, его можно показать как есть.
@@ -20,7 +20,7 @@ export class ApiError extends Error {
   }
 }
 
-type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+type Method = 'GET' | 'POST';
 
 interface RequestOptions {
   method?: Method;

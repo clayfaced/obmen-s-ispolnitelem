@@ -13,11 +13,11 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import type { Selectable } from 'kysely';
+import type { Kysely, Selectable } from 'kysely';
 import { describeIssues } from '../contract/attempt-request.js';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
-import type { OutgoingMessagesTable, ReceivedAttemptsTable } from '../db/schema.js';
+import type { DB, OutgoingMessagesTable, ReceivedAttemptsTable } from '../db/schema.js';
 import { type OperationRow, rejectionOf, resultOf } from '../operations/operation-view.js';
 import type { ExecutorRules } from '../operations/rules.js';
 import { RulesService } from '../operations/rules.service.js';
@@ -34,57 +34,60 @@ export class ConsoleController {
     private readonly rules: RulesService,
   ) {}
 
-  /** Полученные операции, новые сверху, со счётчиком исполнений. */
+  /**
+   * Полученные операции, новые сверху, со счётчиком исполнений. Список и общее число читаются
+   * одним снимком: на пульт опираются проверки и демо-сценарии.
+   */
   @Get('operations')
-  async operations(
+  operations(
     @Query('limit', new DefaultValuePipe(100), ParseIntPipe) limit: number,
   ): Promise<{ total: number; items: ConsoleOperation[] }> {
-    const [rows, total] = await Promise.all([
-      this.db
+    return this.snapshot(async (trx) => {
+      const rows = await trx
         .selectFrom('operations')
         .selectAll()
         .orderBy('registered_at', 'desc')
         .orderBy('operation_key')
         .limit(Math.min(Math.max(limit, 1), 1_000))
-        .execute(),
-      this.db
+        .execute();
+      const total = await trx
         .selectFrom('operations')
         .select((eb) => eb.fn.countAll<string>().as('count'))
-        .executeTakeFirstOrThrow(),
-    ]);
-    return { total: Number(total.count), items: rows.map(toConsoleOperation) };
+        .executeTakeFirstOrThrow();
+      return { total: Number(total.count), items: rows.map(toConsoleOperation) };
+    });
   }
 
-  /** Одна операция с исходящими сообщениями и полученными попытками. */
+  /** Одна операция с исходящими сообщениями и полученными попытками — одним снимком. */
   @Get('operations/:operationKey')
-  async operation(
+  operation(
     @Param('operationKey', new ParseUUIDPipe()) operationKey: string,
   ): Promise<ConsoleOperationDetails> {
-    const row = await this.db
-      .selectFrom('operations')
-      .selectAll()
-      .where('operation_key', '=', operationKey)
-      .executeTakeFirst();
-    if (!row) throw new NotFoundException('Такой операции нет');
-    const [messages, attempts] = await Promise.all([
-      this.db
+    return this.snapshot(async (trx) => {
+      const row = await trx
+        .selectFrom('operations')
+        .selectAll()
+        .where('operation_key', '=', operationKey)
+        .executeTakeFirst();
+      if (!row) throw new NotFoundException('Такой операции нет');
+      const messages = await trx
         .selectFrom('outgoing_messages')
         .selectAll()
         .where('operation_key', '=', operationKey)
         .orderBy('id')
-        .execute(),
-      this.db
+        .execute();
+      const attempts = await trx
         .selectFrom('received_attempts')
         .selectAll()
         .where('operation_key', '=', operationKey)
         .orderBy('id')
-        .execute(),
-    ]);
-    return {
-      ...toConsoleOperation(row),
-      messages: messages.map(toConsoleMessage),
-      attempts: attempts.map(toConsoleAttempt),
-    };
+        .execute();
+      return {
+        ...toConsoleOperation(row),
+        messages: messages.map(toConsoleMessage),
+        attempts: attempts.map(toConsoleAttempt),
+      };
+    });
   }
 
   /**
@@ -105,6 +108,15 @@ export class ConsoleController {
   @Get('settings')
   settings(): Promise<ExecutorRules> {
     return this.rules.read();
+  }
+
+  /** Несколько чтений, согласованных между собой: одна транзакция REPEATABLE READ только для чтения. */
+  private snapshot<T>(read: (trx: Kysely<DB>) => Promise<T>): Promise<T> {
+    return this.db
+      .transaction()
+      .setIsolationLevel('repeatable read')
+      .setAccessMode('read only')
+      .execute(read);
   }
 }
 

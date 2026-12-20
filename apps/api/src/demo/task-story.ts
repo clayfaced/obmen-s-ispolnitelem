@@ -1,9 +1,11 @@
 import type { Insertable } from 'kysely';
-import type { Attempts, AuditAction, Json } from '../db/schema.generated.js';
 import {
-  ATTEMPT_OUTCOME_LABELS,
-  STATUS_QUERY_OUTCOME_LABELS,
-} from '../exchange/delivery.service.js';
+  attemptSummary,
+  messageSummary,
+  statusQuerySummary,
+  unparsedMessageSummary,
+} from '../audit/exchange-texts.js';
+import type { Attempts, AuditAction, Json } from '../db/schema.generated.js';
 import {
   applyAttemptOutcome,
   applyInfo,
@@ -20,7 +22,6 @@ import {
   type StatusQueryOutcome,
   type TaskRules,
   type Verdict,
-  VERDICT_LABELS,
 } from '../rules/index.js';
 import { taskRulesToRow } from '../tasks/task-row.js';
 import { timelineDetails } from '../tasks/timeline-text.js';
@@ -67,12 +68,6 @@ export interface AttemptInFlight {
   startedAt: Date;
   expiresAt: Date;
 }
-
-const KIND_LABELS: Record<ExecutorInfo['kind'], string> = {
-  receipt: 'квитанция',
-  result: 'результат',
-  rejection: 'отказ',
-};
 
 /**
  * История одного задания. Играет роль модулей приложения — фонового процесса, входящих
@@ -171,9 +166,7 @@ export class TaskStory {
       actorId: null,
       action: 'attempt',
       version: this.versionAfter(decision),
-      summary:
-        `Попытка № ${attempt.number}: ${ATTEMPT_OUTCOME_LABELS[outcome.kind]}` +
-        (decision.verdict === null ? '' : ` — ${VERDICT_LABELS[decision.verdict]}`),
+      summary: attemptSummary(attempt.number, outcome.kind, decision.verdict),
       details: {
         attemptId: attempt.id,
         attemptNumber: attempt.number,
@@ -220,9 +213,7 @@ export class TaskStory {
       actorId: null,
       action: 'status_query',
       version: this.versionAfter(decision),
-      summary:
-        `Запрос состояния: ${STATUS_QUERY_OUTCOME_LABELS[decision.recordedOutcome]}` +
-        (decision.verdict === null ? '' : ` — ${VERDICT_LABELS[decision.verdict]}`),
+      summary: statusQuerySummary(decision.recordedOutcome, decision.verdict),
       details: {
         statusQueryId,
         outcome: decision.recordedOutcome,
@@ -258,7 +249,7 @@ export class TaskStory {
       action: 'message',
       version: this.versionAfter(decision),
       messageId,
-      summary: `Сообщение № ${info.seq}: ${KIND_LABELS[info.kind]} — ${VERDICT_LABELS[decision.verdict]}`,
+      summary: messageSummary(info, decision.verdict),
       details: { messageId, messageNumber: info.seq, kind: info.kind, verdict: decision.verdict },
     });
     this.write(decision, at, null);
@@ -283,7 +274,7 @@ export class TaskStory {
       object: 'executor_message',
       version: null,
       messageId,
-      summary: 'Сообщение исполнителя: не разобрано',
+      summary: unparsedMessageSummary('unparsed'),
       details: { messageId, operationKey: this.task.operationKey, parseResult: 'unparsed' },
     });
   }

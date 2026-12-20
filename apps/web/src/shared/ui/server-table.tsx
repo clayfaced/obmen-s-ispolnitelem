@@ -1,12 +1,16 @@
-import { PAGE_SIZES, type PageSize } from '@obmen/contracts';
+import { formatSort, PAGE_SIZES, type PageSize, parseSort } from '@obmen/contracts';
 import {
   createTableHook,
+  functionalUpdate,
   type Header,
   metaHelper,
+  type OnChangeFn,
+  type PaginationState,
   type ReactTable,
   type RowData,
   rowPaginationFeature,
   rowSortingFeature,
+  type SortingState,
   tableFeatures,
 } from '@tanstack/react-table';
 import { cn } from 'cn';
@@ -17,7 +21,9 @@ import {
   ChevronRightIcon,
   ChevronsUpDownIcon,
 } from 'lucide-react';
-import { type MouseEvent, type ReactNode, useId } from 'react';
+import { type MouseEvent, type ReactNode, useEffect, useId, useMemo } from 'react';
+import type { NavigateOptions } from 'react-router';
+import type { ListPaging } from '@/shared/lib/list-search';
 import { Button, buttonVariants } from '@/shared/ui/button';
 import {
   Select,
@@ -70,6 +76,46 @@ export const createServerColumnHelper = serverTable.createAppColumnHelper;
  * пустой копии на каждый рендер.
  */
 export const useServerTable = serverTable.useAppTable;
+
+/**
+ * Сортировка и страницы таблицы ↔ поля `sort`, `page`, `size` состояния страницы в адресе:
+ * результат передаётся в {@link useServerTable}. Смена сортировки возвращает на первую страницу.
+ * Если строк стало меньше и страницы из адреса больше нет, список переходит на последнюю.
+ * `total` — общее число строк из ответа API, пока ответа нет — `undefined`.
+ */
+export function useServerTablePaging<Field extends string>(
+  paging: ListPaging<Field>,
+  update: (change: Partial<ListPaging<Field>>, options?: NavigateOptions) => void,
+  total: number | undefined,
+) {
+  const { sort, page, size } = paging;
+  const sorting = useMemo<SortingState>(() => {
+    const { field, desc } = parseSort(sort);
+    return [{ id: field, desc }];
+  }, [sort]);
+  const pagination = useMemo<PaginationState>(
+    () => ({ pageIndex: page - 1, pageSize: size }),
+    [page, size],
+  );
+
+  useEffect(() => {
+    if (total === undefined || total === 0) return;
+    const lastPage = Math.ceil(total / size);
+    if (page > lastPage) update({ page: lastPage }, { replace: true });
+  }, [total, page, size, update]);
+
+  const onSortingChange: OnChangeFn<SortingState> = (updater) => {
+    const [next] = functionalUpdate(updater, sorting);
+    if (next === undefined) return;
+    update({ sort: formatSort(next.id as Field, next.desc), page: 1 });
+  };
+  const onPaginationChange: OnChangeFn<PaginationState> = (updater) => {
+    const next = functionalUpdate(updater, pagination);
+    update({ page: next.pageIndex + 1, size: next.pageSize as PageSize });
+  };
+
+  return { state: { sorting, pagination }, onSortingChange, onPaginationChange };
+}
 
 interface ServerTableProps<TData extends RowData> {
   table: ServerTableInstance<TData>;

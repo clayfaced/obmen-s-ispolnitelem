@@ -1,29 +1,15 @@
 import type { JournalEntry, RawJson } from '@obmen/contracts';
 import type { Kysely } from 'kysely';
-import type { AttemptTrigger, AuditAction, DB, InfoKind } from '../db/schema.generated.js';
+import type { AuditAction, DB } from '../db/schema.generated.js';
 import {
   ATTEMPT_OUTCOME_LABELS,
+  ATTEMPT_TRIGGER_LABELS,
+  INFO_KIND_LABELS,
   STATUS_QUERY_OUTCOME_LABELS,
-} from '../exchange/delivery.service.js';
+  UNPARSED_LABELS,
+} from '../audit/exchange-texts.js';
 import { INFO_SOURCE_LABELS, VERDICT_LABELS } from '../rules/index.js';
 import { timelineText } from './timeline-text.js';
-
-const ATTEMPT_TRIGGER_LABELS: Record<AttemptTrigger, string> = {
-  system: 'Система',
-  retry_now: 'Повторить сейчас',
-  resume: 'Возобновить доставку',
-};
-
-const INFO_KIND_LABELS: Record<Exclude<InfoKind, 'none'>, string> = {
-  receipt: 'квитанция',
-  result: 'результат',
-  rejection: 'отказ',
-};
-
-const UNPARSED_RESULT_LABELS = {
-  unparsed: 'не разобрано',
-  unknown_key: 'незнакомый ключ операции',
-} as const;
 
 /**
  * Записи журнала действий о попытке, запросе состояния и входящем сообщении повторяют строки
@@ -146,7 +132,7 @@ export async function loadExchangeJournal(
         at: message.received_at.toISOString(),
         id: message.id,
         parseResult: message.parse_result,
-        parseResultLabel: UNPARSED_RESULT_LABELS[message.parse_result],
+        parseResultLabel: UNPARSED_LABELS[message.parse_result],
         body: message.body,
         resolution:
           message.resolved_at !== null && message.resolver_id !== null

@@ -23,7 +23,7 @@ export type InfoKind = "none" | "receipt" | "rejection" | "result";
 
 export type InfoSource = "attempt" | "message" | "reconciliation" | "status_query";
 
-export type InfoVerdict = "applied" | "conflict" | "duplicate" | "stale";
+export type InfoVerdict = "applied" | "contradiction" | "duplicate" | "stale";
 
 export type Int8 = ColumnType<string, bigint | number | string, bigint | number | string>;
 
@@ -162,6 +162,7 @@ export interface Tasks {
   closed_at: Timestamp | null;
   closed_by: number | null;
   created_at: Generated<Timestamp>;
+  delivery_started_at: Generated<Timestamp>;
   ever_closed: Generated<boolean>;
   executed_at: Timestamp | null;
   failing_since: Timestamp | null;

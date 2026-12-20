@@ -17,6 +17,8 @@ import {
 } from '@obmen/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApiApp } from '../src/api-app.js';
+import { DEMO_ACCOUNTS } from '../src/auth/demo-accounts.js';
+import { emulatorConsole } from './support/emulator-console.js';
 import { freePort } from './support/exchange-stand.js';
 import { http } from './support/http.js';
 import {
@@ -31,17 +33,14 @@ import { UNTIL } from './support/wait.js';
 
 const EXECUTOR_TOKEN = 'test-executor-token';
 const BLOCKED_RECIPIENTS = 'RCP-018,RCP-024';
-/** Причины очереди, которые заполняет волна 1. «Долго не доставляется» и сверку добавит тикет 26. */
-const WAVE_1_REASONS = ['no_result', 'format_error', 'contradiction', 'after_close'] as const;
+/** Причины очереди, которые есть в демо-данных. */
+const DEMO_QUEUE_REASONS = ['no_result', 'format_error', 'contradiction', 'after_close'] as const;
 
-interface ConsoleOperation {
-  state: string;
-  executionCount: number;
-  result: { paymentDocumentNumber: string; executedAt: string } | null;
-  rejection: { code: string; message: string } | null;
-}
-
-/** Какой должна быть операция эмулятора у задания в этом техническом состоянии. */
+/**
+ * Какой должна быть операция эмулятора у задания в этом техническом состоянии. Принятую операцию
+ * со сроком исполнения эмулятор может исполнить в любой момент проверки: приёмника сообщений
+ * у него нет, поэтому приложение об этом не узнает (см. {@link operationMatches}).
+ */
 const EXPECTED_OPERATION: Record<TechState, { state: string; executionCount: number } | null> = {
   awaiting_attempt: null,
   stopped_format_error: null,
@@ -51,6 +50,21 @@ const EXPECTED_OPERATION: Record<TechState, { state: string; executionCount: num
   result_received: { state: 'executed', executionCount: 1 },
   rejection_received: { state: 'rejected', executionCount: 0 },
 };
+
+type OperationSummary = { state: string; executionCount: number } | null;
+
+/**
+ * Операция в ожидаемом состоянии. Принятая может быть уже исполнена ровно один раз: срок
+ * исполнения у части принятых операций наступает через секунды после заполнения.
+ */
+function operationMatches(expected: OperationSummary, actual: OperationSummary): boolean {
+  const same = (a: OperationSummary, b: OperationSummary) =>
+    JSON.stringify(a) === JSON.stringify(b);
+  return (
+    same(expected, actual) ||
+    (expected?.state === 'accepted' && same(actual, { state: 'executed', executionCount: 1 }))
+  );
+}
 
 describe('Демо-данные', () => {
   let appDb: TestDatabase;
@@ -68,8 +82,8 @@ describe('Демо-данные', () => {
   const executorUrl = () => `http://127.0.0.1:${emulatorPort}`;
 
   /**
-   * Эмулятор на том же порту и той же БД. По умолчанию — «на паузе»: цикл исполнения и отправки
-   * раз в минуту, чтобы проверки видели состояние сразу после заполнения.
+   * Эмулятор на том же порту и той же БД. По умолчанию сообщения ему отправлять некуда: приложение
+   * не узнаёт, что эмулятор исполнил операцию, и до старта фоновых процессов данные не меняются.
    */
   const restartEmulator = async (env: Record<string, string> = {}) => {
     await emulator?.close();
@@ -79,17 +93,13 @@ describe('Демо-данные', () => {
         EXECUTOR_TOKEN,
         APP_MESSAGES_URL: 'http://127.0.0.1:9/api/executor/messages',
         BLOCKED_RECIPIENTS,
-        POLL_INTERVAL_MS: '60000',
         ...env,
       },
       emulatorPort,
     );
   };
 
-  const consoleApi = async <T>(path: string): Promise<{ status: number; body: T }> => {
-    const response = await fetch(`${executorUrl()}/console/api${path}`);
-    return { status: response.status, body: (await response.json()) as T };
-  };
+  const emulatorApi = () => emulatorConsole(executorUrl());
 
   const operatorTasks = async (query: string) => {
     const response = await http(app).get(`/api/operator/tasks?${query}`).set('Cookie', operator);
@@ -160,9 +170,9 @@ describe('Демо-данные', () => {
     expect(totals.done).toBeGreaterThan(5000 * 0.8);
   });
 
-  it('в каждой причине очереди волны 1 есть задания, есть неразобранные сообщения', async () => {
+  it('в каждой причине очереди из демо-данных есть задания, есть неразобранные сообщения', async () => {
     const { groups } = await queue();
-    for (const reason of WAVE_1_REASONS) {
+    for (const reason of DEMO_QUEUE_REASONS) {
       expect(groups.find((group) => group.reason === reason)?.total, reason).toBeGreaterThan(0);
     }
     const counters = operatorCountersSchema.parse(
@@ -172,7 +182,8 @@ describe('Демо-данные', () => {
   });
 
   it('у всех трёх инициаторов есть задания; часть отклонённых заменена исправленными', async () => {
-    for (const login of ['sokolova', 'lebedev', 'kovaleva']) {
+    const initiators = DEMO_ACCOUNTS.filter((account) => account.role === 'initiator');
+    for (const { login } of initiators) {
       const cookie = await signIn(app, login);
       const list = initiatorTaskListSchema.parse(
         (await http(app).get('/api/initiator/tasks').set('Cookie', cookie)).body,
@@ -224,7 +235,7 @@ describe('Демо-данные', () => {
       'result',
     ]);
     expect(initiatorCard.timeline.at(-1)?.text).toEqual([
-      `Выплата произведена: платёжный документ ${card.result!.paymentDocument}, исполнено в `,
+      `Выплата произведена: платёжный документ ${card.result!.paymentDocument}, исполнено `,
       { at: card.result!.executedAt },
     ]);
   });
@@ -234,30 +245,21 @@ describe('Демо-данные', () => {
     for (let page = 1; tasks.length < 5000; page += 1) {
       tasks.push(...(await operatorTasks(`size=100&page=${page}&sort=number`)).items);
     }
-    // Меняться может только принятая операция со сроком исполнения: их — первыми, сразу после
-    // перезапуска эмулятора, пока его первый шаг исполнения через минуту ещё не наступил.
-    const changing = (task: OperatorTaskListItem) =>
-      EXPECTED_OPERATION[task.techState]?.state === 'accepted' ? 0 : 1;
-    tasks.sort((a, b) => changing(a) - changing(b));
-    await restartEmulator();
-
     const mismatches: string[] = [];
     await inBatches(tasks, 5, async (task) => {
-      const { status, body } = await consoleApi<ConsoleOperation>(
-        `/operations/${task.operationKey}`,
-      );
-      const actual =
-        status === 404 ? null : { state: body.state, executionCount: body.executionCount };
-      const expected = EXPECTED_OPERATION[task.techState];
-      if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+      const operation = await emulatorApi().operation(task.operationKey);
+      const actual = operation && {
+        state: operation.state,
+        executionCount: operation.executionCount,
+      };
+      if (!operationMatches(EXPECTED_OPERATION[task.techState], actual)) {
         mismatches.push(`№ ${task.number} ${task.techState}: ${JSON.stringify(actual)}`);
       }
     });
     expect(mismatches).toEqual([]);
 
     const withOperation = tasks.filter((task) => EXPECTED_OPERATION[task.techState] !== null);
-    const operations = await consoleApi<{ total: number }>('/operations?limit=1');
-    expect(operations.body.total).toBe(withOperation.length);
+    expect(await emulatorApi().operationsTotal()).toBe(withOperation.length);
   });
 
   it('результат и отказ у задания и у операции эмулятора совпадают', async () => {
@@ -269,21 +271,21 @@ describe('Демо-данные', () => {
       const card = operatorTaskCardSchema.parse(
         (await http(app).get(`/api/operator/tasks/${task.number}`).set('Cookie', operator)).body,
       );
-      const { body } = await consoleApi<ConsoleOperation>(`/operations/${task.operationKey}`);
+      const operation = await emulatorApi().operation(task.operationKey);
       expect(
         card.result && {
           paymentDocumentNumber: card.result.paymentDocument,
           executedAt: card.result.executedAt,
         },
-      ).toEqual(body.result);
+      ).toEqual(operation?.result);
       expect(card.rejection && { code: card.rejection.code, message: card.rejection.text }).toEqual(
-        body.rejection,
+        operation?.rejection,
       );
     }
   });
 
   it('повторный migrate ничего не меняет', async () => {
-    const before = await consoleApi<{ total: number }>('/operations?limit=1');
+    const before = await emulatorApi().operationsTotal();
 
     const again = await startEntrypoint('src/migrate.ts', migrateEnv).exited;
 
@@ -292,9 +294,7 @@ describe('Демо-данные', () => {
       'Задания уже есть, демо-данные не заполняются',
     );
     expect((await operatorTasks('size=25')).total).toBe(5000);
-    expect((await consoleApi<{ total: number }>('/operations?limit=1')).body.total).toBe(
-      before.body.total,
-    );
+    expect(await emulatorApi().operationsTotal()).toBe(before);
   });
 
   // Последняя проверка: запускает фоновые процессы, и данные начинают меняться.
@@ -333,20 +333,17 @@ describe('Демо-данные', () => {
     expect(await groupTotal('no_result')).toBe(noResult);
     const stillWaiting = await operatorTasks('status=accepted&size=100');
     for (const task of stillWaiting.items) {
-      const { body } = await consoleApi<ConsoleOperation>(`/operations/${task.operationKey}`);
-      expect(body).toMatchObject({ state: 'accepted', executionCount: 0 });
+      expect(await emulatorApi().operation(task.operationKey)).toMatchObject({
+        state: 'accepted',
+        executionCount: 0,
+      });
     }
   });
 });
 
 /** Логин инициатора задания по имени в списке оператора. */
 function loginOf(task: OperatorTaskListItem): string {
-  const logins: Record<string, string> = {
-    'Анна Соколова': 'sokolova',
-    'Игорь Лебедев': 'lebedev',
-    'Марина Ковалёва': 'kovaleva',
-  };
-  return logins[task.initiator.name] ?? '';
+  return DEMO_ACCOUNTS.find((account) => account.displayName === task.initiator.name)?.login ?? '';
 }
 
 async function inBatches<T>(items: T[], size: number, run: (item: T) => Promise<void>) {

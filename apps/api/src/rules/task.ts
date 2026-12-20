@@ -20,6 +20,7 @@ export function createTask(now: Date): TaskRules {
     closeReason: null,
     everClosed: false,
     techStateSince: now,
+    deliveryStartedAt: now,
     nextActionAt: now,
     retryPauseSeconds: null,
     statusQueryIntervalSeconds: null,

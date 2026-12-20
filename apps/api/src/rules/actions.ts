@@ -27,7 +27,7 @@ export type ActionResult = { ok: true; decision: Decision } | { ok: false; reaso
 const RETRY_NOW_REFUSALS: Record<Status, string | null> = {
   sending: null,
   accepted:
-    'Исполнитель уже принял задание: повторная отправка ничего не ускорит и ничего нового не скажет. Чтобы узнать исход, нажмите «Запросить состояние».',
+    'Исполнитель уже принял задание: ручной повтор ничего не ускорит и ничего нового не скажет. Чтобы узнать исход, нажмите «Запросить состояние».',
   done: 'Результат уже получен — отправлять нечего.',
   rejected:
     'Отклонённое задание повторно не отправляется: исправить его может только инициатор, создав исправленное задание.',
@@ -157,6 +157,7 @@ export function applyOperatorAction(
         notFoundFinalAt: null,
         nextActionAt: now,
         statusQueryIntervalSeconds: null,
+        deliveryStartedAt: now,
       };
       const next: TaskRules =
         task.infoKind === 'none'

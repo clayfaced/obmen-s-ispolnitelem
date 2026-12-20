@@ -54,7 +54,7 @@ export const myTasksColumns = column.columns([
     meta: { width: 'w-80' },
     cell: ({ row }) => (
       <span className="flex items-center gap-2">
-        <TaskStatusBadge status={row.original.status} label={row.original.statusLabel} />
+        <TaskStatusBadge status={row.original.status} />
         {row.original.actionRequired && (
           <span className="text-xs text-destructive">требуется ваше действие</span>
         )}

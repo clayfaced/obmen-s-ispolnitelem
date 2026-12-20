@@ -78,8 +78,9 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       # Общий статический токен контракта: тот же, что у приложения.
       EXECUTOR_TOKEN: ${EXECUTOR_TOKEN:-demo-executor-token}
-      # Сюда эмулятор отправляет квитанции, результаты и отказы.
-      APP_MESSAGES_URL: http://api:8080/api/executor/messages
+      # Сюда эмулятор отправляет квитанции, результаты и отказы. Для API, запущенного на хосте
+      # (режим разработки, .env.example): http://host.docker.internal:8080/api/executor/messages.
+      APP_MESSAGES_URL: ${APP_MESSAGES_URL:-http://api:8080/api/executor/messages}
       EXECUTION_DELAY_SECONDS: ${EXECUTION_DELAY_SECONDS:-10}
       # Правила исполнителя и отправка сообщений; пусто — значение по умолчанию.
       AMOUNT_LIMIT_KOPECKS:
@@ -87,6 +88,9 @@ services:
       BLOCKED_RECIPIENTS: ${BLOCKED_RECIPIENTS:-RCP-018,RCP-024}
       MESSAGE_RETRY_PAUSE_MIN_SECONDS:
       MESSAGE_RETRY_PAUSE_MAX_SECONDS:
+    # Адрес хоста для режима разработки, когда API запущен не в compose (на Linux его нет сам по себе).
+    extra_hosts:
+      - host.docker.internal:host-gateway
     ports:
       - ${EMULATOR_PORT:-8081}:8081
     depends_on:
@@ -136,7 +140,21 @@ services:
     build: *app-build
     command: [node, --enable-source-maps, dist/worker.js]
     restart: unless-stopped
-    environment: *app-environment
+    environment:
+      <<: *app-environment
+      # Процесс обновляет этот файл после каждого удачного цикла: по нему проверка живости.
+      WORKER_HEARTBEAT_FILE: /tmp/worker-alive
+    healthcheck:
+      # Жив, если последний удачный цикл был меньше 15 с назад.
+      test:
+        - CMD
+        - node
+        - -e
+        - "process.exit(Date.now() - require('node:fs').statSync('/tmp/worker-alive').mtimeMs < 15000 ? 0 : 1)"
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
     deploy:
       replicas: 2
     stop_grace_period: 30s

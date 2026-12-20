@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import type { RuleThresholds } from '../rules/index.js';
 
 export const PROFILES = ['demo', 'production'] as const;
 /** «Демо» включён в Docker Compose по умолчанию, «рабочий» описан в README. */
@@ -7,25 +8,8 @@ export type Profile = (typeof PROFILES)[number];
 export const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
-/** Пороги и периодичность модели состояний (ADR-0016), в секундах. */
-export interface Thresholds {
-  /** Пауза автоповторов: с неё начинается удвоение. */
-  retryPauseMinSeconds: number;
-  /** Потолок паузы автоповторов. */
-  retryPauseMaxSeconds: number;
-  /** Через сколько задание, которое ждёт попытки, попадает в «Долго не доставляется». */
-  slowDeliveryAfterSeconds: number;
-  /** Первый запрос состояния после квитанции или закрытия. */
-  firstStatusQueryAfterSeconds: number;
-  /** Через сколько задание с квитанцией без результата попадает в «Нет результата». */
-  noResultAfterSeconds: number;
-  /** Потолок интервала запросов состояния. */
-  statusQueryIntervalMaxSeconds: number;
-  /** Срок действия попытки по часам приложения (ADR-0018). */
-  attemptTtlSeconds: number;
-  /** Запас к сроку попытки на расхождение часов. */
-  attemptTtlMarginSeconds: number;
-}
+/** Пороги и периодичность модели состояний (ADR-0016), в секундах: их читает ядро правил. */
+export type Thresholds = RuleThresholds;
 
 /** Цикл фонового процесса (ADR-0020). */
 export interface WorkerSettings {
@@ -36,6 +20,11 @@ export interface WorkerSettings {
   concurrency: number;
   /** Аренда задания на время обмена. */
   leaseSeconds: number;
+  /**
+   * Файл проверки живости: процесс обновляет его после каждого удачного цикла, compose смотрит
+   * на время изменения. null — не вести.
+   */
+  heartbeatFile: string | null;
 }
 
 export interface Settings {
@@ -135,6 +124,7 @@ export function loadSettings(env: Env): Settings {
       batchSize: read.positiveInt('WORKER_BATCH_SIZE', 10),
       concurrency: read.positiveInt('WORKER_CONCURRENCY', 10),
       leaseSeconds: read.positiveInt('LEASE_SECONDS', 30),
+      heartbeatFile: read.text('WORKER_HEARTBEAT_FILE', '') || null,
     },
     session: {
       idleTimeoutSeconds: read.positiveInt('SESSION_IDLE_TIMEOUT_SECONDS', 8 * 60 * 60),

@@ -2,20 +2,25 @@ import { randomUUIDv7 } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Kysely } from 'kysely';
 import { appendAudit } from '../audit/audit-log.js';
+import {
+  ATTEMPT_OUTCOME_LABELS,
+  attemptSummary,
+  STATUS_QUERY_OUTCOME_LABELS,
+  statusQuerySummary,
+} from '../audit/exchange-texts.js';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
-import type { AttemptOutcome as AttemptOutcomeColumn, DB } from '../db/schema.generated.js';
+import type { DB } from '../db/schema.generated.js';
 import {
   applyAttemptOutcome,
   applyStatusQueryOutcome,
   type AttemptOutcome,
   type AttemptTrigger,
+  dropNextAction,
   dueAction,
   type RuleContext,
   startAttempt,
   type StatusQueryOutcome,
-  type StatusQueryRecordedOutcome,
-  VERDICT_LABELS,
 } from '../rules/index.js';
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
@@ -23,27 +28,6 @@ import { TASK_RULES_COLUMNS, taskRulesFromRow, type TaskRulesRow } from '../task
 import { type LockedTask, versionAfter, writeDecision } from '../tasks/write-decision.js';
 import { type AttemptRequest, ExecutorClient, type ExecutorReply } from './executor-client.js';
 import { receivedInfo, saveInfo } from './executor-info.js';
-
-/** Исход попытки в журнале обмена (ADR-0020). */
-export const ATTEMPT_OUTCOME_LABELS: Record<AttemptOutcomeColumn, string> = {
-  sending: 'отправляется',
-  receipt: 'квитанция',
-  rejected: 'отказ',
-  format_error: 'ошибка формата',
-  attempt_expired: 'попытка просрочена',
-  temporary_failure: 'временный сбой',
-  unparsed: 'ответ не разобран',
-  unknown: 'исход неизвестен',
-};
-
-/** Исход запроса состояния в журнале обмена. */
-export const STATUS_QUERY_OUTCOME_LABELS: Record<StatusQueryRecordedOutcome, string> = {
-  info_received: 'сведения получены',
-  not_found: '«такой операции нет»',
-  not_found_final: 'окончательное «такой операции нет»',
-  temporary_failure: 'временный сбой',
-  unparsed: 'ответ не разобран',
-};
 
 interface ExchangeBase {
   taskNumber: number;
@@ -108,6 +92,8 @@ export class DeliveryService {
     const lease = new Date(now.getTime() + this.settings.worker.leaseSeconds * 1000);
 
     const exchanges = await this.db.transaction().execute(async (trx) => {
+      await this.releaseAbandoned(trx, now);
+
       const rows = await trx
         .selectFrom('tasks')
         .innerJoin('recipients', 'recipients.id', 'tasks.recipient_id')
@@ -143,7 +129,8 @@ export class DeliveryService {
         };
         await this.markAbandonedAttempts(trx, task, now);
 
-        const action = dueAction(taskRulesFromRow(row));
+        const rules = taskRulesFromRow(row);
+        const action = dueAction(rules);
         if (action === 'attempt') {
           captured.push(await this.captureAttempt(trx, row, task, ctx, lease));
         } else if (action === 'status_query') {
@@ -160,13 +147,7 @@ export class DeliveryService {
             startedAt: now,
           });
         } else {
-          // Срок есть, а действия по техническому состоянию нет: срок снимается, чтобы задание
-          // не выбиралось снова.
-          await trx
-            .updateTable('tasks')
-            .set({ next_action_at: null })
-            .where('number', '=', task.number)
-            .execute();
+          await writeDecision(trx, task, dropNextAction(rules, ctx), { now, actorId: null });
           this.logger.warn(
             { taskNumber: task.number, operationKey: task.operationKey },
             'Срок следующего действия снят: по техническому состоянию действий нет',
@@ -300,9 +281,7 @@ export class DeliveryService {
         object: 'task',
         taskNumber: task.number,
         taskVersion: versionAfter(task, decision),
-        summary:
-          `Попытка № ${exchange.attemptNumber}: ${ATTEMPT_OUTCOME_LABELS[outcome.kind]}` +
-          (decision.verdict === null ? '' : ` — ${VERDICT_LABELS[decision.verdict]}`),
+        summary: attemptSummary(exchange.attemptNumber, outcome.kind, decision.verdict),
         details: {
           attemptId: exchange.attemptId,
           attemptNumber: exchange.attemptNumber,
@@ -400,9 +379,7 @@ export class DeliveryService {
         object: 'task',
         taskNumber: task.number,
         taskVersion: versionAfter(task, decision),
-        summary:
-          `Запрос состояния: ${STATUS_QUERY_OUTCOME_LABELS[decision.recordedOutcome]}` +
-          (decision.verdict === null ? '' : ` — ${VERDICT_LABELS[decision.verdict]}`),
+        summary: statusQuerySummary(decision.recordedOutcome, decision.verdict),
         details: {
           statusQueryId: query.id,
           outcome: decision.recordedOutcome,
@@ -463,6 +440,36 @@ export class DeliveryService {
     return { task, rules: taskRulesFromRow(row) };
   }
 
+  /**
+   * Обмены, брошенные после SIGKILL, у заданий, срок которых не наступил: например, итог пришёл
+   * сообщением, пока попытка была в пути, и срок снят. Захват такие задания не выберет, поэтому
+   * их попытки получают «исход неизвестен» здесь, как только истекла аренда (ADR-0020).
+   * Брошенные обмены заданий, срок которых наступил, помечает сам захват.
+   */
+  private async releaseAbandoned(trx: Kysely<DB>, now: Date): Promise<void> {
+    const rows = await trx
+      .selectFrom('tasks')
+      .select(['number', 'operation_key', 'version'])
+      .where('lease_expires_at', '<=', now)
+      .where((eb) => eb.or([eb('next_action_at', 'is', null), eb('next_action_at', '>', now)]))
+      .forUpdate()
+      .skipLocked()
+      .execute();
+    for (const row of rows) {
+      const task: LockedTask = {
+        number: row.number,
+        operationKey: row.operation_key,
+        version: row.version,
+      };
+      await this.markAbandonedAttempts(trx, task, now);
+      await trx
+        .updateTable('tasks')
+        .set({ lease_expires_at: null })
+        .where('number', '=', task.number)
+        .execute();
+    }
+  }
+
   /** Попытки, которые остались «отправляется» после истёкшей аренды, — «исход неизвестен». */
   private async markAbandonedAttempts(trx: Kysely<DB>, task: LockedTask, now: Date) {
     const abandoned = await trx
@@ -484,7 +491,7 @@ export class DeliveryService {
         object: 'task',
         taskNumber: task.number,
         taskVersion: task.version,
-        summary: `Попытка № ${attempt.attempt_number}: ${ATTEMPT_OUTCOME_LABELS.unknown}`,
+        summary: attemptSummary(attempt.attempt_number, 'unknown'),
         details: {
           attemptId: attempt.id,
           attemptNumber: attempt.attempt_number,

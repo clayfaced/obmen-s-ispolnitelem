@@ -53,14 +53,14 @@ export const INFO_SOURCE_LABELS: Record<InfoSource, string> = {
 };
 
 /** Вердикт применения сведений (ADR-0006). */
-export const VERDICTS = ['applied', 'stale', 'duplicate', 'conflict'] as const;
+export const VERDICTS = ['applied', 'stale', 'duplicate', 'contradiction'] as const;
 export type Verdict = (typeof VERDICTS)[number];
 
 export const VERDICT_LABELS: Record<Verdict, string> = {
   applied: 'применено',
   stale: 'устарело',
   duplicate: 'повтор',
-  conflict: 'противоречие',
+  contradiction: 'противоречие',
 };
 
 /** Записи очереди: причины, которые снимает только оператор. */
@@ -110,10 +110,14 @@ export type AttemptTrigger = (typeof ATTEMPT_TRIGGERS)[number];
 export type ManualAttemptKind = Exclude<AttemptTrigger, 'system'>;
 
 /**
- * Часть текста для инициатора: строка или момент времени. Время показывается в часовом поясе
- * читателя, поэтому ядро отдаёт момент, а не готовые «ЧЧ:ММ».
+ * Момент времени внутри текста. Время показывается в часовом поясе читателя, поэтому ядро отдаёт
+ * момент, а не готовые «ЧЧ:ММ». Предлог и дату ставит тот, кто показывает: `at` — когда
+ * («в 12:03», «18 декабря в 12:03»), `since` — с какого момента («с 12:03», «с 18 декабря, 12:03»).
  */
-export type TextPart = string | { at: Date };
+export type TextMoment = { at: Date } | { since: Date };
+
+/** Часть текста для инициатора: строка или момент времени. */
+export type TextPart = string | TextMoment;
 
 /** Сведения исполнителя: квитанция, результат или отказ с номером сообщения внутри операции. */
 export type ExecutorInfo =
@@ -150,8 +154,16 @@ export interface TaskRules extends StatusInputs {
   /** Закрывалось когда-либо: для фильтра «закрыто оператором» и текста инициатору. */
   everClosed: boolean;
 
-  /** Момент начала текущего технического состояния: от него считаются причины очереди. */
+  /**
+   * Момент начала текущего технического состояния: от него считаются причины очереди. Для «ждёт
+   * попытки» это начало доставки, для остальных — момент, когда задание в него перешло.
+   */
   techStateSince: Date;
+  /**
+   * Начало доставки: создание задания или последнее «Возобновить доставку». От него считается
+   * «Долго не доставляется», даже если между ними была остановка по ошибке формата (ADR-0016).
+   */
+  deliveryStartedAt: Date;
 
   // Расписание (ADR-0020).
   /** Срок следующего действия: попытки или запроса состояния. null — действий нет. */
@@ -170,14 +182,22 @@ export interface TaskRules extends StatusInputs {
   notFoundFinalAt: Date | null;
 }
 
-/** Пороги модели состояний в секундах (ADR-0016). Совпадает с `Settings['thresholds']`. */
+/** Пороги модели состояний в секундах (ADR-0016): они же `Settings['thresholds']`. */
 export interface RuleThresholds {
+  /** Пауза автоповторов: с неё начинается удвоение. */
   retryPauseMinSeconds: number;
+  /** Потолок паузы автоповторов. */
   retryPauseMaxSeconds: number;
+  /** Через сколько задание, которое ждёт попытки, попадает в «Долго не доставляется». */
   slowDeliveryAfterSeconds: number;
+  /** Первый запрос состояния после квитанции или закрытия. */
   firstStatusQueryAfterSeconds: number;
+  /** Через сколько задание с квитанцией без результата попадает в «Нет результата». */
   noResultAfterSeconds: number;
+  /** Потолок интервала запросов состояния. */
   statusQueryIntervalMaxSeconds: number;
+  /** Срок действия попытки по часам приложения (ADR-0018). */
   attemptTtlSeconds: number;
+  /** Запас к сроку попытки на расхождение часов. */
   attemptTtlMarginSeconds: number;
 }

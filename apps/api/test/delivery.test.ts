@@ -35,41 +35,35 @@ describe('Доставка задания исполнителю фоновым�
 
     expect(done.result?.paymentDocument).toEqual(expect.any(String) as unknown);
     expect(done.text[0]).toBe(
-      `Выплата произведена: платёжный документ ${done.result?.paymentDocument}, исполнено в `,
+      `Выплата произведена: платёжный документ ${done.result?.paymentDocument}, исполнено `,
     );
     // Сообщения одной операции эмулятор шлёт без порядка (ADR-0006): если результат применён
     // раньше любой квитанции, квитанция устарела и строки о ней в хронологии нет.
-    const receiptApplied = await stand.db
-      .selectFrom('executor_info')
-      .select('id')
-      .where('task_number', '=', created.number)
-      .where('kind', '=', 'receipt')
-      .where('verdict', '=', 'applied')
-      .execute();
+    // Попытка могла стать «Выполнено» сообщением исполнителя, пока ответ на неё ещё в пути:
+    // журнал обмена сверяется, когда у попытки есть исход.
+    const { journal } = await vi.waitFor(async () => {
+      const card = await stand.operatorCard(created.number);
+      expect(
+        card.journal.filter((entry) => entry.type === 'attempt' && entry.outcome === 'sending'),
+      ).toEqual([]);
+      return card;
+    }, UNTIL);
+    const info = journal.flatMap((entry) => (entry.type === 'info' ? [entry] : []));
+    const receiptApplied = info.some(
+      (entry) => entry.kind === 'receipt' && entry.verdict === 'applied',
+    );
     expect(done.timeline.map((entry) => entry.text)).toEqual([
       ['Задание создано'],
-      ...(receiptApplied.length > 0 ? [['Исполнитель принял задание']] : []),
+      ...(receiptApplied ? [['Исполнитель принял задание']] : []),
       [
-        `Выплата произведена: платёжный документ ${done.result?.paymentDocument}, исполнено в `,
+        `Выплата произведена: платёжный документ ${done.result?.paymentDocument}, исполнено `,
         { at: done.result?.executedAt },
       ],
     ]);
 
     // Каждая попытка и каждый запрос состояния — в журнале действий от имени «Системы».
-    // Ответ на попытку может прийти позже сообщений исполнителя: журнал сверяется, когда у
-    // попытки есть исход, и одним снимком — запрос состояния мог закончиться между чтениями.
-    await vi.waitFor(
-      async () =>
-        expect(
-          await stand.db
-            .selectFrom('attempts')
-            .select('attempt_number')
-            .where('task_number', '=', created.number)
-            .where('outcome', '=', 'sending')
-            .execute(),
-        ).toEqual([]),
-      UNTIL,
-    );
+    // Журнал действий API ещё не отдаёт, поэтому он, попытки и запросы читаются из БД одним
+    // снимком: запрос состояния мог закончиться между чтениями.
     const { exchange, attempts, queries } = await stand.db
       .transaction()
       .setIsolationLevel('repeatable read')
@@ -102,13 +96,9 @@ describe('Доставка задания исполнителю фоновым�
     expect(exchange[0]?.summary).toMatch(/^Попытка № 1: квитанция — (применено|повтор|устарело)$/);
 
     // Результат применён один раз: сообщением исполнителя или запросом состояния, что пришло раньше.
-    const results = await stand.db
-      .selectFrom('executor_info')
-      .select('verdict')
-      .where('task_number', '=', created.number)
-      .where('kind', '=', 'result')
-      .execute();
-    expect(results.filter((info) => info.verdict === 'applied')).toHaveLength(1);
+    expect(
+      info.filter((entry) => entry.kind === 'result' && entry.verdict === 'applied'),
+    ).toHaveLength(1);
   });
 
   it('пакет из 24 заданий при двух процессах: каждая операция исполнена один раз, попытки одного задания не пересекаются', async () => {
@@ -141,26 +131,21 @@ describe('Доставка задания исполнителю фоновым�
     }
 
     // Задание могло стать «Выполнено» сообщением исполнителя, пока ответ на последнюю попытку
-    // ещё в пути: попытки сверяются, когда у всех есть исход.
-    const attempts = await vi.waitFor(async () => {
-      const rows = await stand.db
-        .selectFrom('attempts')
-        .select(['task_number', 'attempt_number', 'started_at', 'outcome', 'outcome_at'])
-        .where('task_number', 'in', numbers)
-        .orderBy('task_number')
-        .orderBy('started_at')
-        .execute();
-      expect(rows.filter((attempt) => attempt.outcome === 'sending')).toEqual([]);
-      return rows;
-    }, UNTIL);
-    expect(attempts.filter((attempt) => attempt.outcome === 'unknown')).toEqual([]);
+    // ещё в пути: попытки каждого задания сверяются, когда у всех есть исход.
     for (const number of numbers) {
-      const own = attempts.filter((attempt) => attempt.task_number === number);
+      const own = await vi.waitFor(async () => {
+        const attempts = (await stand.operatorCard(number)).journal.flatMap((entry) =>
+          entry.type === 'attempt' ? [entry] : [],
+        );
+        expect(attempts.filter((attempt) => attempt.outcome === 'sending')).toEqual([]);
+        return attempts;
+      }, UNTIL);
+      expect(own.filter((attempt) => attempt.outcome === 'unknown')).toEqual([]);
       expect(own.length, `попыток у задания № ${number}`).toBeGreaterThanOrEqual(2);
       own.slice(1).forEach((next, index) => {
         const previous = own[index]!;
-        expect(previous.outcome_at!.getTime()).toBeLessThanOrEqual(next.started_at.getTime());
-        expect(next.attempt_number).toBe(previous.attempt_number + 1);
+        expect(Date.parse(previous.outcomeAt!)).toBeLessThanOrEqual(Date.parse(next.at));
+        expect(next.attemptNumber).toBe(previous.attemptNumber + 1);
       });
     }
 

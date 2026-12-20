@@ -1,4 +1,4 @@
-import type { JournalEntry } from '@obmen/contracts';
+import type { JournalEntry, Person } from '@obmen/contracts';
 import {
   CircleUserIcon,
   CogIcon,
@@ -41,7 +41,11 @@ export function ExchangeJournal({ entries }: { entries: JournalEntry[] }) {
   );
 }
 
-const ICONS: Record<
+/** Автор действий, которые приложение сделало само. */
+const SYSTEM = 'Система';
+
+/** Иконка и подпись записи по её виду; у действий они зависят от автора. */
+const ENTRY_MARKS: Record<
   Exclude<JournalEntry['type'], 'action'>,
   { icon: LucideIcon; label: string }
 > = {
@@ -55,9 +59,9 @@ function EntryIcon({ entry }: { entry: JournalEntry }) {
   const { icon: Icon, label } =
     entry.type === 'action'
       ? entry.actor === null
-        ? { icon: CogIcon, label: 'Система' }
+        ? { icon: CogIcon, label: SYSTEM }
         : { icon: CircleUserIcon, label: 'Действие человека' }
-      : ICONS[entry.type];
+      : ENTRY_MARKS[entry.type];
   return (
     <span className="row-span-2 pt-0.5 text-muted-foreground sm:row-span-1" title={label}>
       <Icon className="size-4" aria-hidden />
@@ -66,12 +70,17 @@ function EntryIcon({ entry }: { entry: JournalEntry }) {
   );
 }
 
-const VERDICT_VARIANTS = {
-  applied: 'success',
-  stale: 'outline',
-  duplicate: 'outline',
-  conflict: 'destructive',
-} as const;
+type InfoJournalEntry = Extract<JournalEntry, { type: 'info' }>;
+
+/**
+ * Отметка вердикта. Зелёное — только применённый результат: применённые квитанция и отказ
+ * нейтральные, как их статусы (ADR-0004).
+ */
+function verdictVariant(entry: InfoJournalEntry) {
+  if (entry.verdict === 'contradiction') return 'destructive';
+  if (entry.verdict !== 'applied') return 'outline';
+  return entry.kind === 'result' ? 'success' : 'secondary';
+}
 
 function EntryBody({ entry }: { entry: JournalEntry }) {
   switch (entry.type) {
@@ -102,7 +111,7 @@ function EntryBody({ entry }: { entry: JournalEntry }) {
         <>
           <span className="font-medium">Запрос состояния: {entry.outcomeLabel}</span>
           <Facts>
-            <Fact term="Запрос">{entry.actor?.name ?? 'Система'}</Fact>
+            <Fact term="Запрос">{actorName(entry.actor)}</Fact>
             <Fact term="Ответ">{formatPreciseDateTime(entry.finishedAt)}</Fact>
           </Facts>
           {entry.failureDetail !== null && <Detail>{entry.failureDetail}</Detail>}
@@ -116,7 +125,7 @@ function EntryBody({ entry }: { entry: JournalEntry }) {
         <>
           <span className="flex flex-wrap items-center gap-2">
             <span className="font-medium">Сведения: {entry.kindLabel}</span>
-            <Badge variant={VERDICT_VARIANTS[entry.verdict]}>{entry.verdictLabel}</Badge>
+            <Badge variant={verdictVariant(entry)}>{entry.verdictLabel}</Badge>
           </span>
           <Facts>
             <Fact term="Источник">{entry.sourceLabel}</Fact>
@@ -124,7 +133,9 @@ function EntryBody({ entry }: { entry: JournalEntry }) {
             {entry.result !== null && (
               <>
                 <Fact term="Платёжный документ">{entry.result.paymentDocument}</Fact>
-                <Fact term="Исполнено">{formatPreciseDateTime(entry.result.executedAt)}</Fact>
+                <Fact term="Время исполнения">
+                  {formatPreciseDateTime(entry.result.executedAt)}
+                </Fact>
               </>
             )}
             {entry.rejection !== null && (
@@ -155,13 +166,18 @@ function EntryBody({ entry }: { entry: JournalEntry }) {
       return (
         <>
           <span>
-            <span className="font-medium">{entry.actor?.name ?? 'Система'}:</span>{' '}
+            <span className="font-medium">{actorName(entry.actor)}:</span>{' '}
             {formatTextParts(entry.text)}
           </span>
           {entry.reason !== null && <Detail>Причина: «{entry.reason}»</Detail>}
         </>
       );
   }
+}
+
+/** Автор записи; `null` — Система. */
+function actorName(actor: Person | null): string {
+  return actor?.name ?? SYSTEM;
 }
 
 function Facts({ children }: { children: ReactNode }) {

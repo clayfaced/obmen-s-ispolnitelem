@@ -1,5 +1,11 @@
 import { addSeconds, type RuleContext } from './decision.js';
-import type { StateReason, TaskRules } from './model.js';
+import {
+  type RuleThresholds,
+  STATE_REASONS,
+  type StateReason,
+  type TaskRules,
+  type TechState,
+} from './model.js';
 import { techStateOf } from './status.js';
 
 export interface StateReasonEntry {
@@ -8,31 +14,40 @@ export interface StateReasonEntry {
   since: Date;
 }
 
+/** Причина из состояния: в каком техническом состоянии и через сколько секунд в нём она наступает. */
+export interface StateReasonRule {
+  techState: TechState;
+  afterSeconds: (thresholds: RuleThresholds) => number;
+}
+
+/**
+ * Соответствие причин очереди техническим состояниям и порогам (ADR-0016). По нему считает
+ * `stateReasons`, и по нему же строит условие запрос очереди (ADR-0021).
+ */
+export const STATE_REASON_RULES: Record<StateReason, StateReasonRule> = {
+  slow_delivery: {
+    techState: 'awaiting_attempt',
+    afterSeconds: (thresholds) => thresholds.slowDeliveryAfterSeconds,
+  },
+  no_result: {
+    techState: 'awaiting_result',
+    afterSeconds: (thresholds) => thresholds.noResultAfterSeconds,
+  },
+  format_error: { techState: 'stopped_format_error', afterSeconds: () => 0 },
+};
+
 /**
  * Причины очереди, которые вычисляются из технического состояния, момента его начала и порогов
- * (ADR-0016). Уходят сами, когда сменилось техническое состояние. В запросе очереди то же условие
- * записано в SQL (ADR-0021). Причины-записи («Противоречивые сведения», «Сведения после закрытия»,
- * «Расхождение по сверке») ведёт модуль.
+ * (ADR-0016). Уходят сами, когда сменилось техническое состояние. Граница включительно.
+ * Причины-записи («Противоречивые сведения», «Сведения после закрытия», «Расхождение по
+ * сверке») ведёт модуль.
  */
 export function stateReasons(task: TaskRules, ctx: RuleContext): StateReasonEntry[] {
-  const { now, thresholds } = ctx;
-  const reached = (seconds: number): Date | null => {
-    const since = addSeconds(task.techStateSince, seconds);
-    return now.getTime() >= since.getTime() ? since : null;
-  };
-
-  switch (techStateOf(task)) {
-    case 'awaiting_attempt': {
-      const since = reached(thresholds.slowDeliveryAfterSeconds);
-      return since ? [{ reason: 'slow_delivery', since }] : [];
-    }
-    case 'awaiting_result': {
-      const since = reached(thresholds.noResultAfterSeconds);
-      return since ? [{ reason: 'no_result', since }] : [];
-    }
-    case 'stopped_format_error':
-      return [{ reason: 'format_error', since: task.techStateSince }];
-    default:
-      return [];
-  }
+  const techState = techStateOf(task);
+  return STATE_REASONS.flatMap((reason) => {
+    const rule = STATE_REASON_RULES[reason];
+    if (rule.techState !== techState) return [];
+    const since = addSeconds(task.techStateSince, rule.afterSeconds(ctx.thresholds));
+    return ctx.now.getTime() >= since.getTime() ? [{ reason, since }] : [];
+  });
 }

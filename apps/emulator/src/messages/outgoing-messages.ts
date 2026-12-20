@@ -25,6 +25,41 @@ export function messageAbout(row: OperationRow): ExecutorMessage {
   return { ...head, kind: 'receipt', receipt: { registeredAt: row.registered_at.toISOString() } };
 }
 
+/** Квитанция о регистрации — сообщение № 1 принятой операции. */
+function receiptAbout(row: OperationRow): ExecutorMessage {
+  return {
+    operationKey: row.operation_key,
+    messageNumber: 1,
+    kind: 'receipt',
+    receipt: { registeredAt: row.registered_at.toISOString() },
+  };
+}
+
+/**
+ * Все сообщения, которые операция уже породила: квитанция, если операцию не отклонили при
+ * регистрации, и итог. Время каждого — момент, о котором оно сообщает.
+ */
+export function messagesSoFar(row: OperationRow): Array<{ message: ExecutorMessage; at: Date }> {
+  const latest = messageAbout(row);
+  const at = latest.kind === 'result' && row.executed_at ? row.executed_at : row.registered_at;
+  return [
+    ...(latest.kind === 'result' ? [{ message: receiptAbout(row), at: row.registered_at }] : []),
+    { message: latest, at },
+  ];
+}
+
+/** Строка исходящего сообщения: уйдёт в ближайший цикл отправки после `sendAt`. */
+export function outgoingRow(message: ExecutorMessage, sendAt: Date) {
+  return {
+    operation_key: message.operationKey,
+    message_number: message.messageNumber,
+    kind: message.kind satisfies MessageKind,
+    body: JSON.stringify(message),
+    created_at: sendAt,
+    send_at: sendAt,
+  };
+}
+
 /** Ставит сообщения в очередь отправки: они уйдут в ближайший цикл отправки. */
 export async function enqueueMessages(
   trx: Kysely<DB>,
@@ -34,15 +69,6 @@ export async function enqueueMessages(
   if (messages.length === 0) return;
   await trx
     .insertInto('outgoing_messages')
-    .values(
-      messages.map((message) => ({
-        operation_key: message.operationKey,
-        message_number: message.messageNumber,
-        kind: message.kind satisfies MessageKind,
-        body: JSON.stringify(message),
-        created_at: now,
-        send_at: now,
-      })),
-    )
+    .values(messages.map((message) => outgoingRow(message, now)))
     .execute();
 }

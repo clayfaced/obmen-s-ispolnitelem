@@ -37,6 +37,18 @@ function nextQueryInterval(task: TaskRules, thresholds: RuleThresholds): number 
     : Math.min(task.statusQueryIntervalSeconds * 2, thresholds.statusQueryIntervalMaxSeconds);
 }
 
+/**
+ * Срок следующего действия наступил, а действия по техническому состоянию нет: срок снимается,
+ * чтобы фоновый процесс не выбирал задание снова. Версию карточки не меняет. Если действие
+ * положено, бросает исключение.
+ */
+export function dropNextAction(task: TaskRules, ctx: RuleContext): Decision {
+  if (dueAction(task) !== null) {
+    throw new Error(`Срок не снимается: положено действие «${dueAction(task)}»`);
+  }
+  return decide(task, { ...task, nextActionAt: null }, ctx.now);
+}
+
 // ---------------------------------------------------------------- попытка
 
 export interface AttemptStart extends Decision {
@@ -93,8 +105,9 @@ export interface AttemptDecision extends Decision {
  * Шаг 3 попытки — запись исхода по задании, перечитанному под блокировкой.
  * - Сведения применяются по общим правилам.
  * - Ошибка формата останавливает автоповторы до ручного повтора.
- * - Временный сбой планирует автоповтор через удвоенную паузу, а если оператор запросил
- *   «Повторить сейчас» после захвата — на «сейчас».
+ * - Временный сбой планирует автоповтор через удвоенную паузу.
+ * - Если оператор запросил «Повторить сейчас» после захвата, после сбоя или ошибки формата
+ *   следующая попытка — на «сейчас».
  * Если задание уже не ждёт попытки (закрыто, пришли сведения), новая попытка не планируется.
  */
 export function applyAttemptOutcome(
@@ -116,13 +129,15 @@ export function applyAttemptOutcome(
     return { verdict: null, ...decide(task, task, now) };
   }
   if (outcome.kind === 'format_error') {
+    // Исполнитель ответил: серия сбоев прервалась. Ручной повтор, запрошенный после захвата,
+    // уходит сразу и сам решает, останавливаться ли.
+    const manual = task.pendingManualAttempt !== null;
     const next: TaskRules = {
       ...task,
-      formatStopped: true,
-      nextActionAt: null,
+      formatStopped: !manual,
+      nextActionAt: manual ? now : null,
       retryPauseSeconds: null,
       failingSince: null,
-      pendingManualAttempt: null,
     };
     return { verdict: null, ...decide(task, next, now) };
   }

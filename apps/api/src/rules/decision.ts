@@ -62,8 +62,16 @@ function sameValue(a: unknown, b: unknown): boolean {
 }
 
 /**
+ * Начало технического состояния, в которое задание перешло (ADR-0016): для «ждёт попытки» —
+ * начало доставки (создание или возобновление), для остальных — момент перехода.
+ */
+function techStateStart(after: TaskRules, now: Date): Date {
+  return techStateOf(after) === 'awaiting_attempt' ? after.deliveryStartedAt : now;
+}
+
+/**
  * Собирает решение из состояния до и после события. Если сменилось техническое состояние,
- * момент его начала становится `now`.
+ * момент его начала пересчитывается.
  */
 export function decide(
   before: TaskRules,
@@ -76,7 +84,9 @@ export function decide(
   } = {},
 ): Decision {
   const techChanged = techStateOf(before) !== techStateOf(after);
-  const task: TaskRules = techChanged ? { ...after, techStateSince: now } : after;
+  const task: TaskRules = techChanged
+    ? { ...after, techStateSince: techStateStart(after, now) }
+    : after;
 
   const patch: Partial<TaskRules> = {};
   for (const key of Object.keys(task) as Array<keyof TaskRules>) {

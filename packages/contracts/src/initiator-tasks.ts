@@ -75,9 +75,15 @@ export type SubmissionKeyReusedDetails = z.infer<typeof submissionKeyReusedDetai
 
 /**
  * Часть пояснения: строка или момент времени. Время интерфейс показывает в поясе браузера,
- * поэтому сервер отдаёт момент, а не готовые «ЧЧ:ММ».
+ * поэтому сервер отдаёт момент, а не готовые «ЧЧ:ММ». Предлог и дату ставит интерфейс:
+ * `at` — когда («в 12:03», «18 декабря в 12:03»), `since` — с какого момента
+ * («с 12:03», «с 18 декабря, 12:03»).
  */
-export const textPartSchema = z.union([z.string(), z.object({ at: isoDateTimeSchema })]);
+export const textPartSchema = z.union([
+  z.string(),
+  z.object({ at: isoDateTimeSchema }),
+  z.object({ since: isoDateTimeSchema }),
+]);
 export type TextPart = z.infer<typeof textPartSchema>;
 
 /** Виды событий хронологии, которые видит инициатор (из журнала действий). */

@@ -6,9 +6,12 @@ import {
   type CreateTaskRequest,
   type InitiatorTaskCard,
   initiatorTaskCardSchema,
+  type OperatorTaskCard,
+  operatorTaskCardSchema,
   recipientListSchema,
 } from '@obmen/contracts';
 import { createDatabase, type Database } from '../../src/db/database.js';
+import { emulatorConsole, type EmulatorOperation } from './emulator-console.js';
 import { http } from './http.js';
 import { type RunningEntrypoint, startEntrypoint } from './run-entrypoint.js';
 import { DEMO_LOGINS, signIn } from './session.js';
@@ -50,13 +53,6 @@ export interface ExchangeStandOptions {
   executorUrl?: string;
 }
 
-/** Операция на пульте эмулятора. */
-export interface EmulatorOperation {
-  operationKey: string;
-  state: string;
-  executionCount: number;
-}
-
 /**
  * Стенд проверок уровня 3 (ADR-0022): API приложения и настоящий эмулятор в процессе проверки,
  * фоновые процессы — отдельными процессами ОС, чтобы их можно было убить посреди доставки.
@@ -64,7 +60,10 @@ export interface EmulatorOperation {
  */
 export interface ExchangeStand {
   api: TestApi;
-  /** БД приложения: журнал обмена в карточке оператора появится позже, пока проверки читают её. */
+  /**
+   * БД приложения — только для того, чего API ещё не отдаёт (журнал действий, сообщения без
+   * задания). Итог обмена проверки читают из карточек.
+   */
   db: Database;
   /** Адрес исполнителя — `EXECUTOR_URL` приложения. Порт эмулятора занят заранее, даже если он не запущен. */
   executorUrl: string;
@@ -80,11 +79,17 @@ export interface ExchangeStand {
   emulatorOperation(operationKey: string): Promise<EmulatorOperation | null>;
   /** Cookie сессии демо-инициатора. */
   initiator: string;
+  /** Cookie сессии демо-оператора. */
+  operator: string;
   /** Создаёт задание от демо-инициатора: у каждого задания свой получатель или сумма. */
   createTask(overrides?: Partial<CreateTaskRequest>): Promise<InitiatorTaskCard>;
   card(number: number): Promise<InitiatorTaskCard>;
+  /** Карточка оператора: техническое состояние, расписание и журнал обмена. */
+  operatorCard(number: number): Promise<OperatorTaskCard>;
   /** Ключ операции задания: инициатор его не видит, проверке он нужен для пульта эмулятора. */
   operationKey(number: number): Promise<string>;
+  /** Сообщение исполнителя так, как его шлёт исполнитель: JSON с его токеном. Ждёт `204`. */
+  sendMessage(message: object): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -159,6 +164,13 @@ export async function startExchangeStand(
     await Promise.all(Array.from({ length: options.workers ?? 2 }, () => startWorker()));
 
     const initiator = await signIn(api.app, DEMO_LOGINS.initiator);
+    const operator = await signIn(api.app, DEMO_LOGINS.operator);
+    const operatorCard = async (number: number) => {
+      const response = await http(api.app)
+        .get(`/api/operator/tasks/${number}`)
+        .set('Cookie', operator);
+      return operatorTaskCardSchema.parse(response.body);
+    };
     const list = await http(api.app).get('/api/recipients').set('Cookie', initiator);
     const recipients = recipientListSchema.parse(list.body).items.map((item) => item.id);
     let created = 0;
@@ -172,13 +184,9 @@ export async function startExchangeStand(
       startWorker,
       startEmulator: startEmulatorNow,
       stopEmulator,
-      async emulatorOperation(operationKey) {
-        const response = await fetch(`${executorUrl}/console/api/operations/${operationKey}`);
-        if (response.status === 404) return null;
-        if (!response.ok) throw new Error(`Пульт эмулятора ответил ${response.status}`);
-        return (await response.json()) as EmulatorOperation;
-      },
+      emulatorOperation: (operationKey) => emulatorConsole(executorUrl).operation(operationKey),
       initiator,
+      operator,
       async createTask(overrides = {}) {
         const n = created++;
         const body: CreateTaskRequest = {
@@ -206,13 +214,21 @@ export async function startExchangeStand(
           .set('Cookie', initiator);
         return initiatorTaskCardSchema.parse(response.body);
       },
+      operatorCard,
       async operationKey(number) {
-        const row = await db
-          .selectFrom('tasks')
-          .select('operation_key')
-          .where('number', '=', number)
-          .executeTakeFirstOrThrow();
-        return row.operation_key;
+        return (await operatorCard(number)).operationKey;
+      },
+      async sendMessage(message) {
+        const response = await http(api.app)
+          .post('/api/executor/messages')
+          .set('Authorization', `Bearer ${EXECUTOR_TOKEN}`)
+          .set('Content-Type', 'application/json')
+          .send(JSON.stringify(message));
+        if (response.status !== 204) {
+          throw new Error(
+            `Сообщение не принято: ${response.status} ${JSON.stringify(response.body)}`,
+          );
+        }
       },
       async close() {
         for (const release of resources.reverse()) await release();

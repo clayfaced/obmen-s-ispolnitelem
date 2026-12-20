@@ -1,4 +1,4 @@
-import { Controller, Get, Param } from '@nestjs/common';
+import { Controller, Get } from '@nestjs/common';
 import {
   type InitiatorList,
   type OperatorTaskCard,
@@ -10,11 +10,11 @@ import { ForRole } from '../auth/access.js';
 import { ZodQuery } from '../http/zod-validation.pipe.js';
 import { OperatorTaskCardService } from './operator-task-card.service.js';
 import { OperatorTaskListService } from './operator-task-list.service.js';
-import { parseTaskNumber } from './task-number.js';
+import { TaskNumberParam } from './task-number.js';
 
 /**
  * Задания для оператора: «Все задания» и карточка. Содержание только для чтения (ADR-0002);
- * инициатор получает `403`. Действия над заданием добавляет волна 2.
+ * инициатор получает `403`.
  */
 @Controller('operator/tasks')
 @ForRole('operator')
@@ -34,8 +34,8 @@ export class OperatorTasksController {
 
   /** Карточка задания с журналом обмена; несуществующее — `404`. */
   @Get(':number')
-  card(@Param('number') number: string): Promise<OperatorTaskCard> {
-    return this.cards.card(parseTaskNumber(number));
+  card(@TaskNumberParam() number: number): Promise<OperatorTaskCard> {
+    return this.cards.card(number);
   }
 }
 

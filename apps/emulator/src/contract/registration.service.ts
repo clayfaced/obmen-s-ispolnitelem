@@ -3,7 +3,11 @@ import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
 import type { AttemptOutcome } from '../db/schema.js';
 import { enqueueMessages, messageAbout } from '../messages/outgoing-messages.js';
-import { type OperationStateView, toOperationState } from '../operations/operation-view.js';
+import {
+  type OperationRow,
+  type OperationStateView,
+  toOperationState,
+} from '../operations/operation-view.js';
 import { checkPayout } from '../operations/rules.js';
 import { RulesService } from '../operations/rules.service.js';
 import type { AttemptRequest } from './attempt-request.js';
@@ -34,17 +38,37 @@ export class RegistrationService {
     const journal = { operationKey, attempt, now };
     const expiresAt = new Date(attempt.expiresAt);
 
-    // Срок действия проверяется по часам эмулятора. Просроченная попытка операцию не регистрирует.
-    if (expiresAt.getTime() <= now.getTime()) {
-      await this.db
-        .insertInto('received_attempts')
-        .values(journalRow(journal, 'attempt_expired'))
-        .execute();
-      this.log(journal, 'attempt_expired');
-      return { outcome: 'attempt_expired' };
-    }
-
     const { response, outcome } = await this.db.transaction().execute(async (trx) => {
+      const answer = async (row: OperationRow, outcome: AttemptOutcome) => {
+        await trx.insertInto('received_attempts').values(journalRow(journal, outcome)).execute();
+        const response: AttemptResponse = {
+          outcome: row.state === 'rejected' ? 'rejected' : 'receipt',
+          operation: toOperationState(row),
+        };
+        return { response, outcome };
+      };
+      const knownOperation = () =>
+        trx
+          .selectFrom('operations')
+          .selectAll()
+          .where('operation_key', '=', operationKey)
+          .executeTakeFirst();
+
+      // Повтор с известным ключом получает известное состояние раньше проверки срока: операция
+      // уже зарегистрирована, срок новой попытки этого не меняет.
+      const known = await knownOperation();
+      if (known) return answer(known, 'known_state');
+
+      // Срок действия проверяется по часам эмулятора. Просроченная попытка операцию не регистрирует.
+      if (expiresAt.getTime() <= now.getTime()) {
+        await trx
+          .insertInto('received_attempts')
+          .values(journalRow(journal, 'attempt_expired'))
+          .execute();
+        const expired: AttemptResponse = { outcome: 'attempt_expired' };
+        return { response: expired, outcome: 'attempt_expired' as const };
+      }
+
       const rules = await this.rules.read(trx);
       const rejection = checkPayout(
         {
@@ -70,31 +94,15 @@ export class RegistrationService {
           rejection_message: rejection?.message ?? null,
           last_message_number: 1,
         })
-        // Ключ операции регистрируется не более одного раза: повтор получает известное состояние.
+        // Ключ операции регистрируется не более одного раза: одновременный повтор получает
+        // известное состояние.
         .onConflict((oc) => oc.column('operation_key').doNothing())
         .returningAll()
         .executeTakeFirst();
+      if (!inserted) return answer((await knownOperation())!, 'known_state');
 
-      let outcome: AttemptOutcome;
-      let row;
-      if (inserted) {
-        row = inserted;
-        outcome = rejection ? 'rejected' : 'registered';
-        await enqueueMessages(trx, [messageAbout(row)], now);
-      } else {
-        row = await trx
-          .selectFrom('operations')
-          .selectAll()
-          .where('operation_key', '=', operationKey)
-          .executeTakeFirstOrThrow();
-        outcome = 'known_state';
-      }
-      await trx.insertInto('received_attempts').values(journalRow(journal, outcome)).execute();
-      const response: AttemptResponse = {
-        outcome: row.state === 'rejected' ? 'rejected' : 'receipt',
-        operation: toOperationState(row),
-      };
-      return { response, outcome };
+      await enqueueMessages(trx, [messageAbout(inserted)], now);
+      return answer(inserted, rejection ? 'rejected' : 'registered');
     });
     this.log(journal, outcome);
     return response;

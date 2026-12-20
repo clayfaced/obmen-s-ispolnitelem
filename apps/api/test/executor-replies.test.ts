@@ -58,13 +58,23 @@ describe('Ответы исполнителя вне обычного пути',
     }
   }
 
-  function attempts(taskNumber: number) {
-    return stand.db
-      .selectFrom('attempts')
-      .select(['attempt_number', 'outcome', 'failure_detail'])
-      .where('task_number', '=', taskNumber)
-      .orderBy('attempt_number')
-      .execute();
+  /** Журнал обмена задания из карточки оператора. */
+  async function journal(taskNumber: number) {
+    return (await stand.operatorCard(taskNumber)).journal;
+  }
+
+  async function attemptEntries(taskNumber: number) {
+    return (await journal(taskNumber)).flatMap((entry) =>
+      entry.type === 'attempt' ? [entry] : [],
+    );
+  }
+
+  async function attempts(taskNumber: number) {
+    return (await attemptEntries(taskNumber)).map((entry) => ({
+      attempt_number: entry.attemptNumber,
+      outcome: entry.outcome,
+      failure_detail: entry.failureDetail,
+    }));
   }
 
   async function waitForStatus(taskNumber: number, status: string) {
@@ -139,22 +149,15 @@ describe('Ответы исполнителя вне обычного пути',
 
       await waitForStatus(task.number, 'accepted');
 
-      expect((await attempts(task.number)).map((attempt) => attempt.outcome)).toEqual([
-        'unparsed',
-        'receipt',
-      ]);
-      const unparsed = await stand.db
-        .selectFrom('executor_messages')
-        .select(['source', 'body', 'operation_key', 'parse_result'])
-        .where('task_number', '=', task.number)
-        .execute();
-      expect(unparsed).toEqual([
-        {
-          source: 'attempt_response',
-          body: raw,
-          operation_key: task.key,
-          parse_result: 'unparsed',
-        },
+      // Неразобранный ответ виден в строке своей попытки как пришёл.
+      expect(
+        (await attemptEntries(task.number)).map((attempt) => [
+          attempt.outcome,
+          attempt.unparsedResponse,
+        ]),
+      ).toEqual([
+        ['unparsed', raw],
+        ['receipt', null],
       ]);
     },
   );
@@ -193,12 +196,8 @@ describe('Ответы исполнителя вне обычного пути',
     // Барьер вместо паузы наугад. Автоповтор, если бы он был, наступил бы через паузу после
     // ошибки формата. Контрольное задание создаётся позже этого срока, а фоновый процесс берёт
     // задания по возрастанию срока: когда контрольное принято, повтор уже был бы взят и записан.
-    const failed = await stand.db
-      .selectFrom('attempts')
-      .select('outcome_at')
-      .where('task_number', '=', task.number)
-      .executeTakeFirstOrThrow();
-    await sleepUntil(failed.outcome_at!.getTime() + RETRY_PAUSE_SECONDS * 1_000 + 100);
+    const [failed] = await attemptEntries(task.number);
+    await sleepUntil(Date.parse(failed!.outcomeAt!) + RETRY_PAUSE_SECONDS * 1_000 + 100);
     const control = await newTask(onAttempt((request) => receipt(request.operationKey)));
     await waitForStatus(control.number, 'accepted');
 
@@ -222,21 +221,21 @@ describe('Ответы исполнителя вне обычного пути',
     const done = await waitForStatus(task.number, 'done');
 
     expect(done.result?.paymentDocument).toBe('ПП-000123');
-    const queries = await stand.db
-      .selectFrom('status_queries')
-      .select(['initiated_by', 'outcome'])
-      .where('task_number', '=', task.number)
-      .orderBy('started_at')
-      .execute();
+    // Неразобранный ответ виден в строке своего запроса состояния как пришёл.
+    const queries = (await journal(task.number)).flatMap((entry) =>
+      entry.type === 'status_query'
+        ? [
+            {
+              initiatedBy: entry.initiatedBy,
+              outcome: entry.outcome,
+              unparsed: entry.unparsedResponse,
+            },
+          ]
+        : [],
+    );
     expect(queries).toEqual([
-      { initiated_by: 'system', outcome: 'unparsed' },
-      { initiated_by: 'system', outcome: 'info_received' },
+      { initiatedBy: 'system', outcome: 'unparsed', unparsed: '{"state":' },
+      { initiatedBy: 'system', outcome: 'info_received', unparsed: null },
     ]);
-    const unparsed = await stand.db
-      .selectFrom('executor_messages')
-      .select(['source', 'body'])
-      .where('task_number', '=', task.number)
-      .execute();
-    expect(unparsed).toEqual([{ source: 'status_query_response', body: '{"state":' }]);
   });
 });

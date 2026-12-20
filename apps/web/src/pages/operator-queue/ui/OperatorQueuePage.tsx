@@ -5,18 +5,19 @@ import { Link } from 'react-router';
 import { TaskStatusBadge } from '@/entities/task';
 import { operatorCountersQuery } from '@/shared/api';
 import { operatorTaskPath } from '@/shared/config/routes';
-import { formatAmount, formatDateTime, formatMoment, formatTaskNumber } from '@/shared/lib/format';
-import { cn } from '@/shared/lib/utils';
+import { formatAmount, formatTaskNumber } from '@/shared/lib/format';
+import { cn } from 'cn';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Badge } from '@/shared/ui/badge';
-import { Button } from '@/shared/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/shared/ui/empty';
+import { Moment } from '@/shared/ui/moment';
 import { Skeleton } from '@/shared/ui/skeleton';
+import { StaleDataNotice } from '@/shared/ui/stale-data-notice';
 import { operatorQueueQuery } from '../api/operator-queue';
 
 /**
  * «Очередь оператора» — стартовая страница оператора: задания по причинам, внутри группы
- * самые старые сверху (ADR-0016). Показаны только непустые группы. Опрос раз в 5 с.
+ * самые старые сверху (ADR-0016). Показаны только непустые группы.
  */
 export function OperatorQueuePage() {
   const queue = useQuery(operatorQueueQuery);
@@ -34,17 +35,13 @@ export function OperatorQueuePage() {
             Неразобранные сообщения: {unparsed}
           </Badge>
         )}
+        {queue.isRefetchError && (
+          <StaleDataNotice error={queue.error} updatedAt={queue.dataUpdatedAt} />
+        )}
       </div>
 
-      {queue.isError && (
-        <ApiErrorAlert
-          error={queue.error}
-          action={
-            <Button size="sm" variant="outline" onClick={() => void queue.refetch()}>
-              Повторить
-            </Button>
-          }
-        />
+      {queue.isLoadingError && (
+        <ApiErrorAlert error={queue.error} onRetry={() => void queue.refetch()} />
       )}
 
       {queue.isPending && <QueueSkeleton />}
@@ -98,8 +95,8 @@ function QueueGroupSection({ group, now }: { group: QueueGroup; now: number }) {
 }
 
 /** Строка элемента: номер, получатель и записи, статус, сумма, с какого момента в причине. */
-const ROW =
-  'grid grid-cols-[5rem_1fr_auto] items-center gap-x-4 px-4 py-3 text-sm sm:grid-cols-[5rem_1fr_13rem_8rem_7rem]';
+const QUEUE_ROW_GRID =
+  'grid grid-cols-[5rem_1fr_auto] items-center gap-x-4 px-4 py-3 text-sm sm:grid-cols-[5rem_1fr_13rem_8rem_10rem]';
 
 /**
  * Элемент группы ведёт в карточку задания. Расхождение по операции, которой у нас нет,
@@ -128,16 +125,13 @@ function QueueItemRow({ item, now }: { item: QueueItem; now: number }) {
   );
   const since = (
     <span className="text-right whitespace-nowrap text-muted-foreground">
-      с{' '}
-      <time dateTime={item.since} title={formatDateTime(item.since)}>
-        {formatMoment(item.since, new Date(now))}
-      </time>
+      <Moment since={item.since} now={new Date(now)} />
     </span>
   );
 
   if (task === null) {
     return (
-      <div className={ROW}>
+      <div className={QUEUE_ROW_GRID}>
         <span className="text-xs whitespace-nowrap text-muted-foreground">нет задания</span>
         {details}
         <span className="hidden sm:block" />
@@ -151,14 +145,14 @@ function QueueItemRow({ item, now }: { item: QueueItem; now: number }) {
     <Link
       to={operatorTaskPath(task.number)}
       className={cn(
-        ROW,
+        QUEUE_ROW_GRID,
         'transition-colors outline-none hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50',
       )}
     >
       <span className="font-medium">{formatTaskNumber(task.number)}</span>
       {details}
       <span className="hidden sm:block">
-        <TaskStatusBadge status={task.status} label={task.statusLabel} />
+        <TaskStatusBadge status={task.status} />
       </span>
       <span className="hidden text-right tabular-nums sm:block">
         {formatAmount(task.amountKopecks)}

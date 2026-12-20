@@ -5,10 +5,10 @@ import { operatorTaskPath } from '@/shared/config/routes';
 import {
   formatAmount,
   formatDateTime,
-  formatMoment,
   formatShortDateTime,
   formatTaskNumber,
 } from '@/shared/lib/format';
+import { Moment } from '@/shared/ui/moment';
 import { createServerColumnHelper } from '@/shared/ui/server-table';
 
 const column = createServerColumnHelper<OperatorTaskListItem>();
@@ -69,12 +69,9 @@ export const operatorTasksColumns = column.columns([
       const task = row.original;
       return (
         <span className="flex flex-col items-start gap-1">
-          <TaskStatusBadge status={task.status} label={task.statusLabel} />
+          <TaskStatusBadge status={task.status} />
           <span className="text-xs whitespace-normal text-muted-foreground">
-            {task.techStateLabel} ·{' '}
-            <time dateTime={task.techStateSince} title={formatDateTime(task.techStateSince)}>
-              с {formatMoment(task.techStateSince)}
-            </time>
+            {task.techStateLabel} · <Moment since={task.techStateSince} />
           </span>
         </span>
       );

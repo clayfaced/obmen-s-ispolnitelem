@@ -2,14 +2,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
 import { UNTIL } from './support/wait.js';
 
-/** Сообщение исполнителя на пульте эмулятора: сколько раз отправлено и когда доставлено. */
-interface EmulatorMessage {
-  messageNumber: number;
-  kind: string;
-  sendCount: number;
-  deliveredAt: string | null;
-}
-
 /**
  * Уровень 3 (ADR-0022): приложение, два фоновых процесса и настоящий эмулятор. Первый запрос
  * состояния отодвинут на 10 минут: задание может дойти до «Выполнено» только входящим сообщением.
@@ -39,40 +31,26 @@ describe('Входящие сообщения исполнителя на сте
     expect(operation).toMatchObject({ state: 'executed', executionCount: 1 });
     // Сообщения одной операции эмулятор шлёт без порядка (ADR-0006): если результат применён
     // раньше любой квитанции, квитанция устарела и строки о ней в хронологии нет.
-    const receiptApplied = await stand.db
-      .selectFrom('executor_info')
-      .select('id')
-      .where('task_number', '=', created.number)
-      .where('kind', '=', 'receipt')
-      .where('verdict', '=', 'applied')
-      .execute();
+    const { journal } = await stand.operatorCard(created.number);
+    const applied = journal.flatMap((entry) =>
+      entry.type === 'info' && entry.verdict === 'applied'
+        ? [{ source: entry.source, kind: entry.kind, seq: entry.seq }]
+        : [],
+    );
     expect(done.timeline.map((entry) => entry.text[0])).toEqual([
       'Задание создано',
-      ...(receiptApplied.length > 0 ? ['Исполнитель принял задание'] : []),
-      `Выплата произведена: платёжный документ ${done.result?.paymentDocument}, исполнено в `,
+      ...(applied.some((info) => info.kind === 'receipt') ? ['Исполнитель принял задание'] : []),
+      `Выплата произведена: платёжный документ ${done.result?.paymentDocument}, исполнено `,
     ]);
 
     // Запроса состояния не было: результат применён из сообщения исполнителя.
-    const queries = await stand.db
-      .selectFrom('status_queries')
-      .select('id')
-      .where('task_number', '=', created.number)
-      .execute();
-    expect(queries).toEqual([]);
-    const applied = await stand.db
-      .selectFrom('executor_info')
-      .select(['source', 'kind', 'seq'])
-      .where('task_number', '=', created.number)
-      .where('verdict', '=', 'applied')
-      .orderBy('id')
-      .execute();
+    expect(journal.filter((entry) => entry.type === 'status_query')).toEqual([]);
     expect(applied.at(-1)).toEqual({ source: 'message', kind: 'result', seq: 2 });
 
     // Квитанция и результат доставлены с первой отправки: приложение ответило 2xx. Отметку
     // о доставке эмулятор ставит после ответа, поэтому её ждём.
     await vi.waitFor(async () => {
-      const response = await fetch(`${stand.executorUrl}/console/api/operations/${key}`);
-      const { messages } = (await response.json()) as { messages: EmulatorMessage[] };
+      const { messages } = (await stand.emulatorOperation(key))!;
       expect(
         messages.map(({ messageNumber, kind, sendCount, deliveredAt }) => ({
           messageNumber,

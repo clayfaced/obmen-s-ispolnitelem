@@ -1,15 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import {
-  apiErrorSchema,
-  type InitiatorTaskCard,
-  initiatorTaskCardSchema,
-  recipientListSchema,
-} from '@obmen/contracts';
+import { apiErrorSchema } from '@obmen/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createDatabase, type Database } from '../src/db/database.js';
+import type { Database } from '../src/db/database.js';
+import { type ExchangeStand, startExchangeStand } from './support/exchange-stand.js';
 import { http } from './support/http.js';
-import { DEMO_LOGINS, signIn } from './support/session.js';
-import { startTestApi, type TestApi } from './support/test-api.js';
 
 /** Токен исполнителя из `testSettings`. */
 const EXECUTOR_TOKEN = 'test-executor-token';
@@ -21,58 +15,33 @@ interface SendOptions {
 
 /**
  * Уровень 2: входящие сообщения исполнителя (ADR-0006, ADR-0018) на настоящем PostgreSQL.
- * Фонового процесса нет: задание движется только сообщениями. Итог виден в карточке инициатора;
- * исходный вид сообщений и вердикты сведений проверки читают из БД, пока нет карточки оператора
- * и экрана неразобранных сообщений.
+ * Фонового процесса нет: задание движется только сообщениями. Итог виден в карточке инициатора,
+ * вердикты сведений, записи очереди и неразобранные сообщения задания — в карточке оператора.
+ * Из БД проверки читают только то, чего API ещё не отдаёт: журнал действий и сообщения без
+ * задания (экраны «Журнал действий» и «Неразобранные сообщения»).
  */
 describe('Входящие сообщения исполнителя', () => {
-  let api: TestApi;
+  let stand: ExchangeStand;
   let db: Database;
-  let initiator: string;
-  let recipients: number[];
-  let created = 0;
 
   beforeAll(async () => {
-    api = await startTestApi();
-    db = createDatabase(api.databaseUrl);
-    initiator = await signIn(api.app, DEMO_LOGINS.initiator);
-    const list = await http(api.app).get('/api/recipients').set('Cookie', initiator);
-    recipients = recipientListSchema.parse(list.body).items.map((item) => item.id);
+    // Исполнителя по этому адресу нет, и фоновых процессов нет: задание никто не отправляет.
+    stand = await startExchangeStand({ workers: 0, executorUrl: 'http://127.0.0.1:9' });
+    db = stand.db;
   });
 
   afterAll(async () => {
-    await db?.destroy();
-    await api?.close();
+    await stand?.close();
   });
 
   /** Новое задание инициатора и его ключ операции (инициатор ключа не видит, исполнитель знает). */
   async function newTask() {
-    const n = created++;
-    const response = await http(api.app)
-      .post('/api/initiator/tasks')
-      .set('Cookie', initiator)
-      .send({
-        submissionKey: randomUUID(),
-        recipientId: recipients[n % recipients.length],
-        amountKopecks: 2_000_00 + n,
-        purpose: `Оплата по счёту № ${n + 1}`,
-      });
-    expect(response.status).toBe(201);
-    const number = initiatorTaskCardSchema.parse(response.body).number;
-    const row = await db
-      .selectFrom('tasks')
-      .select('operation_key')
-      .where('number', '=', number)
-      .executeTakeFirstOrThrow();
-    return { number, key: row.operation_key };
+    const { number } = await stand.createTask();
+    return { number, key: await stand.operationKey(number) };
   }
 
-  async function card(number: number): Promise<InitiatorTaskCard> {
-    const response = await http(api.app)
-      .get(`/api/initiator/tasks/${number}`)
-      .set('Cookie', initiator);
-    return initiatorTaskCardSchema.parse(response.body);
-  }
+  const card = (number: number) => stand.card(number);
+  const operatorCard = (number: number) => stand.operatorCard(number);
 
   /**
    * Сообщение так, как его шлёт исполнитель: тело — строкой, как пришло бы по сети.
@@ -82,7 +51,9 @@ describe('Входящие сообщения исполнителя', () => {
     body: string,
     { token = EXECUTOR_TOKEN, contentType = 'application/json' }: SendOptions = {},
   ) {
-    const request = http(api.app).post('/api/executor/messages').set('Content-Type', contentType);
+    const request = http(stand.api.app)
+      .post('/api/executor/messages')
+      .set('Content-Type', contentType);
     if (token !== null) request.set('Authorization', `Bearer ${token}`);
     return request.send(body);
   }
@@ -108,17 +79,22 @@ describe('Входящие сообщения исполнителя', () => {
     });
 
   /** Сведения из сообщений по заданию с вердиктами — журнал обмена карточки оператора. */
-  function messageInfo(taskNumber: number) {
-    return db
-      .selectFrom('executor_info')
-      .select(['kind', 'seq', 'verdict'])
-      .where('task_number', '=', taskNumber)
-      .where('source', '=', 'message')
-      .orderBy('id')
-      .execute();
+  async function messageInfo(taskNumber: number) {
+    return (await operatorCard(taskNumber)).journal.flatMap((entry) =>
+      entry.type === 'info' && entry.source === 'message'
+        ? [{ kind: entry.kind, seq: entry.seq, verdict: entry.verdict }]
+        : [],
+    );
   }
 
-  /** Записи журнала действий о сообщениях по заданию. */
+  /** Неразобранные сообщения задания — журнал обмена карточки оператора. */
+  async function unparsedMessages(taskNumber: number) {
+    return (await operatorCard(taskNumber)).journal.flatMap((entry) =>
+      entry.type === 'message' ? [{ body: entry.body, parseResult: entry.parseResult }] : [],
+    );
+  }
+
+  /** Записи журнала действий о сообщениях по заданию: журнал действий API ещё не отдаёт. */
   async function messageJournal(taskNumber: number) {
     const rows = await db
       .selectFrom('audit_log')
@@ -131,6 +107,7 @@ describe('Входящие сообщения исполнителя', () => {
     return rows.map((row) => row.summary);
   }
 
+  /** Все сохранённые сообщения, и без задания тоже: списка неразобранных API ещё не отдаёт. */
   function storedMessages() {
     return db
       .selectFrom('executor_messages')
@@ -185,7 +162,7 @@ describe('Входящие сообщения исполнителя', () => {
       ['Задание создано'],
       ['Исполнитель принял задание'],
       [
-        'Выплата произведена: платёжный документ ПП-7001, исполнено в ',
+        'Выплата произведена: платёжный документ ПП-7001, исполнено ',
         { at: '2026-12-19T10:00:10.000Z' },
       ],
     ]);
@@ -249,12 +226,9 @@ describe('Входящие сообщения исполнителя', () => {
     expect(after.status).toBe('done');
     expect(after.result).toEqual(before.result);
     expect(after.timeline).toEqual(before.timeline);
-    const queue = await db
-      .selectFrom('queue_records')
-      .select(['kind', 'resolved_at'])
-      .where('task_number', '=', number)
-      .execute();
-    expect(queue).toEqual([{ kind: 'contradiction', resolved_at: null }]);
+    expect((await operatorCard(number)).queueRecords.map((record) => record.kind)).toEqual([
+      'contradiction',
+    ]);
     expect((await messageJournal(number)).at(-1)).toBe('Сообщение № 3: отказ — противоречие');
   });
 
@@ -311,7 +285,7 @@ describe('Входящие сообщения исполнителя', () => {
   ];
 
   it.each(garbage)(
-    'мусор ($name) — 204, сохранён в исходном виде как «не разобрано», задание не меняется',
+    'неразобранное ($name) — 204, сохранено в исходном виде как «не разобрано», задание не меняется',
     async ({ body: template, contentType, keyFound }) => {
       const { number, key } = await newTask();
       const body = template.replace('{key}', key);
@@ -320,19 +294,40 @@ describe('Входящие сообщения исполнителя', () => {
       const response = await send(body, { contentType });
 
       expect(response.status).toBe(204);
-      expect((await storedMessages()).at(-1)).toEqual({
-        body,
-        operation_key: keyFound ? key : null,
-        task_number: keyFound ? number : null,
-        parse_result: 'unparsed',
-      });
       expect(await card(number)).toEqual(before);
       expect(await messageInfo(number)).toEqual([]);
       if (keyFound) {
+        expect(await unparsedMessages(number)).toEqual([{ body, parseResult: 'unparsed' }]);
         expect(await messageJournal(number)).toEqual(['Сообщение исполнителя: не разобрано']);
+      } else {
+        expect(await unparsedMessages(number)).toEqual([]);
+        expect((await storedMessages()).at(-1)).toEqual({
+          body,
+          operation_key: null,
+          task_number: null,
+          parse_result: 'unparsed',
+        });
       }
     },
   );
+
+  it('сообщение больше предела разбора — 204, сохранено усечённым с пометкой как «не разобрано», задание не меняется', async () => {
+    const { number, key } = await newTask();
+    const before = await card(number);
+    const head = `Квитанция по операции ${key}. `;
+    const body = head + 'x'.repeat(300 * 1024);
+
+    const response = await send(body, { contentType: 'text/plain' });
+
+    expect(response.status).toBe(204);
+    const messages = await unparsedMessages(number);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]?.parseResult).toBe('unparsed');
+    expect(messages[0]?.body.startsWith(head + 'xxx')).toBe(true);
+    expect(messages[0]?.body.length).toBeLessThan(body.length);
+    expect(messages[0]?.body).toMatch(/обрезано/);
+    expect(await card(number)).toEqual(before);
+  });
 
   it('незнакомый ключ операции — 204, сообщение сохранено с ключом и итогом «незнакомый ключ»', async () => {
     const key = randomUUID();

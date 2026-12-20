@@ -59,6 +59,17 @@ describe('Попытка: регистрация операции', () => {
     expect((await emulator.state(key)).status).toBe(404);
   });
 
+  it('просроченный повтор уже зарегистрированной операции возвращает известное состояние, а не «попытка просрочена»', async () => {
+    const key = randomUUID();
+    const first = await emulator.attempt(key, attemptBody({ attemptNumber: 1 }));
+    const expiresAt = new Date(Date.now() - 1_000).toISOString();
+
+    const repeat = await emulator.attempt(key, attemptBody({ attemptNumber: 2, expiresAt }));
+
+    expect(repeat.status).toBe(200);
+    expect(repeat.body).toEqual(first.body);
+  });
+
   it('заблокированный получатель — отказ, операция зарегистрирована отклонённой', async () => {
     const key = randomUUID();
 

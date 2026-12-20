@@ -38,6 +38,24 @@ export default defineConfig(
     rules: { '@typescript-eslint/consistent-type-imports': 'off' },
   },
   {
+    // Приложение и эмулятор не делят код (ADR-0018, ADR-0019): эмулятор нужен приложению только
+    // в проверках. Граница пакетов держится правилом, а не соглашением.
+    files: ['apps/api/src/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@obmen/emulator', '@obmen/emulator/*'],
+              message: 'Код приложения не импортирует эмулятор: он нужен только проверкам.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Миграции работают с `Kysely<any>`: схема на момент миграции не совпадает со сгенерированными типами.
     files: ['**/db/migrations/*.ts'],
     rules: { '@typescript-eslint/no-explicit-any': 'off' },

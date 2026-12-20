@@ -129,7 +129,7 @@ describe('доступность действий оператора (ADR-0016)'
     [
       'retry_now',
       'awaiting_result',
-      'Исполнитель уже принял задание: повторная отправка ничего не ускорит и ничего нового не скажет. Чтобы узнать исход, нажмите «Запросить состояние».',
+      'Исполнитель уже принял задание: ручной повтор ничего не ускорит и ничего нового не скажет. Чтобы узнать исход, нажмите «Запросить состояние».',
     ],
     ['retry_now', 'result_received', 'Результат уже получен — отправлять нечего.'],
     [
@@ -190,7 +190,8 @@ describe('«Повторить сейчас»', () => {
     const decision = act(samples.stopped_format_error, { kind: 'retry_now' }, at(30));
     expect(techStateOf(decision.task)).toBe('awaiting_attempt');
     expect(decision.task.nextActionAt).toEqual(at(30));
-    expect(decision.task.techStateSince).toEqual(at(30));
+    // «Ждёт попытки» — с создания, а не с ручного повтора (ADR-0016).
+    expect(decision.task.techStateSince).toEqual(at(0));
     expect(decision.versionChanged).toBe(true);
     expect(startAttempt(decision.task, ctx(at(30))).trigger).toBe('retry_now');
   });
@@ -233,6 +234,20 @@ describe('«Повторить сейчас»', () => {
     ).task;
     expect(outcome.nextActionAt).toEqual(at(0.5));
     expect(startAttempt(outcome, ctx(at(0.5))).trigger).toBe('retry_now');
+  });
+
+  it('пока попытка в пути, а она кончилась ошибкой формата: нажатие не теряется, следующая попытка сейчас (ADR-0020)', () => {
+    const start = startAttempt(fresh(), ctx(at(0)));
+    const requested = act(start.task, { kind: 'retry_now' }, at(0.2)).task;
+
+    const decision = applyAttemptOutcome(
+      requested,
+      { outcome: { kind: 'format_error' }, received: [] },
+      ctx(at(0.5)),
+    );
+    expect(techStateOf(decision.task)).toBe('awaiting_attempt');
+    expect(decision.task.nextActionAt).toEqual(at(0.5));
+    expect(startAttempt(decision.task, ctx(at(0.5))).trigger).toBe('retry_now');
   });
 });
 

@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import {
   type BeforeApplicationShutdown,
   Inject,
@@ -61,22 +62,23 @@ export class DeliveryLoop
 
   private async runLoop(): Promise<void> {
     while (!this.stopping) {
-      await this.tick();
+      if (await this.tick()) await this.markAlive();
       await this.pause(this.settings.worker.pollIntervalMs);
     }
   }
 
-  private async tick(): Promise<void> {
+  /** Один цикл; false — задания взять не удалось (например, БД недоступна). */
+  private async tick(): Promise<boolean> {
     const { batchSize, concurrency } = this.settings.worker;
     const free = concurrency - this.running.size;
-    if (free <= 0) return;
+    if (free <= 0) return true;
 
     let exchanges: Exchange[];
     try {
       exchanges = await this.delivery.capture(Math.min(batchSize, free));
     } catch (error) {
       this.logger.error({ err: error }, 'Не удалось взять задания');
-      return;
+      return false;
     }
     for (const exchange of exchanges) {
       const run: Promise<void> = this.delivery
@@ -89,6 +91,18 @@ export class DeliveryLoop
         })
         .finally(() => this.running.delete(run));
       this.running.add(run);
+    }
+    return true;
+  }
+
+  /** Проверка живости в compose: время последнего удачного цикла в файле. */
+  private async markAlive(): Promise<void> {
+    const file = this.settings.worker.heartbeatFile;
+    if (file === null) return;
+    try {
+      await writeFile(file, new Date().toISOString());
+    } catch (error) {
+      this.logger.error({ err: error, file }, 'Не удалось отметить проверку живости');
     }
   }
 

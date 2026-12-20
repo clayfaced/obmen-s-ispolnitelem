@@ -1,5 +1,11 @@
 import type { RuleContext } from './decision.js';
-import { STATUS_LABELS, type Status, type TaskRules, type TextPart } from './model.js';
+import {
+  STATUS_LABELS,
+  type Status,
+  type TaskRules,
+  type TextMoment,
+  type TextPart,
+} from './model.js';
 import { stateReasons } from './reasons.js';
 import { statusOf, techStateOf } from './status.js';
 
@@ -20,9 +26,12 @@ export interface InitiatorViewContext extends RuleContext {
   replacedByNumber: number | null;
 }
 
-/** Собирает текст из частей; `formatTime` превращает момент в строку, например «12:03». */
-export function renderText(parts: readonly TextPart[], formatTime: (at: Date) => string): string {
-  return parts.map((part) => (typeof part === 'string' ? part : formatTime(part.at))).join('');
+/** Собирает текст из частей; `formatMoment` превращает момент в слова, например «в 12:03». */
+export function renderText(
+  parts: readonly TextPart[],
+  formatMoment: (moment: TextMoment) => string,
+): string {
+  return parts.map((part) => (typeof part === 'string' ? part : formatMoment(part))).join('');
 }
 
 function explain(
@@ -41,8 +50,8 @@ function explain(
         return {
           actionRequired: false,
           text: [
-            'Исполнитель недоступен с ',
-            { at: task.failingSince },
+            'Исполнитель недоступен ',
+            { since: task.failingSince },
             ', повторяем автоматически.' +
               (reasons.includes('slow_delivery') ? ' Оператор в курсе.' : ''),
           ],
@@ -62,7 +71,7 @@ function explain(
       return {
         actionRequired: false,
         text: [
-          `Выплата произведена: платёжный документ ${task.paymentDocument}, исполнено в `,
+          `Выплата произведена: платёжный документ ${task.paymentDocument}, исполнено `,
           ...(task.executedAt ? [{ at: task.executedAt }] : []),
           '.' +
             (task.everClosed
@@ -87,7 +96,7 @@ function explain(
       return {
         actionRequired: false,
         text: [
-          'Закрыто оператором в ',
+          'Закрыто оператором ',
           ...(task.closedAt ? [{ at: task.closedAt }] : []),
           `, причина: «${task.closeReason}». Исполнитель не подтвердил исполнение. Если результат придёт позже, статус сменится на «Выполнено».` +
             (task.infoKind === 'receipt'

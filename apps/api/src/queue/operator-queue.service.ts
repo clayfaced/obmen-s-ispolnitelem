@@ -10,49 +10,23 @@ import { type ExpressionBuilder, sql, type Transaction } from 'kysely';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
 import type { DB } from '../db/schema.generated.js';
+import { recipientOf } from '../recipients/recipient-row.js';
 import {
+  addSeconds,
   QUEUE_REASON_LABELS,
   QUEUE_REASONS,
-  type QueueReason as RulesQueueReason,
+  STATE_REASON_RULES,
   STATE_REASONS,
-  type StateReason,
   STATUS_LABELS,
   TECH_STATE_LABELS,
-  type RuleThresholds,
-  type TechState,
 } from '../rules/index.js';
 import type { Settings } from '../settings/settings.js';
 import { SETTINGS } from '../settings/settings.module.js';
 
-// Причины ядра и контрактов — одни и те же значения: иначе ошибка компиляции.
-type SameValues<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
-const reasonsMatch: SameValues<RulesQueueReason, QueueReason> = true;
-void reasonsMatch;
-
-/** Техническое состояние, в котором задание попадает в причину (ADR-0016). */
-const TECH_STATE_OF_REASON: Record<StateReason, TechState> = {
-  slow_delivery: 'awaiting_attempt',
-  no_result: 'awaiting_result',
-  format_error: 'stopped_format_error',
-};
-
+/** Причина по техническому состоянию: у задания одно состояние, поэтому и причина одна. */
 const REASON_OF_TECH_STATE = new Map(
-  Object.entries(TECH_STATE_OF_REASON).map(([reason, state]) => [state, reason as StateReason]),
+  STATE_REASONS.map((reason) => [STATE_REASON_RULES[reason].techState, reason]),
 );
-
-/** Сколько секунд задание держится в техническом состоянии, прежде чем попасть в причину. */
-function thresholdSeconds(reason: StateReason, thresholds: RuleThresholds): number {
-  switch (reason) {
-    case 'slow_delivery':
-      return thresholds.slowDeliveryAfterSeconds;
-    case 'no_result':
-      return thresholds.noResultAfterSeconds;
-    case 'format_error':
-      return 0;
-  }
-}
-
-const addSeconds = (date: Date, seconds: number) => new Date(date.getTime() + seconds * 1000);
 
 type Trx = Transaction<DB>;
 type TasksScope = ExpressionBuilder<DB & { t: DB['tasks'] }, 't'>;
@@ -164,8 +138,9 @@ export class OperatorQueueService {
     const { thresholds } = this.settings;
     return eb.or(
       STATE_REASONS.map((reason) => {
-        const inState = eb('t.tech_state', '=', TECH_STATE_OF_REASON[reason]);
-        const seconds = thresholdSeconds(reason, thresholds);
+        const rule = STATE_REASON_RULES[reason];
+        const inState = eb('t.tech_state', '=', rule.techState);
+        const seconds = rule.afterSeconds(thresholds);
         return seconds === 0
           ? inState
           : eb.and([inState, eb('t.tech_state_since', '<=', addSeconds(now, -seconds))]);
@@ -217,12 +192,12 @@ export class OperatorQueueService {
       group.items.push({
         since: addSeconds(
           row.tech_state_since,
-          thresholdSeconds(reason, this.settings.thresholds),
+          STATE_REASON_RULES[reason].afterSeconds(this.settings.thresholds),
         ).toISOString(),
         operationKey: row.operation_key,
         task: {
           number: row.number,
-          recipient: { id: row.recipient_id, code: row.recipient_code, name: row.recipient_name },
+          recipient: recipientOf(row),
           amountKopecks: Number(row.amount_kopecks),
           status: row.status,
           statusLabel: STATUS_LABELS[row.status],

@@ -46,12 +46,15 @@ export const MAX_TASK_NUMBER = 2_147_483_647;
 
 const TASK_NUMBER_MESSAGE = 'Номер задания — целое число от 1';
 
-/** Номер задания в параметре адреса. */
-export const taskNumberParamSchema = z.coerce
-  .number({ error: TASK_NUMBER_MESSAGE })
-  .int(TASK_NUMBER_MESSAGE)
-  .min(1, TASK_NUMBER_MESSAGE)
-  .max(MAX_TASK_NUMBER, 'Такого номера задания нет');
+/**
+ * Номер задания строкой — в адресе карточки, в параметре списка и в строке поиска: десятичные
+ * цифры, от 1 до {@link MAX_TASK_NUMBER}. Одно правило для сервера и интерфейса.
+ */
+export const taskNumberParamSchema = z
+  .string({ error: TASK_NUMBER_MESSAGE })
+  .regex(/^\d{1,10}$/, TASK_NUMBER_MESSAGE)
+  .transform(Number)
+  .pipe(z.number().min(1, TASK_NUMBER_MESSAGE).max(MAX_TASK_NUMBER, 'Такого номера задания нет'));
 
 /** Человек в ответах: инициатор задания, оператор, автор записи журнала. */
 export const personSchema = z.object({
@@ -211,11 +214,14 @@ export const STATUS_QUERY_OUTCOMES = [
 /** Откуда пришли сведения исполнителя. */
 export const INFO_SOURCES = ['attempt', 'message', 'status_query', 'reconciliation'] as const;
 
-/** Вид сведений исполнителя. */
-export const INFO_KINDS = ['receipt', 'result', 'rejection'] as const;
+/**
+ * Вид сведений исполнителя: квитанция, результат или отказ. В ядре правил есть ещё вид
+ * последних применённых сведений с «нет» — это другой список.
+ */
+export const EXECUTOR_INFO_KINDS = ['receipt', 'result', 'rejection'] as const;
 
 /** Вердикт применения сведений (ADR-0006). */
-export const VERDICTS = ['applied', 'stale', 'duplicate', 'conflict'] as const;
+export const VERDICTS = ['applied', 'stale', 'duplicate', 'contradiction'] as const;
 
 /** Итог разбора сообщения, которое приложение не смогло применить. */
 export const UNPARSED_RESULTS = ['unparsed', 'unknown_key'] as const;
@@ -268,7 +274,7 @@ export const infoJournalEntrySchema = z.object({
   messageId: z.string().nullable(),
   /** Номер сообщения внутри операции. */
   seq: z.number().int(),
-  kind: z.enum(INFO_KINDS),
+  kind: z.enum(EXECUTOR_INFO_KINDS),
   kindLabel: z.string(),
   result: z.object({ paymentDocument: z.string(), executedAt: isoDateTimeSchema }).nullable(),
   rejection: z.object({ code: z.string(), text: z.string() }).nullable(),
@@ -326,7 +332,7 @@ export type JournalEntry = z.infer<typeof journalEntrySchema>;
 export const operatorTaskCardSchema = z.object({
   number: z.number().int(),
   operationKey: z.uuid(),
-  /** Версия карточки: действия волны 2 присылают её обратно (ADR-0013). */
+  /** Версия карточки: действия оператора присылают её обратно (ADR-0013). */
   version: z.number().int(),
   createdAt: isoDateTimeSchema,
   updatedAt: isoDateTimeSchema,

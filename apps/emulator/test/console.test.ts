@@ -78,7 +78,8 @@ describe('API пульта', () => {
       attempts: [
         expect.objectContaining({ attemptNumber: 1, outcome: 'registered' }) as unknown,
         expect.objectContaining({ attemptNumber: 2, outcome: 'known_state' }) as unknown,
-        expect.objectContaining({ attemptNumber: 3, outcome: 'attempt_expired' }) as unknown,
+        // Повтор известной операции получает известное состояние, даже просроченный.
+        expect.objectContaining({ attemptNumber: 3, outcome: 'known_state' }) as unknown,
       ],
     });
   });

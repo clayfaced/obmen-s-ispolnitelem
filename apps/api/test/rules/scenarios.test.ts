@@ -113,7 +113,7 @@ describe('сценарии логического прототипа', () => {
     w.create();
     w.execute('T1');
     w.reverse('T1');
-    expect(w.verdicts('T1').at(-1)).toEqual(['message', 'rejection', 'conflict']);
+    expect(w.verdicts('T1').at(-1)).toEqual(['message', 'rejection', 'contradiction']);
     expect(w.status('T1')).toBe('done');
     expect(w.reasons('T1')).toEqual(['contradiction']);
 

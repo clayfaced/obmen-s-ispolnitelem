@@ -12,8 +12,9 @@ import {
   type ExecutorInfo,
   type OperatorAction,
   type TaskRules,
+  type TextMoment,
 } from '../../src/rules/index.js';
-import { at, hhmm, rejection, receipt, result, THRESHOLDS } from './fixtures.js';
+import { at, hhmm, moment, rejection, receipt, result, THRESHOLDS } from './fixtures.js';
 
 const ctx = (now: Date) => ({ now, thresholds: THRESHOLDS, hasOpenQueueRecords: false });
 
@@ -42,13 +43,31 @@ function failingUntil(minutes: number): TaskRules {
 const view = (task: TaskRules, now: Date, replacedByNumber: number | null = null) =>
   initiatorView(task, { now, thresholds: THRESHOLDS, replacedByNumber });
 const text = (task: TaskRules, now: Date, replacedByNumber: number | null = null) =>
-  renderText(view(task, now, replacedByNumber).text, hhmm);
+  renderText(view(task, now, replacedByNumber).text, moment);
 
 describe('причины очереди, зависящие от времени (ADR-0016)', () => {
   it('«Долго не доставляется»: ждёт попытки дольше порога с создания, автоповторы не сбрасывают отсчёт', () => {
     expect(stateReasons(failingUntil(14), { now: at(14.9), thresholds: THRESHOLDS })).toEqual([]);
     expect(stateReasons(failingUntil(15), { now: at(15), thresholds: THRESHOLDS })).toEqual([
       { reason: 'slow_delivery', since: at(15) },
+    ]);
+  });
+
+  it('«Повторить сейчас» после ошибки формата не сбрасывает отсчёт «Долго не доставляется»: он идёт с создания или возобновления', () => {
+    const stopped = attempt(createTask(at(0)), at(10), { kind: 'format_error' });
+    const retried = act(stopped, { kind: 'retry_now' }, at(12));
+    expect(stateReasons(retried, { now: at(14.9), thresholds: THRESHOLDS })).toEqual([]);
+    expect(stateReasons(retried, { now: at(15), thresholds: THRESHOLDS })).toEqual([
+      { reason: 'slow_delivery', since: at(15) },
+    ]);
+
+    const closed = act(createTask(at(0)), { kind: 'consider_done', reason: 'Причина' }, at(5));
+    const resumed = act(closed, { kind: 'resume' }, at(20));
+    const stoppedAgain = attempt(resumed, at(21), { kind: 'format_error' });
+    const retriedAgain = act(stoppedAgain, { kind: 'retry_now' }, at(22));
+    expect(stateReasons(retriedAgain, { now: at(34.9), thresholds: THRESHOLDS })).toEqual([]);
+    expect(stateReasons(retriedAgain, { now: at(35), thresholds: THRESHOLDS })).toEqual([
+      { reason: 'slow_delivery', since: at(35) },
     ]);
   });
 
@@ -68,8 +87,8 @@ describe('причины очереди, зависящие от времени 
     expect(stateReasons(stopped, { now: at(40), thresholds: THRESHOLDS })).toEqual([
       { reason: 'format_error', since: at(3) },
     ]);
-    const retried = act(stopped, { kind: 'retry_now' }, at(40));
-    expect(stateReasons(retried, { now: at(40), thresholds: THRESHOLDS })).toEqual([]);
+    const retried = act(stopped, { kind: 'retry_now' }, at(4));
+    expect(stateReasons(retried, { now: at(4), thresholds: THRESHOLDS })).toEqual([]);
   });
 
   it('закрытое задание из очереди уходит; после возобновления отсчёт идёт заново', () => {
@@ -93,14 +112,14 @@ describe('текст для инициатора', () => {
       actionLine: 'Ваше действие: не требуется',
       warning: null,
     });
-    expect(renderText(v.text, hhmm)).toBe('Передаём задание исполнителю.');
+    expect(renderText(v.text, moment)).toBe('Передаём задание исполнителю.');
   });
 
   it('исполнитель недоступен: время начала серии сбоев отдаётся моментом, а не строкой', () => {
     const task = failingUntil(5);
     expect(view(task, at(5)).text).toEqual([
-      'Исполнитель недоступен с ',
-      { at: at(0) },
+      'Исполнитель недоступен ',
+      { since: at(0) },
       ', повторяем автоматически.',
     ]);
     expect(text(task, at(5))).toBe('Исполнитель недоступен с 12:00, повторяем автоматически.');
@@ -163,7 +182,7 @@ describe('текст для инициатора', () => {
     );
     const v = view(closed, at(21));
     expect(v.actionRequired).toBe(false);
-    expect(renderText(v.text, hhmm)).toBe(
+    expect(renderText(v.text, moment)).toBe(
       'Закрыто оператором в 12:20, причина: «Исполнитель лежит». Исполнитель не подтвердил исполнение. Если результат придёт позже, статус сменится на «Выполнено».',
     );
     expect(v.warning).toBe(
@@ -173,6 +192,26 @@ describe('текст для инициатора', () => {
     const withReceipt = info(closed, receipt(1), at(25));
     expect(text(withReceipt, at(25))).toMatch(
       / Исполнитель сообщил, что принял задание; результата нет\.$/,
+    );
+  });
+
+  it('момент другого дня встаёт во фразу без лишнего предлога: интерфейс пишет «18 декабря в 12:04», «с 18 декабря, 12:00»', () => {
+    const otherDay = (part: TextMoment) =>
+      'at' in part ? `18 декабря в ${hhmm(part.at)}` : `с 18 декабря, ${hhmm(part.since)}`;
+    const done = info(
+      info(createTask(at(0)), receipt(1), at(0)),
+      result(2, 'ПП-0001', at(4)),
+      at(5),
+    );
+    expect(renderText(view(done, at(5)).text, otherDay)).toBe(
+      'Выплата произведена: платёжный документ ПП-0001, исполнено 18 декабря в 12:04.',
+    );
+    expect(renderText(view(failingUntil(5), at(5)).text, otherDay)).toBe(
+      'Исполнитель недоступен с 18 декабря, 12:00, повторяем автоматически.',
+    );
+    const closed = act(failingUntil(20), { kind: 'consider_done', reason: 'Причина' }, at(20));
+    expect(renderText(view(closed, at(21)).text, otherDay)).toMatch(
+      /^Закрыто оператором 18 декабря в 12:20, причина/,
     );
   });
 
