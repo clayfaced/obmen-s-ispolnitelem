@@ -1,38 +1,81 @@
 /**
- * Короткий прогон на демо-стенде (уровень 6, ADR-0022): 20 пользователей работают с 5000
- * заданиями так же, как интерфейс.
+ * Профиль 20 пользователей (уровень 6, ADR-0022): 20 человек работают с 5000 заданиями демо-данных
+ * так же, как интерфейс. Профиль, пороги и их обоснование — `load/README.md`.
  *
- * - Инициаторы (по умолчанию 15, по пять на каждую демо-учётную запись): «Мои задания» с
- *   фильтрами, карточка, счётчик «Требуют моего действия», изредка создание задания.
- * - Операторы (по умолчанию 5: трое под mironov, двое под belova): очередь, счётчики, «Все
- *   задания» с фильтрами и сортировкой, карточка.
- * - Открытая страница опрашивает API раз в 5 с, как `refetchInterval` интерфейса; счётчик
- *   навигации опрашивается на каждой странице.
+ * - Инициаторы (по умолчанию 15, по пять на каждую демо-учётную запись): «Мои задания» с блоком
+ *   «Требуют моего действия» и фильтрами, карточка, «Новое задание» и «Создать исправленное»,
+ *   «Отчёт о выполнении».
+ * - Операторы (по умолчанию 5: трое под mironov, двое под belova): очередь и быстрые действия в её
+ *   строках, карточка (с очередью для «Следующее: № …»), «Все задания», «Неразобранные
+ *   сообщения», «Сверка» с запуском, «Журнал действий».
+ * - Каждый пользователь один раз открывает приложение (страница и сборка интерфейса, страница
+ *   входа) и входит. Открытая страница опрашивает API раз в 5 с, как `refetchInterval`
+ *   интерфейса, вместе со счётчиком навигации.
  *
- * Ориентиры: p95 запросов на чтение меньше 300 мс, ошибок меньше 1 %. Отказ `409` при создании
- * (похожее задание) — ожидаемый ответ, он считается отдельно, а не ошибкой.
- *
- * Запуск из корня репозитория: `npm run load:k6` (см. `load/README.md`). Адрес стенда — `APP_URL`,
- * по умолчанию `http://localhost:${APP_PORT:-8080}`. Итог — в выводе и в `load/results/`.
+ * Запуск из корня репозитория: `npm run load:k6` (см. `load/README.md`). Итог — в выводе
+ * и в `load/results/demo-users.md`.
  */
 import { check, fail, sleep } from 'k6';
 import execution from 'k6/execution';
 import http from 'k6/http';
 import { Counter } from 'k6/metrics';
+import {
+  BASE_URL,
+  chance,
+  INITIATORS,
+  lastDays,
+  moscowDayStart,
+  monthToDate,
+  ms,
+  OPERATORS,
+  percent,
+  pick,
+  pickSome,
+  POLL_SECONDS,
+  postLogin,
+  queryString,
+  randomInt,
+  READ_P95_MS,
+  routeParams,
+  routeTable,
+  routeThresholds,
+  serviceSession,
+  thresholdsLine,
+  uuid,
+  writeSummary,
+} from './lib/common.js';
 
-const BASE_URL = __ENV.APP_URL || `http://localhost:${__ENV.APP_PORT || '8080'}`;
-const DURATION = __ENV.DURATION || '4m';
+const RAMP = __ENV.RAMP || '30s';
+const DURATION = __ENV.DURATION || '5m';
 const INITIATOR_VUS = Number(__ENV.INITIATOR_VUS || 15);
 const OPERATOR_VUS = Number(__ENV.OPERATOR_VUS || 5);
-const PASSWORD = __ENV.DEMO_PASSWORD || 'demo';
-/** Период опроса открытой страницы, как `refetchInterval` интерфейса. */
-const POLL_SECONDS = 5;
-/** Доля посещений «Моих заданий», после которых инициатор создаёт задание. */
-const CREATE_SHARE = Number(__ENV.CREATE_SHARE || 0.15);
-const RESULTS_DIR = __ENV.RESULTS_DIR || 'load/results';
 
-const INITIATORS = ['sokolova', 'lebedev', 'kovaleva'];
-const OPERATORS = ['mironov', 'belova'];
+/** Посещение инициатора после «Моих заданий»: создание задания, отчёт, иначе карточка. */
+const CREATE_SHARE = Number(__ENV.CREATE_SHARE || 0.15);
+const REPORT_SHARE = 0.15;
+/** Доля созданий «Создать исправленное», если в блоке «Требуют моего действия» есть задания. */
+const CORRECTED_SHARE = 0.3;
+/** Посещение оператора: быстрое действие в строке очереди и карточка из очереди. */
+const QUICK_ACTION_SHARE = 0.25;
+const QUEUE_CARD_SHARE = 0.5;
+/** Страница оператора после очереди: «Все задания», неразобранные, сверка, журнал. */
+const OPERATOR_PAGES = [
+  ['tasks', 0.55],
+  ['unparsed', 0.15],
+  ['reconciliation', 0.15],
+  ['audit', 0.15],
+];
+/** Доля посещений «Сверки» с запуском сверки. */
+const RECONCILIATION_START_SHARE = 0.3;
+/**
+ * Каждый оператор запускает сверку на втором посещении, чтобы запуск был в каждом прогоне,
+ * а не выпадал случайно. Периоды разные: за сегодня, неделю и 30 дней (все демо-задания).
+ */
+const FORCED_RECONCILIATION_VISIT = 2;
+const FORCED_RECONCILIATION_DAYS = [1, 7, 30];
+/** Справочник получателей в интерфейсе свежий 5 мин (`staleTime`). */
+const RECIPIENTS_STALE_MS = 5 * 60 * 1000;
+
 const TASK_STATUSES = ['sending', 'accepted', 'done', 'rejected', 'closed'];
 const TECH_STATES = [
   'awaiting_attempt',
@@ -44,124 +87,108 @@ const TECH_STATES = [
   'closed_with_receipt',
 ];
 const SORTS = ['-updatedAt', 'updatedAt', '-number', 'number', '-amount', 'amount', 'status'];
+const AUDIT_KINDS = [
+  'retry_now',
+  'closed',
+  'resumed',
+  'resolved',
+  'reconciliation',
+  'task_created',
+  'replaced',
+  'attempt',
+  'status_query',
+  'message',
+  'receipt',
+  'result',
+  'rejection',
+];
+const QUICK_ACTION_PATHS = { query_state: 'query-state', retry_now: 'retry-now' };
 
 /**
- * Маршруты API. `kind`: `read` — чтение, к нему относится ориентир p95; `write` — создание
- * задания; `auth` — вход (scrypt, медленный намеренно).
+ * Маршруты. `kind`: `read` — чтение, к нему относится ориентир p95 < 300 мс; `write` — действие
+ * человека; `auth` — вход (scrypt, медленный намеренно); `static` — страница и сборка интерфейса.
+ * `p95` — свой порог маршрута, мс (у чтения — общий ориентир).
  */
 const ROUTES = {
-  login: { name: 'POST /api/auth/login', kind: 'auth' },
+  app_page: { name: 'GET / (страница приложения)', kind: 'static' },
+  app_assets: { name: 'GET /assets/* (сборка интерфейса)', kind: 'static', p95: 1000 },
+  auth_me: { name: 'GET /api/auth/me (без сессии — 401)', kind: 'read' },
+  demo_accounts: { name: 'GET /api/auth/demo-accounts', kind: 'read' },
+  login: { name: 'POST /api/auth/login', kind: 'auth', p95: 1000 },
   initiator_list: { name: 'GET /api/initiator/tasks', kind: 'read' },
   initiator_card: { name: 'GET /api/initiator/tasks/{number}', kind: 'read' },
   initiator_counters: { name: 'GET /api/initiator/counters', kind: 'read' },
+  initiator_report: { name: 'GET /api/initiator/report', kind: 'read' },
   recipients: { name: 'GET /api/recipients', kind: 'read' },
-  create_task: { name: 'POST /api/initiator/tasks', kind: 'write' },
+  create_task: { name: 'POST /api/initiator/tasks', kind: 'write', p95: 1000 },
   operator_queue: { name: 'GET /api/operator/queue', kind: 'read' },
   operator_counters: { name: 'GET /api/operator/counters', kind: 'read' },
   operator_list: { name: 'GET /api/operator/tasks', kind: 'read' },
   operator_card: { name: 'GET /api/operator/tasks/{number}', kind: 'read' },
   operator_initiators: { name: 'GET /api/operator/initiators', kind: 'read' },
+  query_state: {
+    name: 'POST /api/operator/tasks/{number}/query-state',
+    kind: 'write',
+    p95: 1000,
+  },
+  retry_now: { name: 'POST /api/operator/tasks/{number}/retry-now', kind: 'write', p95: 1000 },
+  unparsed_messages: { name: 'GET /api/operator/unparsed-messages', kind: 'read' },
+  reconciliation_runs: { name: 'GET /api/operator/reconciliations', kind: 'read' },
+  reconciliation_run: { name: 'GET /api/operator/reconciliations/{id}', kind: 'read' },
+  reconciliation_start: {
+    name: 'POST /api/operator/reconciliations',
+    kind: 'write',
+    p95: 10000,
+  },
+  audit: { name: 'GET /api/operator/audit', kind: 'read' },
+  audit_actors: { name: 'GET /api/operator/audit/actors', kind: 'read' },
 };
 
-/** Ожидаемые отказы: не ошибка стенда, но считаются отдельно (по коду ответа). */
+/** Ожидаемые отказы (409, 422): не ошибка стенда, но считаются отдельно. */
 const expectedRejections = new Counter('expected_rejections');
+/** Создано исправленных заданий («Создать исправленное»). */
+const correctedTasks = new Counter('corrected_tasks');
 
-/** Пороги по каждому маршруту нужны ещё и затем, чтобы k6 вывел его подметрики в итог. */
-function routeThresholds() {
-  const thresholds = {
-    'http_req_duration{kind:read}': ['p(95)<300'],
-    http_req_failed: ['rate<0.01'],
-    checks: ['rate>0.99'],
+function users(exec, vus) {
+  return {
+    executor: 'ramping-vus',
+    exec,
+    startVUs: 0,
+    // Разгон: люди приходят по одному, а не все в одну секунду; дальше — ровная работа.
+    stages: [
+      { duration: RAMP, target: vus },
+      { duration: DURATION, target: vus },
+    ],
+    gracefulStop: '30s',
   };
-  for (const [route, { kind }] of Object.entries(ROUTES)) {
-    thresholds[`http_req_duration{route:${route}}`] = kind === 'read' ? ['p(95)<300'] : ['max>=0'];
-    thresholds[`http_req_failed{route:${route}}`] = ['rate<0.01'];
-  }
-  return thresholds;
 }
 
+/** Роли без пользователей (`INITIATOR_VUS=0`) в прогон не входят: k6 не принимает пустой сценарий. */
+const scenarios = {};
+if (INITIATOR_VUS > 0) scenarios.initiators = users('initiator', INITIATOR_VUS);
+if (OPERATOR_VUS > 0) scenarios.operators = users('operator', OPERATOR_VUS);
+
 export const options = {
-  scenarios: {
-    initiators: {
-      executor: 'constant-vus',
-      exec: 'initiator',
-      vus: INITIATOR_VUS,
-      duration: DURATION,
-      gracefulStop: '10s',
-    },
-    operators: {
-      executor: 'constant-vus',
-      exec: 'operator',
-      vus: OPERATOR_VUS,
-      duration: DURATION,
-      gracefulStop: '10s',
-    },
-  },
+  scenarios,
   // Вход один раз на виртуального пользователя: cookie сессии живёт между итерациями.
   noCookiesReset: true,
   summaryTrendStats: ['med', 'p(95)', 'p(99)', 'max', 'count'],
-  thresholds: routeThresholds(),
+  setupTimeout: '2m',
+  thresholds: {
+    'http_req_duration{kind:read}': [`p(95)<${READ_P95_MS}`],
+    http_req_failed: ['rate<0.01'],
+    checks: ['rate>0.99'],
+    ...routeThresholds(ROUTES),
+  },
 };
 
-// ── Общие помощники ────────────────────────────────────────────────────────
+// ── Запросы страниц ────────────────────────────────────────────────────────
 
-const randomInt = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
-const pick = (items) => items[Math.floor(Math.random() * items.length)];
-const chance = (share) => Math.random() < share;
+const params = (route, extra) => routeParams(ROUTES, route, extra);
 
-function pickSome(items, max) {
-  const shuffled = [...items].sort(() => Math.random() - 0.5);
-  return shuffled.slice(0, randomInt(1, max));
-}
-
-/** UUID v4 для ключа отправки формы (ADR-0003). */
-function uuid() {
-  const hex = [...Array(32)].map(() => Math.floor(Math.random() * 16).toString(16));
-  hex[12] = '4';
-  hex[16] = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
-  const s = hex.join('');
-  return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20)}`;
-}
-
-/** Строка запроса как у `URLSearchParams` интерфейса: массив — повтор параметра. */
-function queryString(params) {
-  const parts = [];
-  for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === null) continue;
-    for (const item of Array.isArray(value) ? value : [value]) {
-      parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(item))}`);
-    }
-  }
-  return parts.join('&');
-}
-
-/** Период за последние `days` дней: от начала первого дня до начала завтрашнего (UTC). */
-function lastDays(days) {
-  const startOfToday = new Date();
-  startOfToday.setUTCHours(0, 0, 0, 0);
-  const day = 24 * 60 * 60 * 1000;
-  return {
-    from: new Date(startOfToday.getTime() - (days - 1) * day).toISOString(),
-    to: new Date(startOfToday.getTime() + day).toISOString(),
-  };
-}
-
-function params(route, extra = {}) {
-  return { tags: { name: ROUTES[route].name, route, kind: ROUTES[route].kind }, ...extra };
-}
-
-function getJson(route, path) {
-  const res = http.get(`${BASE_URL}${path}`, params(route));
-  check(res, { [`${route}: 200`]: (r) => r.status === 200 });
-  return res.status === 200 ? res.json() : null;
-}
-
-/** Счётчики навигации роли: интерфейс опрашивает их вместе с открытой страницей. */
-const INITIATOR_COUNTERS = ['initiator_counters', '/api/initiator/counters'];
-const OPERATOR_COUNTERS = ['operator_counters', '/api/operator/counters'];
-
-/** Несколько запросов одной волной — так их шлёт браузер при открытии страницы. */
-function getJsonBatch(requests) {
+/** Запросы одной волной — так их шлёт браузер. `[маршрут, путь]`; отдаёт JSON или `null`. */
+function fetchAll(requests) {
+  if (requests.length === 0) return [];
   const responses = http.batch(
     requests.map(([route, path]) => ['GET', `${BASE_URL}${path}`, null, params(route)]),
   );
@@ -173,35 +200,85 @@ function getJsonBatch(requests) {
 }
 
 /**
- * Открывает страницу и держит её `ticks` периодов опроса, как интерфейс: запрос страницы
- * и запросы `alongWith` одной волной, затем каждые 5 с от открытия — страница и счётчик
- * навигации `counters`. Отдаёт первый ответ страницы.
+ * Страница открыта `ticks` периодов опроса: запросы `open` одной волной при открытии, затем
+ * каждые 5 с от открытия — `poll` (запросы страницы и счётчик навигации). Отдаёт ответы `open`.
  */
-function openPage(page, counters, ticks, alongWith = []) {
-  const [opened] = getJsonBatch([page, ...alongWith]);
+function holdPage({ open, poll, ticks }) {
+  const opened = fetchAll(open);
   const openedAt = Date.now();
   for (let tick = 1; tick <= ticks; tick += 1) {
     const wait = openedAt + tick * POLL_SECONDS * 1000 - Date.now();
     if (wait > 0) sleep(wait / 1000);
-    getJsonBatch([page, counters]);
+    fetchAll(poll);
   }
   return opened;
 }
 
-/** Запрос входа; `requestParams` с тегами — в итоги прогона или в подготовку. */
-function postLogin(login, requestParams) {
-  return http.post(`${BASE_URL}/api/auth/login`, JSON.stringify({ login, password: PASSWORD }), {
-    ...requestParams,
-    headers: { 'Content-Type': 'application/json' },
+/** Действие с ожидаемыми отказами: `409` и `422` считаются отдельно, а не ошибкой. */
+function postAction(route, path, body, okStatus) {
+  const res = http.post(
+    `${BASE_URL}${path}`,
+    JSON.stringify(body),
+    params(route, {
+      headers: { 'Content-Type': 'application/json' },
+      responseCallback: http.expectedStatuses(okStatus, 409, 422),
+    }),
+  );
+  check(res, {
+    [`${route}: ${okStatus}, 409 или 422`]: (r) => [okStatus, 409, 422].includes(r.status),
   });
+  if (res.status === 409 || res.status === 422) {
+    expectedRejections.add(1, { route, code: String(res.json('code')) });
+    return null;
+  }
+  return res.status === okStatus ? res.json() : null;
 }
 
-/** Вход один раз на виртуального пользователя; первые входы разнесены на 5 с (scrypt). */
-const session = { login: null };
+// ── Вход: приложение открывается один раз на пользователя ──────────────────
+
+/** Что пользователь уже загрузил: сессия и данные, которые интерфейс держит в кэше. */
+const session = {
+  login: null,
+  visits: 0,
+  recipientsAt: 0,
+  initiatorsLoaded: false,
+  actorsLoaded: false,
+};
+
+/** Страница приложения, сборка интерфейса, затем страница входа: сессия и демо-учётные записи. */
+function openApp() {
+  const page = http.get(`${BASE_URL}/`, params('app_page'));
+  check(page, { 'app_page: 200': (r) => r.status === 200 });
+  const assets = [];
+  const assetPattern = /(?:src|href)="(\/assets\/[^"]+)"/g;
+  for (
+    let match = assetPattern.exec(String(page.body));
+    match;
+    match = assetPattern.exec(String(page.body))
+  ) {
+    assets.push(match[1]);
+  }
+  const loaded = http.batch(
+    assets.map((path) => ['GET', `${BASE_URL}${path}`, null, params('app_assets')]),
+  );
+  for (const res of loaded) check(res, { 'app_assets: 200': (r) => r.status === 200 });
+  const [me, accounts] = http.batch([
+    [
+      'GET',
+      `${BASE_URL}/api/auth/me`,
+      null,
+      params('auth_me', { responseCallback: http.expectedStatuses(401) }),
+    ],
+    ['GET', `${BASE_URL}/api/auth/demo-accounts`, null, params('demo_accounts')],
+  ]);
+  check(me, { 'auth_me: 401': (r) => r.status === 401 });
+  check(accounts, { 'demo_accounts: 200': (r) => r.status === 200 });
+}
 
 function signIn(login) {
   if (session.login === login) return;
-  sleep(Math.random() * 5);
+  openApp();
+  sleep(randomInt(2, 5)); // человек выбирает учётную запись
   const res = postLogin(login, params('login'));
   if (!check(res, { 'login: 200': (r) => r.status === 200 })) {
     fail(`Вход ${login} не удался: ${res.status} ${res.body}`);
@@ -212,34 +289,30 @@ function signIn(login) {
 // ── Подготовка: справочники для фильтров и формы ──────────────────────────
 
 export function setup() {
-  const jar = http.cookieJar();
-  const login = (name) => {
-    jar.clear(BASE_URL);
-    const res = postLogin(name, { tags: { kind: 'setup' } });
-    if (res.status !== 200) fail(`Стенд ${BASE_URL} не пускает ${name}: ${res.status}`);
-  };
-  const get = (path) => {
-    const res = http.get(`${BASE_URL}${path}`, { tags: { kind: 'setup' } });
-    if (res.status !== 200) fail(`${path}: ${res.status}`);
-    return res.json();
-  };
-
-  login(INITIATORS[0]);
-  const recipients = get('/api/recipients').items;
-  login(OPERATORS[0]);
-  const initiators = get('/api/operator/initiators').items;
-  const sample = get('/api/operator/tasks?size=100&sort=-updatedAt').items;
-  jar.clear(BASE_URL);
+  const api = serviceSession('setup');
+  api.login(INITIATORS[0]);
+  const recipients = api.get('/api/recipients').items;
+  api.login(OPERATORS[0]);
+  const initiators = api.get('/api/operator/initiators').items;
+  const actors = api.get('/api/operator/audit/actors').items;
+  const sample = api.get('/api/operator/tasks?size=100&sort=-updatedAt').items;
+  api.logout();
 
   if (sample.length === 0) fail('На стенде нет заданий: нужен демо-профиль');
   return {
-    recipients: recipients.map((r) => ({ id: r.id, name: r.name, code: r.code })),
+    recipients: recipients.map((r) => ({ id: r.id, name: r.name })),
     initiatorIds: initiators.map((i) => i.id),
+    actorIds: actors.map((a) => a.id),
     operationKeys: sample.map((t) => t.operationKey),
+    numbers: sample.map((t) => t.number),
   };
 }
 
 // ── Инициатор ──────────────────────────────────────────────────────────────
+
+const INITIATOR_COUNTERS = ['initiator_counters', '/api/initiator/counters'];
+/** Блок «Требуют моего действия» над таблицей: свой запрос, пока фильтр не включён. */
+const NEEDS_ACTION_PANEL = ['initiator_list', '/api/initiator/tasks?needsAction=true'];
 
 /** Фильтры «Моих заданий»: чаще всего без них, иначе — как их выставляет человек. */
 function initiatorListQuery(data, knownNumbers) {
@@ -258,72 +331,114 @@ function initiatorListQuery(data, knownNumbers) {
     Object.assign(query, lastDays(7));
     query.sort = pick(SORTS);
   }
-  return queryString(query);
+  return query;
 }
 
-function createTask(data) {
-  // Форма: справочник целиком, затем поиск по набранным буквам.
-  getJson('recipients', '/api/recipients');
-  const recipient = pick(data.recipients);
-  getJson('recipients', `/api/recipients?${queryString({ q: recipient.name.slice(0, 4) })}`);
+/** Запросы страницы «Мои задания» с этим фильтром: список и блок, если он виден. */
+function myTasksQueries(query) {
+  const list = ['initiator_list', `/api/initiator/tasks?${queryString(query)}`];
+  return query.needsAction ? [list] : [list, NEEDS_ACTION_PANEL];
+}
 
-  const res = http.post(
-    `${BASE_URL}/api/initiator/tasks`,
-    JSON.stringify({
+function initiatorCard(number, { cached = false } = {}) {
+  const card = ['initiator_card', `/api/initiator/tasks/${number}`];
+  // Карточка из ответа на создание уже в кэше: сразу перечитывается только счётчик.
+  holdPage({
+    open: cached ? [INITIATOR_COUNTERS] : [card],
+    poll: [card, INITIATOR_COUNTERS],
+    ticks: randomInt(2, 4),
+  });
+}
+
+/** «Новое задание» или «Создать исправленное»: форма, поиск получателя, отправка, карточка. */
+function newTask(data, rejected) {
+  const replaced = rejected.length > 0 && chance(CORRECTED_SHARE) ? pick(rejected) : null;
+  const open = [];
+  if (replaced !== null) open.push(['initiator_card', `/api/initiator/tasks/${replaced.number}`]);
+  if (Date.now() - session.recipientsAt > RECIPIENTS_STALE_MS) {
+    open.push(['recipients', '/api/recipients']);
+    session.recipientsAt = Date.now();
+  }
+  fetchAll(open);
+
+  // Человек набирает название получателя (поиск после паузы 250 мс), затем сумму и назначение;
+  // всё это время навигация опрашивает счётчик.
+  sleep(randomInt(2, 4));
+  const recipient = pick(data.recipients);
+  fetchAll([['recipients', `/api/recipients?${queryString({ q: recipient.name.slice(0, 4) })}`]]);
+  holdPage({ open: [], poll: [INITIATOR_COUNTERS], ticks: randomInt(1, 3) });
+
+  const card = postAction(
+    'create_task',
+    '/api/initiator/tasks',
+    {
       submissionKey: uuid(),
       recipientId: recipient.id,
       // Разные суммы: та же сумма тому же получателю за 10 минут — «похожее задание» (409).
       amountKopecks: randomInt(100_000, 9_999_999),
       purpose: `Нагрузочная проверка k6, пользователь ${execution.vu.idInTest}`,
       separateTask: false,
-    }),
-    params('create_task', {
-      headers: { 'Content-Type': 'application/json' },
-      responseCallback: http.expectedStatuses(200, 201, 409),
-    }),
+      replacesNumber: replaced === null ? null : replaced.number,
+    },
+    201,
   );
-  check(res, { 'create_task: 201 или 409': (r) => [200, 201, 409].includes(r.status) });
-  if (res.status === 409) {
-    expectedRejections.add(1, { route: 'create_task', code: String(res.json('code')) });
-    return null;
-  }
-  return res.status === 201 || res.status === 200 ? res.json('number') : null;
+  if (card === null) return;
+  if (replaced !== null) correctedTasks.add(1);
+  initiatorCard(card.number, { cached: true });
+}
+
+/** «Отчёт о выполнении»: текущий месяц, иногда другой период. Отчёт приходит целиком. */
+function completionReport() {
+  const report = (period) => ['initiator_report', `/api/initiator/report?${queryString(period)}`];
+  const month = report(monthToDate());
+  holdPage({ open: [month], poll: [month, INITIATOR_COUNTERS], ticks: randomInt(1, 3) });
+  if (!chance(0.5)) return;
+  const other = report(lastDays(pick([7, 30])));
+  holdPage({ open: [other], poll: [other, INITIATOR_COUNTERS], ticks: randomInt(1, 2) });
 }
 
 export function initiator(data) {
-  const login = INITIATORS[(execution.vu.idInTest - 1) % INITIATORS.length];
-  signIn(login);
+  signIn(INITIATORS[(execution.vu.idInTest - 1) % INITIATORS.length]);
 
-  // «Мои задания»: список и счётчик навигации, затем опрос раз в 5 с.
-  const listPath = `/api/initiator/tasks?${initiatorListQuery(data, [])}`;
-  const list = openPage(['initiator_list', listPath], INITIATOR_COUNTERS, randomInt(2, 4), [
-    INITIATOR_COUNTERS,
-  ]);
+  // «Мои задания»: список, блок «Требуют моего действия» и счётчик, опрос раз в 5 с.
+  const first = myTasksQueries(initiatorListQuery(data, []));
+  const [list, panel] = holdPage({
+    open: [...first, INITIATOR_COUNTERS],
+    poll: [...first, INITIATOR_COUNTERS],
+    ticks: randomInt(2, 4),
+  });
   let rows = list ? list.items : [];
+  const rejected = panel && first.length > 1 ? panel.items : [];
 
-  // Другой фильтр или страница — ещё немного на списке.
-  const numbers = rows.map((row) => row.number);
-  const otherPath = `/api/initiator/tasks?${initiatorListQuery(data, numbers)}`;
-  const other = openPage(['initiator_list', otherPath], INITIATOR_COUNTERS, randomInt(1, 2));
-  if (other && other.items.length > 0) rows = other.items;
-
-  // Карточка задания из списка.
-  let cardNumber = rows.length > 0 ? pick(rows).number : null;
-  if (chance(CREATE_SHARE)) cardNumber = createTask(data) ?? cardNumber;
-  if (cardNumber === null) return;
-  openPage(
-    ['initiator_card', `/api/initiator/tasks/${cardNumber}`],
-    INITIATOR_COUNTERS,
-    randomInt(2, 4),
+  // Другой фильтр, сортировка или страница — ещё немного на списке.
+  const other = myTasksQueries(
+    initiatorListQuery(
+      data,
+      rows.map((row) => row.number),
+    ),
   );
+  const [otherList] = holdPage({
+    open: [other[0]],
+    poll: [...other, INITIATOR_COUNTERS],
+    ticks: randomInt(1, 2),
+  });
+  if (otherList && otherList.items.length > 0) rows = otherList.items;
+
+  const roll = Math.random();
+  if (roll < CREATE_SHARE) newTask(data, rejected);
+  else if (roll < CREATE_SHARE + REPORT_SHARE) completionReport();
+  else if (rows.length > 0) initiatorCard(pick(rows).number);
 }
 
 // ── Оператор ───────────────────────────────────────────────────────────────
 
+const OPERATOR_COUNTERS = ['operator_counters', '/api/operator/counters'];
+const OPERATOR_QUEUE = ['operator_queue', '/api/operator/queue'];
+
 /** Фильтры и сортировка «Всех заданий». */
 function operatorListQuery(data) {
   const query = { page: 1, size: 25, sort: '-updatedAt' };
-  const variant = randomInt(1, 12);
+  const variant = randomInt(1, 13);
   if (variant === 2) query.status = pickSome(TASK_STATUSES, 2);
   if (variant === 3) query.techState = pickSome(TECH_STATES, 3);
   if (variant === 4) query.initiatorId = pick(data.initiatorIds);
@@ -344,122 +459,196 @@ function operatorListQuery(data) {
     query.sort = pick(SORTS);
     query.size = pick([50, 100]);
   }
-  return queryString(query);
+  if (variant === 13) query.number = pick(data.numbers);
+  return query;
+}
+
+/** Фильтры «Журнала действий». */
+function auditQuery(data) {
+  const query = { page: 1, size: 25 };
+  const variant = randomInt(1, 6);
+  if (variant === 2) query.actor = pick(['system', 'operators', 'initiators', ...data.actorIds]);
+  if (variant === 3) query.kind = pickSome(AUDIT_KINDS, 3);
+  if (variant === 4) Object.assign(query, lastDays(pick([1, 7])));
+  if (variant === 5) query.page = randomInt(2, 10);
+  if (variant === 6) {
+    query.actor = 'operators';
+    Object.assign(query, lastDays(30));
+    query.size = 50;
+  }
+  return query;
+}
+
+/** Карточка оператора: карточка и очередь (причина в шапке, «Следующее: № …»). */
+function operatorCard(number) {
+  const card = ['operator_card', `/api/operator/tasks/${number}`];
+  holdPage({
+    open: [card, OPERATOR_QUEUE],
+    poll: [card, OPERATOR_QUEUE, OPERATOR_COUNTERS],
+    ticks: randomInt(1, 3),
+  });
+}
+
+/** Быстрое действие в строке очереди с версией из строки; затем очередь и счётчики сразу. */
+function quickAction(item) {
+  const { action } = item.quickAction;
+  const path = `/api/operator/tasks/${item.task.number}/${QUICK_ACTION_PATHS[action]}`;
+  postAction(action, path, { version: item.task.version }, 200);
+  fetchAll([OPERATOR_QUEUE, OPERATOR_COUNTERS]);
+  sleep(randomInt(2, 4)); // итог в строке виден несколько секунд
+}
+
+function allTasks(data) {
+  if (!session.initiatorsLoaded) {
+    // Инициаторы для фильтра: интерфейс загружает их один раз за сессию.
+    fetchAll([['operator_initiators', '/api/operator/initiators']]);
+    session.initiatorsLoaded = true;
+  }
+  const list = ['operator_list', `/api/operator/tasks?${queryString(operatorListQuery(data))}`];
+  const [first] = holdPage({
+    open: [list],
+    poll: [list, OPERATOR_COUNTERS],
+    ticks: randomInt(1, 3),
+  });
+  let rows = first ? first.items : [];
+
+  // Другой фильтр или сортировка.
+  const other = ['operator_list', `/api/operator/tasks?${queryString(operatorListQuery(data))}`];
+  const [second] = holdPage({
+    open: [other],
+    poll: [other, OPERATOR_COUNTERS],
+    ticks: randomInt(1, 2),
+  });
+  if (second && second.items.length > 0) rows = second.items;
+  if (rows.length > 0) operatorCard(pick(rows).number);
+}
+
+function unparsedMessages() {
+  const page = (state) => [
+    'unparsed_messages',
+    `/api/operator/unparsed-messages?${queryString({ state, page: 1, size: 25 })}`,
+  ];
+  const unresolved = page('unresolved');
+  holdPage({
+    open: [unresolved, OPERATOR_COUNTERS],
+    poll: [unresolved, OPERATOR_COUNTERS],
+    ticks: randomInt(2, 3),
+  });
+  if (!chance(0.5)) return;
+  const other = page(pick(['resolved', 'all']));
+  holdPage({ open: [other], poll: [other, OPERATOR_COUNTERS], ticks: randomInt(1, 2) });
+}
+
+/**
+ * «Сверка»: история запусков; иногда запуск сверки, иначе — страница прошлого запуска.
+ * `forcedDays` — запустить сверку за столько дней.
+ */
+function reconciliation(forcedDays = null) {
+  const runs = ['reconciliation_runs', '/api/operator/reconciliations?'];
+  const [history] = holdPage({
+    open: [runs],
+    poll: [runs, OPERATOR_COUNTERS],
+    ticks: randomInt(1, 3),
+  });
+  let runId = null;
+  if (forcedDays !== null || chance(RECONCILIATION_START_SHARE)) {
+    // По умолчанию — за сегодня; иногда за неделю или 30 дней (все демо-задания).
+    const days = forcedDays ?? pick([1, 1, 1, 1, 1, 1, 1, 7, 7, 30]);
+    const period = { from: moscowDayStart(-(days - 1)), to: moscowDayStart(1) };
+    const run = postAction('reconciliation_start', '/api/operator/reconciliations', period, 201);
+    runId = run === null ? null : run.id;
+  } else if (history && history.items.length > 0 && chance(0.5)) {
+    runId = pick(history.items).id;
+  }
+  if (runId === null) return;
+  const run = ['reconciliation_run', `/api/operator/reconciliations/${runId}`];
+  holdPage({ open: [run], poll: [run, OPERATOR_COUNTERS], ticks: randomInt(1, 2) });
+}
+
+function actionJournal(data) {
+  if (!session.actorsLoaded) {
+    // Авторы для фильтра: интерфейс загружает их один раз за сессию.
+    fetchAll([['audit_actors', '/api/operator/audit/actors']]);
+    session.actorsLoaded = true;
+  }
+  const first = ['audit', `/api/operator/audit?${queryString(auditQuery(data))}`];
+  holdPage({ open: [first], poll: [first, OPERATOR_COUNTERS], ticks: randomInt(1, 3) });
+  const other = ['audit', `/api/operator/audit?${queryString(auditQuery(data))}`];
+  holdPage({ open: [other], poll: [other, OPERATOR_COUNTERS], ticks: randomInt(1, 2) });
+}
+
+function pickWeighted(weighted) {
+  let roll = Math.random();
+  for (const [value, weight] of weighted) {
+    if (roll < weight) return value;
+    roll -= weight;
+  }
+  return weighted[weighted.length - 1][0];
 }
 
 export function operator(data) {
-  const login = OPERATORS[(execution.vu.idInTest - 1) % OPERATORS.length];
-  signIn(login);
+  signIn(OPERATORS[(execution.vu.idInTest - 1) % OPERATORS.length]);
+  session.visits += 1;
 
   // Очередь: группы и счётчики, опрос раз в 5 с.
-  const queue = openPage(
-    ['operator_queue', '/api/operator/queue'],
-    OPERATOR_COUNTERS,
-    randomInt(2, 4),
-    [OPERATOR_COUNTERS],
-  );
-  const queued = queue
-    ? queue.groups.flatMap((group) => group.items.filter((item) => item.task !== null))
-    : [];
+  const [queue] = holdPage({
+    open: [OPERATOR_QUEUE, OPERATOR_COUNTERS],
+    poll: [OPERATOR_QUEUE, OPERATOR_COUNTERS],
+    ticks: randomInt(2, 4),
+  });
+  const items = queue ? queue.groups.flatMap((group) => group.items) : [];
 
-  // Карточка из очереди — в половине посещений.
-  if (queued.length > 0 && chance(0.5)) {
-    const cardPath = `/api/operator/tasks/${pick(queued).task.number}`;
-    openPage(['operator_card', cardPath], OPERATOR_COUNTERS, randomInt(1, 3));
+  // «Повторить сейчас» или «Запросить состояние» прямо в строке.
+  const actionable = items.filter(
+    (item) => item.task !== null && item.quickAction !== null && item.quickAction.available,
+  );
+  if (actionable.length > 0 && chance(QUICK_ACTION_SHARE)) quickAction(pick(actionable));
+
+  // Карточка из очереди.
+  const queued = items.filter((item) => item.task !== null);
+  if (queued.length > 0 && chance(QUEUE_CARD_SHARE)) operatorCard(pick(queued).task.number);
+
+  if (session.visits === FORCED_RECONCILIATION_VISIT) {
+    const days = FORCED_RECONCILIATION_DAYS;
+    reconciliation(days[execution.vu.idInTest % days.length]);
+    return;
   }
-
-  // «Все задания»: список инициаторов для фильтра, список с фильтрами, опрос.
-  const listPath = `/api/operator/tasks?${operatorListQuery(data)}`;
-  const list = openPage(['operator_list', listPath], OPERATOR_COUNTERS, randomInt(1, 3), [
-    ['operator_initiators', '/api/operator/initiators'],
-    OPERATOR_COUNTERS,
-  ]);
-  let rows = list ? list.items : [];
-
-  // Другой фильтр или сортировка.
-  const otherPath = `/api/operator/tasks?${operatorListQuery(data)}`;
-  const other = openPage(['operator_list', otherPath], OPERATOR_COUNTERS, randomInt(1, 2));
-  if (other && other.items.length > 0) rows = other.items;
-
-  // Карточка из списка.
-  if (rows.length === 0) return;
-  openPage(
-    ['operator_card', `/api/operator/tasks/${pick(rows).number}`],
-    OPERATOR_COUNTERS,
-    randomInt(2, 3),
-  );
+  const next = pickWeighted(OPERATOR_PAGES);
+  if (next === 'tasks') allTasks(data);
+  if (next === 'unparsed') unparsedMessages();
+  if (next === 'reconciliation') reconciliation();
+  if (next === 'audit') actionJournal(data);
 }
 
 // ── Итог ───────────────────────────────────────────────────────────────────
 
-const ms = (value) => (value === undefined ? '—' : value.toFixed(1));
-const percent = (rate) => (rate === undefined ? '—' : `${(rate * 100).toFixed(2)} %`);
-
-function routeRows(metrics) {
-  return Object.entries(ROUTES).map(([route, { name, kind }]) => {
-    const duration = metrics[`http_req_duration{route:${route}}`];
-    const failed = metrics[`http_req_failed{route:${route}}`];
-    const values = duration ? duration.values : {};
-    return {
-      name,
-      kind,
-      count: values.count ?? 0,
-      p50: values.med,
-      p95: values['p(95)'],
-      p99: values['p(99)'],
-      max: values.max,
-      failed: failed ? failed.values.rate : undefined,
-    };
-  });
-}
-
-/** Невыполненные пороги: `метрика: условие`. */
-function failedThresholds(metrics) {
-  const failed = [];
-  for (const [name, metric] of Object.entries(metrics)) {
-    for (const [condition, result] of Object.entries(metric.thresholds || {})) {
-      if (!result.ok) failed.push(`${name}: ${condition}`);
-    }
-  }
-  return failed;
+function routeCount(metrics, route) {
+  const metric = metrics[`http_req_duration{route:${route}}`];
+  return metric ? metric.values.count : 0;
 }
 
 function summaryText(data) {
   const { metrics } = data;
-  const failed = failedThresholds(metrics);
-  const rows = routeRows(metrics).filter((row) => row.count > 0);
   const read = metrics['http_req_duration{kind:read}'].values;
-  const rejected = metrics.expected_rejections ? metrics.expected_rejections.values.count : 0;
-  const header = '| Маршрут | Вид | Запросов | p50, мс | p95, мс | p99, мс | max, мс | Ошибок |';
+  const count = (name) => (metrics[name] ? metrics[name].values.count : 0);
   const lines = [
-    `# Короткий прогон k6 — ${new Date().toISOString()}`,
+    `# Профиль 20 пользователей — ${new Date().toISOString()}`,
     '',
-    `Стенд: ${BASE_URL}. Пользователи: ${INITIATOR_VUS} инициаторов, ${OPERATOR_VUS} операторов, ${DURATION}.`,
+    `Стенд: ${BASE_URL}. Пользователи: ${INITIATOR_VUS} инициаторов, ${OPERATOR_VUS} операторов; разгон ${RAMP}, затем ${DURATION}.`,
     '',
-    header,
-    '|---|---|--:|--:|--:|--:|--:|--:|',
-    ...rows.map(
-      (row) =>
-        `| ${row.name} | ${row.kind} | ${row.count} | ${ms(row.p50)} | ${ms(row.p95)} | ${ms(row.p99)} | ${ms(row.max)} | ${percent(row.failed)} |`,
-    ),
+    ...routeTable(metrics, ROUTES),
     '',
-    `Чтение всего: ${read.count} запросов, p50 ${ms(read.med)} мс, p95 ${ms(read['p(95)'])} мс, p99 ${ms(read['p(99)'])} мс (ориентир p95 < 300 мс).`,
+    `Чтение всего: ${read.count} запросов, p50 ${ms(read.med)} мс, p95 ${ms(read['p(95)'])} мс, p99 ${ms(read['p(99)'])} мс, max ${ms(read.max)} мс (ориентир p95 < ${READ_P95_MS} мс).`,
     `Запросов всего: ${metrics.http_reqs.values.count} (${metrics.http_reqs.values.rate.toFixed(2)} в секунду).`,
-    `Ошибки: ${percent(metrics.http_req_failed.values.rate)} (ориентир < 1 %). Ожидаемые отказы (409 при создании): ${rejected}.`,
-    `Проверки: ${percent(metrics.checks.values.rate)} пройдено.`,
-    failed.length === 0
-      ? 'Пороги: все выполнены.'
-      : `Пороги не выполнены (${failed.length}): ${failed.join('; ')}.`,
+    `Действия: созданий ${routeCount(metrics, 'create_task')} (из них исправленных ${count('corrected_tasks')}), быстрых действий ${routeCount(metrics, 'query_state') + routeCount(metrics, 'retry_now')}, запусков сверки ${routeCount(metrics, 'reconciliation_start')}.`,
+    `Ошибки: ${percent(metrics.http_req_failed.values.rate)} (ориентир < 1 %). Ожидаемые отказы (409, 422): ${count('expected_rejections')}.`,
+    `Проверки: ${percent(metrics.checks.values.rate)} пройдено. Посещений страниц: ${count('iterations')}.`,
+    thresholdsLine(metrics),
     '',
   ];
   return lines.join('\n');
 }
 
 export function handleSummary(data) {
-  const text = summaryText(data);
-  return {
-    stdout: `\n${text}\n`,
-    [`${RESULTS_DIR}/summary.md`]: text,
-    [`${RESULTS_DIR}/summary.json`]: JSON.stringify(data, null, 2),
-  };
+  return writeSummary('demo-users', summaryText(data), data);
 }
