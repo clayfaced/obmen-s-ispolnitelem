@@ -48,6 +48,7 @@ export function OperatorQueuePage() {
   const navigate = useNavigate();
   const location = useLocation();
   const returned = readQueueReturn(location.state);
+  const returning = returned !== null;
 
   const allRows = useMemo(() => (queue.data ? queueRows(queue.data) : NO_ROWS), [queue.data]);
   const held = useHeldRows(allRows);
@@ -66,10 +67,10 @@ export function OperatorQueuePage() {
 
   // «Назад» из карточки: прокрутка, где она была, как только очередь на экране.
   useLayoutEffect(() => {
-    if (returned === null || !hasData) return;
+    if (!returning || !hasData) return;
     const y = takeQueueScroll(location.search);
     if (y !== null) window.scrollTo(0, y);
-  }, [returned, hasData, location.search]);
+  }, [returning, hasData, location.search]);
 
   const visitOf = (row: QueueRow): QueueVisit => ({ search: searchString, reason: row.reason });
   const leave = () => rememberQueueScroll(searchString);
