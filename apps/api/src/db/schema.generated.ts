@@ -77,6 +77,7 @@ export interface AuditLog {
   id: Generated<Int8>;
   message_id: Int8 | null;
   object: AuditObject;
+  queue_record_id: Int8 | null;
   reason: string | null;
   summary: string;
   task_number: number | null;

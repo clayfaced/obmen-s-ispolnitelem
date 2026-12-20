@@ -1,6 +1,6 @@
 import type { OpenQueueRecord, OperatorTaskCard } from '@obmen/contracts';
 import { InfoIcon, ListTreeIcon, TriangleAlertIcon } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useRef } from 'react';
 import { OPERATOR_ACTION_ICONS, ResolveForm } from '@/entities/operator-action';
 import { ActionButton } from '@/shared/ui/action-button';
 import { Badge } from '@/shared/ui/badge';
@@ -9,6 +9,13 @@ import { IconHint } from '@/shared/ui/icon-hint';
 import { Moment } from '@/shared/ui/moment';
 import type { CardActionHandlers } from '../model/action-handlers';
 import { entriesOfRecord } from '../model/journal-lines';
+
+/** Какая запись ждёт комментария: форма открыта у одной записи. */
+export interface ResolvingRecord {
+  /** Запись, у которой открыта форма; `null` — ни у какой. */
+  id: string | null;
+  change: (id: string | null) => void;
+}
 
 /**
  * «Требует разбора» — открытые записи очереди задания, первым в колонке справа. У записи первой
@@ -19,10 +26,12 @@ import { entriesOfRecord } from '../model/journal-lines';
 export function AttentionBlock({
   task,
   resolve,
+  resolving,
   onShowInJournal,
 }: {
   task: OperatorTaskCard;
   resolve: CardActionHandlers['resolve'];
+  resolving: ResolvingRecord;
   onShowInJournal: (entryKeys: string[]) => void;
 }) {
   const headingId = useId();
@@ -45,6 +54,7 @@ export function AttentionBlock({
               task={task}
               record={record}
               resolve={resolve}
+              resolving={resolving}
               onShowInJournal={onShowInJournal}
             />
           </li>
@@ -58,14 +68,17 @@ function AttentionRecord({
   task,
   record,
   resolve,
+  resolving,
   onShowInJournal,
 }: {
   task: OperatorTaskCard;
   record: OpenQueueRecord;
   resolve: CardActionHandlers['resolve'];
+  resolving: ResolvingRecord;
   onShowInJournal: (entryKeys: string[]) => void;
 }) {
-  const [resolving, setResolving] = useState(false);
+  // Отмена формы возвращает фокус на кнопку, которая её открыла.
+  const returnFocus = useRef(false);
   const journalKeys = entriesOfRecord(record, task.journal);
   const availability = task.actions.find((action) => action.action === 'resolve');
   const ResolveIcon = OPERATOR_ACTION_ICONS.resolve;
@@ -97,21 +110,28 @@ function AttentionRecord({
           Показать в журнале
         </Button>
       )}
-      {resolve !== undefined &&
-        availability !== undefined &&
-        (resolving ? (
+      {availability !== undefined &&
+        (resolving.id === record.id ? (
           <ResolveForm
             pending={resolve.pending}
             onSubmit={(comment) => resolve.run(record.id, comment)}
-            onCancel={() => setResolving(false)}
+            onCancel={() => {
+              returnFocus.current = true;
+              resolving.change(null);
+            }}
           />
         ) : (
           <ActionButton
+            ref={(button: HTMLButtonElement | null) => {
+              if (button === null || !returnFocus.current) return;
+              returnFocus.current = false;
+              button.focus();
+            }}
             variant="outline"
             size="sm"
             className="w-fit"
             unavailableReason={availability.reason}
-            onClick={() => setResolving(true)}
+            onClick={() => resolving.change(record.id)}
           >
             <ResolveIcon data-icon="inline-start" aria-hidden />
             {availability.label}…

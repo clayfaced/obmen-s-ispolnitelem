@@ -1,10 +1,16 @@
-import type { OperatorAction, OperatorTaskCard, TechState } from '@obmen/contracts';
+import type {
+  OpenQueueRecord,
+  OperatorAction,
+  OperatorTaskCard,
+  TechState,
+} from '@obmen/contracts';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ACTION_DONE_TEXT,
   type ActionHandler,
   type RoutedTaskAction,
   type TaskActionResult,
+  useResolveRecord,
   useTaskAction,
 } from '@/entities/operator-action';
 
@@ -31,11 +37,19 @@ export interface ConsiderDoneDialog {
 export interface CardActionHandlers {
   task: Partial<Record<TaskAction, ActionHandler>>;
   /** «Отметить разобранным» запись очереди с комментарием. */
-  resolve?: ActionHandler<[recordId: string, comment: string]>;
+  resolve: ActionHandler<[recordId: string, comment: string]>;
   considerDone?: ConsiderDoneDialog;
   /** Итог последнего действия; `null` — показывать нечего. */
   outcome: CardActionOutcome | null;
   dismissOutcome: () => void;
+}
+
+export interface CardActionOptions {
+  /**
+   * Разбор записи завершён. `card` — карточка из ответа: новая, если запись разобрана, или
+   * свежая при «Задание изменилось»; `null` — отказ или сбой, карточка перечитывается.
+   */
+  onResolveSettled?: (record: OpenQueueRecord, card: OperatorTaskCard | null) => void;
 }
 
 /** Сколько видна строка «сделано»: отказ и «Задание изменилось» остаются, пока их не закроют. */
@@ -47,8 +61,12 @@ const DONE_VISIBLE_MS = 6_000;
  * Действие отправляет версию карточки, которую видит оператор (ADR-0013). Пока одно действие
  * идёт, другие не запускаются.
  */
-export function useCardActionHandlers(task: OperatorTaskCard): CardActionHandlers {
+export function useCardActionHandlers(
+  task: OperatorTaskCard,
+  { onResolveSettled }: CardActionOptions = {},
+): CardActionHandlers {
   const perform = useTaskAction();
+  const resolveRecord = useResolveRecord();
   const [pending, setPending] = useState<OperatorAction | null>(null);
   const [outcome, setOutcome] = useState<CardActionOutcome | null>(null);
   const running = useRef(false);
@@ -97,6 +115,25 @@ export function useCardActionHandlers(task: OperatorTaskCard): CardActionHandler
       ),
   });
 
+  const resolve: ActionHandler<[recordId: string, comment: string]> = {
+    pending: pending === 'resolve',
+    run: (recordId, comment) => {
+      const record = task.queueRecords.find((candidate) => candidate.id === recordId);
+      if (record === undefined) return;
+      launch(
+        'resolve',
+        () =>
+          resolveRecord({
+            number: task.number,
+            recordId,
+            body: { version: task.version, comment },
+          }),
+        () => `Отмечено разобранным: ${record.kindLabel}`,
+        (result) => onResolveSettled?.(record, result.kind === 'refused' ? null : result.card),
+      );
+    },
+  };
+
   const considerDone: ConsiderDoneDialog = {
     open: closing !== null,
     onOpenChange: (open) => {
@@ -133,6 +170,7 @@ export function useCardActionHandlers(task: OperatorTaskCard): CardActionHandler
         },
       },
     },
+    resolve,
     considerDone,
     outcome,
     dismissOutcome: () => setOutcome(null),
