@@ -1,11 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { OperatorTaskCard } from '@obmen/contracts';
-import type { Kysely, Updateable } from 'kysely';
+import type { Kysely } from 'kysely';
 import { appendAudit } from '../audit/audit-log.js';
 import { retryNowSummary } from '../audit/exchange-texts.js';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
-import type { AuditAction, DB, Json, Tasks } from '../db/schema.generated.js';
+import type { AuditAction, DB, Json } from '../db/schema.generated.js';
 import { ApiError } from '../http/api-error.js';
 import { applyOperatorAction, type OperatorAction, type TaskRules } from '../rules/index.js';
 import type { Settings } from '../settings/settings.js';
@@ -49,6 +49,24 @@ export class OperatorTaskActionsService {
   ) {}
 
   /**
+   * «Считать выполненным» (ADR-0008): «Закрыто без подтверждения», автоповторов нет, запросы
+   * состояния идут до окончательного ответа. Запись журнала — событие закрытия с причиной: его
+   * пишет решение ядра, вместе с ним — кто закрыл (`writeDecision`).
+   */
+  considerDone(number: number, request: ActionRequest, reason: string): Promise<OperatorTaskCard> {
+    return this.perform(number, request, { kind: 'consider_done', reason }, () => null);
+  }
+
+  /**
+   * «Возобновить доставку» (ADR-0016): отметка о закрытии снята, пороги очереди — от
+   * возобновления. Без квитанции сразу уходит попытка, с квитанцией — запрос состояния.
+   * Запись журнала пишет решение ядра.
+   */
+  resume(number: number, request: ActionRequest): Promise<OperatorTaskCard> {
+    return this.perform(number, request, { kind: 'resume' }, () => null);
+  }
+
+  /**
    * «Повторить сейчас» (ADR-0007, ADR-0020): срок следующего действия — сейчас, пауза сброшена,
    * остановка по ошибке формата снята. Попытку отправит фоновый процесс с новым идентификатором
    * и тем же ключом операции; если попытка уже в пути, следующая уйдёт после её исхода.
@@ -61,26 +79,6 @@ export class OperatorTaskActionsService {
   }
 
   /**
-   * «Считать выполненным» (ADR-0008): «Закрыто без подтверждения», автоповторов нет, запросы
-   * состояния идут до окончательного ответа. Кто закрыл — в задании: его имя видит инициатор.
-   * Запись журнала — событие закрытия с причиной, его пишет решение ядра.
-   */
-  considerDone(number: number, request: ActionRequest, reason: string): Promise<OperatorTaskCard> {
-    return this.perform(number, request, { kind: 'consider_done', reason }, () => null, {
-      closed_by: request.operatorId,
-    });
-  }
-
-  /**
-   * «Возобновить доставку» (ADR-0016): отметка о закрытии снята, пороги очереди — от
-   * возобновления. Без квитанции сразу уходит попытка, с квитанцией — запрос состояния.
-   * Запись журнала пишет решение ядра.
-   */
-  resume(number: number, request: ActionRequest): Promise<OperatorTaskCard> {
-    return this.perform(number, request, { kind: 'resume' }, () => null, { closed_by: null });
-  }
-
-  /**
    * Общий порядок действия оператора над заданием (ADR-0013, ADR-0016), одна транзакция:
    *
    * 1. задание под `FOR UPDATE`; нет — `404`;
@@ -90,7 +88,6 @@ export class OperatorTaskActionsService {
    * 4. запись журнала действий от оператора (`record`, с версией после действия) и решение ядра.
    *    `record` возвращает `null`, если запись о действии уже пишет само решение — событием
    *    хронологии инициатора с оператором как автором (закрытие, возобновление).
-   *    `extra` — поля задания, которые ведёт модуль, а не ядро (кто закрыл).
    *
    * Ответ — новая карточка.
    */
@@ -99,7 +96,6 @@ export class OperatorTaskActionsService {
     { operatorId, version }: ActionRequest,
     action: OperatorAction,
     record: (target: ActionTarget) => ActionRecord | null,
-    extra?: Updateable<Tasks>,
   ): Promise<OperatorTaskCard> {
     const now = new Date();
     const changed = await this.db.transaction().execute(async (trx) => {
@@ -124,7 +120,7 @@ export class OperatorTaskActionsService {
           taskVersion: versionAfter(target.task, result.decision),
         });
       }
-      await writeDecision(trx, target.task, result.decision, { now, actorId: operatorId, extra });
+      await writeDecision(trx, target.task, result.decision, { now, actorId: operatorId });
       return false;
     });
     // Свежая карточка читается после транзакции: блокировка уже снята.

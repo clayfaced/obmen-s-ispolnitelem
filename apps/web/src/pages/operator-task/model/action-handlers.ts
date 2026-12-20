@@ -4,7 +4,6 @@ import {
   ACTION_DONE_TEXT,
   type ActionHandler,
   type RoutedTaskAction,
-  type TaskActionRequest,
   type TaskActionResult,
   useTaskAction,
 } from '@/entities/operator-action';
@@ -50,7 +49,7 @@ const DONE_VISIBLE_MS = 6_000;
  */
 export function useCardActionHandlers(task: OperatorTaskCard): CardActionHandlers {
   const perform = useTaskAction();
-  const [pending, setPending] = useState<TaskAction | null>(null);
+  const [pending, setPending] = useState<OperatorAction | null>(null);
   const [outcome, setOutcome] = useState<CardActionOutcome | null>(null);
   const running = useRef(false);
   /** Открыт диалог «Считать выполненным…»: версия карточки, которую оператор видел. */
@@ -64,31 +63,38 @@ export function useCardActionHandlers(task: OperatorTaskCard): CardActionHandler
     return () => clearTimeout(timer);
   }, [outcome]);
 
-  const send = useCallback(
-    (request: TaskActionRequest, settled?: (result: TaskActionResult) => void) => {
+  /** Запускает действие, если другое не идёт; итог — под кнопками. */
+  const launch = useCallback(
+    (
+      action: OperatorAction,
+      request: () => Promise<TaskActionResult>,
+      doneText: (card: OperatorTaskCard) => string,
+      onSettled?: (result: TaskActionResult) => void,
+    ) => {
       if (running.current) return;
       running.current = true;
-      setPending(request.action);
+      setPending(action);
       setOutcome(null);
-      void perform(request).then((result) => {
+      void request().then((result) => {
         running.current = false;
         setPending(null);
-        setOutcome(
-          result.kind === 'done'
-            ? { kind: 'done', text: ACTION_DONE_TEXT[request.action](result.card) }
-            : result,
-        );
-        settled?.(result);
+        setOutcome(result.kind === 'done' ? { kind: 'done', text: doneText(result.card) } : result);
+        onSettled?.(result);
       });
     },
-    [perform],
+    [],
   );
 
   const handler = (
     action: Exclude<RoutedTaskAction & TaskAction, 'consider_done'>,
   ): ActionHandler => ({
     pending: pending === action,
-    run: () => send({ number: task.number, action, body: { version: task.version } }),
+    run: () =>
+      launch(
+        action,
+        () => perform({ number: task.number, action, body: { version: task.version } }),
+        ACTION_DONE_TEXT[action],
+      ),
   });
 
   const considerDone: ConsiderDoneDialog = {
@@ -102,11 +108,16 @@ export function useCardActionHandlers(task: OperatorTaskCard): CardActionHandler
       run: (reason) => {
         if (closing === null) return;
         const body = { version: closing.version, reason };
-        send({ number: task.number, action: 'consider_done', body }, (result) => {
-          // Итог — под кнопками, как у других действий: диалог закрывается в любом случае.
-          setClosing(null);
-          setClosingDraft(result.kind === 'done' ? '' : reason);
-        });
+        launch(
+          'consider_done',
+          () => perform({ number: task.number, action: 'consider_done', body }),
+          ACTION_DONE_TEXT.consider_done,
+          (result) => {
+            // Итог — под кнопками, как у других действий: диалог закрывается в любом случае.
+            setClosing(null);
+            setClosingDraft(result.kind === 'done' ? '' : reason);
+          },
+        );
       },
     },
   };
