@@ -20,27 +20,25 @@ import execution from 'k6/execution';
 import http from 'k6/http';
 import { Counter } from 'k6/metrics';
 import {
+  accountOf,
   BASE_URL,
   chance,
+  countOf,
   INITIATORS,
   lastDays,
-  moscowDayStart,
   monthToDate,
   ms,
   OPERATORS,
-  percent,
   pick,
   pickSome,
   POLL_SECONDS,
-  postLogin,
   queryString,
   randomInt,
   READ_P95_MS,
-  routeParams,
-  routeTable,
-  routeThresholds,
+  routeSet,
   serviceSession,
-  thresholdsLine,
+  signIn,
+  totalsLines,
   uuid,
   writeSummary,
 } from './lib/common.js';
@@ -50,7 +48,7 @@ const DURATION = __ENV.DURATION || '5m';
 const INITIATOR_VUS = Number(__ENV.INITIATOR_VUS || 15);
 const OPERATOR_VUS = Number(__ENV.OPERATOR_VUS || 5);
 
-/** Посещение инициатора после «Моих заданий»: создание задания, отчёт, иначе карточка. */
+/** Доли посещений инициатора с созданием задания и с отчётом; в остальных — карточка. */
 const CREATE_SHARE = Number(__ENV.CREATE_SHARE || 0.15);
 const REPORT_SHARE = 0.15;
 /** Доля созданий «Создать исправленное», если в блоке «Требуют моего действия» есть задания. */
@@ -58,13 +56,6 @@ const CORRECTED_SHARE = 0.3;
 /** Посещение оператора: быстрое действие в строке очереди и карточка из очереди. */
 const QUICK_ACTION_SHARE = 0.25;
 const QUEUE_CARD_SHARE = 0.5;
-/** Страница оператора после очереди: «Все задания», неразобранные, сверка, журнал. */
-const OPERATOR_PAGES = [
-  ['tasks', 0.55],
-  ['unparsed', 0.15],
-  ['reconciliation', 0.15],
-  ['audit', 0.15],
-];
 /** Доля посещений «Сверки» с запуском сверки. */
 const RECONCILIATION_START_SHARE = 0.3;
 /**
@@ -109,7 +100,7 @@ const QUICK_ACTION_PATHS = { query_state: 'query-state', retry_now: 'retry-now' 
  * человека; `auth` — вход (scrypt, медленный намеренно); `static` — страница и сборка интерфейса.
  * `p95` — свой порог маршрута, мс (у чтения — общий ориентир).
  */
-const ROUTES = {
+const ROUTES = routeSet({
   app_page: { name: 'GET / (страница приложения)', kind: 'static' },
   app_assets: { name: 'GET /assets/* (сборка интерфейса)', kind: 'static', p95: 1000 },
   auth_me: { name: 'GET /api/auth/me (без сессии — 401)', kind: 'read' },
@@ -142,7 +133,8 @@ const ROUTES = {
   },
   audit: { name: 'GET /api/operator/audit', kind: 'read' },
   audit_actors: { name: 'GET /api/operator/audit/actors', kind: 'read' },
-};
+});
+const { params } = ROUTES;
 
 /** Ожидаемые отказы (409, 422): не ошибка стенда, но считаются отдельно. */
 const expectedRejections = new Counter('expected_rejections');
@@ -178,13 +170,11 @@ export const options = {
     'http_req_duration{kind:read}': [`p(95)<${READ_P95_MS}`],
     http_req_failed: ['rate<0.01'],
     checks: ['rate>0.99'],
-    ...routeThresholds(ROUTES),
+    ...ROUTES.thresholds,
   },
 };
 
 // ── Запросы страниц ────────────────────────────────────────────────────────
-
-const params = (route, extra) => routeParams(ROUTES, route, extra);
 
 /** Запросы одной волной — так их шлёт браузер. `[маршрут, путь]`; отдаёт JSON или `null`. */
 function fetchAll(requests) {
@@ -236,9 +226,8 @@ function postAction(route, path, body, okStatus) {
 
 // ── Вход: приложение открывается один раз на пользователя ──────────────────
 
-/** Что пользователь уже загрузил: сессия и данные, которые интерфейс держит в кэше. */
+/** Что пользователь уже загрузил: данные, которые интерфейс держит в кэше, и число посещений. */
 const session = {
-  login: null,
   visits: 0,
   recipientsAt: 0,
   initiatorsLoaded: false,
@@ -275,15 +264,22 @@ function openApp() {
   check(accounts, { 'demo_accounts: 200': (r) => r.status === 200 });
 }
 
-function signIn(login) {
-  if (session.login === login) return;
-  openApp();
-  sleep(randomInt(2, 5)); // человек выбирает учётную запись
-  const res = postLogin(login, params('login'));
-  if (!check(res, { 'login: 200': (r) => r.status === 200 })) {
-    fail(`Вход ${login} не удался: ${res.status} ${res.body}`);
+/** Вход под учётной записью роли: сначала приложение открывается и человек выбирает запись. */
+function enter(accounts) {
+  signIn(accountOf(accounts), params('login'), () => {
+    openApp();
+    sleep(randomInt(2, 5)); // человек выбирает учётную запись
+  });
+}
+
+/** Страница по долям посещений `share`: доли в таблице в сумме дают 1. */
+function pickPage(pages) {
+  let roll = Math.random();
+  for (const page of pages) {
+    if (roll < page.share) return page;
+    roll -= page.share;
   }
-  session.login = login;
+  return pages[pages.length - 1];
 }
 
 // ── Подготовка: справочники для фильтров и формы ──────────────────────────
@@ -397,8 +393,20 @@ function completionReport() {
   holdPage({ open: [other], poll: [other, INITIATOR_COUNTERS], ticks: randomInt(1, 2) });
 }
 
+/** Страница инициатора после «Моих заданий»: создание задания, отчёт, иначе карточка из списка. */
+const INITIATOR_PAGES = [
+  { share: CREATE_SHARE, open: ({ data, rejected }) => newTask(data, rejected) },
+  { share: REPORT_SHARE, open: () => completionReport() },
+  {
+    share: 1 - CREATE_SHARE - REPORT_SHARE,
+    open: ({ rows }) => {
+      if (rows.length > 0) initiatorCard(pick(rows).number);
+    },
+  },
+];
+
 export function initiator(data) {
-  signIn(INITIATORS[(execution.vu.idInTest - 1) % INITIATORS.length]);
+  enter(INITIATORS);
 
   // «Мои задания»: список, блок «Требуют моего действия» и счётчик, опрос раз в 5 с.
   const first = myTasksQueries(initiatorListQuery(data, []));
@@ -424,10 +432,7 @@ export function initiator(data) {
   });
   if (otherList && otherList.items.length > 0) rows = otherList.items;
 
-  const roll = Math.random();
-  if (roll < CREATE_SHARE) newTask(data, rejected);
-  else if (roll < CREATE_SHARE + REPORT_SHARE) completionReport();
-  else if (rows.length > 0) initiatorCard(pick(rows).number);
+  pickPage(INITIATOR_PAGES).open({ data, rejected, rows });
 }
 
 // ── Оператор ───────────────────────────────────────────────────────────────
@@ -554,8 +559,12 @@ function reconciliation(forcedDays = null) {
   if (forcedDays !== null || chance(RECONCILIATION_START_SHARE)) {
     // По умолчанию — за сегодня; иногда за неделю или 30 дней (все демо-задания).
     const days = forcedDays ?? pick([1, 1, 1, 1, 1, 1, 1, 7, 7, 30]);
-    const period = { from: moscowDayStart(-(days - 1)), to: moscowDayStart(1) };
-    const run = postAction('reconciliation_start', '/api/operator/reconciliations', period, 201);
+    const run = postAction(
+      'reconciliation_start',
+      '/api/operator/reconciliations',
+      lastDays(days),
+      201,
+    );
     runId = run === null ? null : run.id;
   } else if (history && history.items.length > 0 && chance(0.5)) {
     runId = pick(history.items).id;
@@ -577,17 +586,16 @@ function actionJournal(data) {
   holdPage({ open: [other], poll: [other, OPERATOR_COUNTERS], ticks: randomInt(1, 2) });
 }
 
-function pickWeighted(weighted) {
-  let roll = Math.random();
-  for (const [value, weight] of weighted) {
-    if (roll < weight) return value;
-    roll -= weight;
-  }
-  return weighted[weighted.length - 1][0];
-}
+/** Страница оператора после очереди: «Все задания», неразобранные, сверка, журнал. */
+const OPERATOR_PAGES = [
+  { share: 0.55, open: ({ data }) => allTasks(data) },
+  { share: 0.15, open: () => unparsedMessages() },
+  { share: 0.15, open: () => reconciliation() },
+  { share: 0.15, open: ({ data }) => actionJournal(data) },
+];
 
 export function operator(data) {
-  signIn(OPERATORS[(execution.vu.idInTest - 1) % OPERATORS.length]);
+  enter(OPERATORS);
   session.visits += 1;
 
   // Очередь: группы и счётчики, опрос раз в 5 с.
@@ -613,37 +621,27 @@ export function operator(data) {
     reconciliation(days[execution.vu.idInTest % days.length]);
     return;
   }
-  const next = pickWeighted(OPERATOR_PAGES);
-  if (next === 'tasks') allTasks(data);
-  if (next === 'unparsed') unparsedMessages();
-  if (next === 'reconciliation') reconciliation();
-  if (next === 'audit') actionJournal(data);
+  pickPage(OPERATOR_PAGES).open({ data });
 }
 
 // ── Итог ───────────────────────────────────────────────────────────────────
 
-function routeCount(metrics, route) {
-  const metric = metrics[`http_req_duration{route:${route}}`];
-  return metric ? metric.values.count : 0;
-}
-
 function summaryText(data) {
   const { metrics } = data;
   const read = metrics['http_req_duration{kind:read}'].values;
-  const count = (name) => (metrics[name] ? metrics[name].values.count : 0);
+  const count = (name) => countOf(metrics, name);
+  const routeCount = (route) => ROUTES.count(metrics, route);
   const lines = [
     `# Профиль 20 пользователей — ${new Date().toISOString()}`,
     '',
     `Стенд: ${BASE_URL}. Пользователи: ${INITIATOR_VUS} инициаторов, ${OPERATOR_VUS} операторов; разгон ${RAMP}, затем ${DURATION}.`,
     '',
-    ...routeTable(metrics, ROUTES),
+    ...ROUTES.table(metrics),
     '',
     `Чтение всего: ${read.count} запросов, p50 ${ms(read.med)} мс, p95 ${ms(read['p(95)'])} мс, p99 ${ms(read['p(99)'])} мс, max ${ms(read.max)} мс (ориентир p95 < ${READ_P95_MS} мс).`,
-    `Запросов всего: ${metrics.http_reqs.values.count} (${metrics.http_reqs.values.rate.toFixed(2)} в секунду).`,
-    `Действия: созданий ${routeCount(metrics, 'create_task')} (из них исправленных ${count('corrected_tasks')}), быстрых действий ${routeCount(metrics, 'query_state') + routeCount(metrics, 'retry_now')}, запусков сверки ${routeCount(metrics, 'reconciliation_start')}.`,
-    `Ошибки: ${percent(metrics.http_req_failed.values.rate)} (ориентир < 1 %). Ожидаемые отказы (409, 422): ${count('expected_rejections')}.`,
-    `Проверки: ${percent(metrics.checks.values.rate)} пройдено. Посещений страниц: ${count('iterations')}.`,
-    thresholdsLine(metrics),
+    `Действия: созданий ${routeCount('create_task')} (из них исправленных ${count('corrected_tasks')}), быстрых действий ${routeCount('query_state') + routeCount('retry_now')}, запусков сверки ${routeCount('reconciliation_start')}.`,
+    `Ожидаемые отказы (409, 422): ${count('expected_rejections')}. Посещений страниц: ${count('iterations')}.`,
+    ...totalsLines(metrics),
     '',
   ];
   return lines.join('\n');
