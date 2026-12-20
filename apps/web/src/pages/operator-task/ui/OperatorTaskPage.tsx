@@ -13,6 +13,7 @@ import { Badge } from '@/shared/ui/badge';
 import { buttonVariants } from '@/shared/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/ui/card';
 import { Skeleton } from '@/shared/ui/skeleton';
+import { StaleDataNotice } from '@/shared/ui/stale-data-notice';
 import { operatorTaskCardQuery } from '../api/operator-task-card';
 import { ExchangeJournal } from './ExchangeJournal';
 
@@ -29,20 +30,40 @@ export function OperatorTaskPage() {
   if (!valid || (task.error instanceof ApiError && task.error.code === 'not_found')) {
     return <TaskNotFound />;
   }
-  if (task.isError) {
+  if (task.isLoadingError) {
     return <ApiErrorAlert error={task.error} onRetry={() => void task.refetch()} />;
   }
   if (task.data === undefined) return <TaskSkeleton />;
-  return <TaskCard task={task.data} fetchedAt={task.dataUpdatedAt} />;
+  return (
+    <TaskCard
+      task={task.data}
+      fetchedAt={task.dataUpdatedAt}
+      notice={
+        task.isRefetchError && <StaleDataNotice error={task.error} updatedAt={task.dataUpdatedAt} />
+      }
+    />
+  );
 }
 
-/** `fetchedAt` — когда получены данные: от него «попытка сейчас» и «попытка в 12:05». */
-function TaskCard({ task, fetchedAt }: { task: OperatorTaskCard; fetchedAt: number }) {
+/**
+ * `fetchedAt` — когда получены данные: от него «попытка сейчас» и «попытка в 12:05».
+ * `notice` — строка у заголовка, если карточку не удалось обновить.
+ */
+function TaskCard({
+  task,
+  fetchedAt,
+  notice,
+}: {
+  task: OperatorTaskCard;
+  fetchedAt: number;
+  notice: ReactNode;
+}) {
   return (
     <div className="flex max-w-4xl flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold">Задание {formatTaskNumber(task.number)}</h1>
         <TaskStatusBadge status={task.status} label={task.statusLabel} />
+        {notice}
       </div>
 
       {task.queueRecords.map((record) => (

@@ -11,11 +11,12 @@ import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Badge } from '@/shared/ui/badge';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/shared/ui/empty';
 import { Skeleton } from '@/shared/ui/skeleton';
+import { StaleDataNotice } from '@/shared/ui/stale-data-notice';
 import { operatorQueueQuery } from '../api/operator-queue';
 
 /**
  * «Очередь оператора» — стартовая страница оператора: задания по причинам, внутри группы
- * самые старые сверху (ADR-0016). Показаны только непустые группы. Опрос раз в 5 с.
+ * самые старые сверху (ADR-0016). Показаны только непустые группы.
  */
 export function OperatorQueuePage() {
   const queue = useQuery(operatorQueueQuery);
@@ -33,9 +34,14 @@ export function OperatorQueuePage() {
             Неразобранные сообщения: {unparsed}
           </Badge>
         )}
+        {queue.isRefetchError && (
+          <StaleDataNotice error={queue.error} updatedAt={queue.dataUpdatedAt} />
+        )}
       </div>
 
-      {queue.isError && <ApiErrorAlert error={queue.error} onRetry={() => void queue.refetch()} />}
+      {queue.isLoadingError && (
+        <ApiErrorAlert error={queue.error} onRetry={() => void queue.refetch()} />
+      )}
 
       {queue.isPending && <QueueSkeleton />}
 

@@ -20,6 +20,7 @@ import { Button, buttonVariants } from '@/shared/ui/button';
 import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '@/shared/ui/empty';
 import { PeriodPicker } from '@/shared/ui/period-picker';
 import { SearchInput } from '@/shared/ui/search-input';
+import { StaleDataNotice } from '@/shared/ui/stale-data-notice';
 import { ServerTable, ServerTablePagination, useServerTable } from '@/shared/ui/server-table';
 import { Toggle } from '@/shared/ui/toggle';
 import { myTasksQuery } from '../api/my-tasks';
@@ -92,7 +93,12 @@ export function MyTasksPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-xl font-semibold">Мои задания</h1>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <h1 className="text-xl font-semibold">Мои задания</h1>
+        {tasks.isRefetchError && (
+          <StaleDataNotice error={tasks.error} updatedAt={tasks.dataUpdatedAt} />
+        )}
+      </div>
 
       <div className="flex flex-wrap items-center gap-2" role="search" aria-label="Фильтры">
         <Toggle
@@ -137,9 +143,9 @@ export function MyTasksPage() {
         )}
       </div>
 
-      {tasks.isError && <ApiErrorAlert error={tasks.error} onRetry={() => void tasks.refetch()} />}
-
-      {!(tasks.isError && tasks.data === undefined) && (
+      {tasks.isLoadingError ? (
+        <ApiErrorAlert error={tasks.error} onRetry={() => void tasks.refetch()} />
+      ) : (
         <>
           <ServerTable
             table={table}

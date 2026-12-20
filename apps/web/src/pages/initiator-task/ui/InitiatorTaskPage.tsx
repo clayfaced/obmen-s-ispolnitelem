@@ -16,6 +16,7 @@ import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { buttonVariants } from '@/shared/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/ui/card';
 import { Skeleton } from '@/shared/ui/skeleton';
+import { StaleDataNotice } from '@/shared/ui/stale-data-notice';
 import { ApiError } from '@/shared/api';
 import { TaskStatusBadge, taskCardQuery } from '@/entities/task';
 
@@ -28,14 +29,22 @@ export function InitiatorTaskPage() {
   if (!valid || (task.error instanceof ApiError && task.error.code === 'not_found')) {
     return <TaskNotFound />;
   }
-  if (task.isError) {
+  if (task.isLoadingError) {
     return <ApiErrorAlert error={task.error} onRetry={() => void task.refetch()} />;
   }
   if (task.data === undefined) return <TaskSkeleton />;
-  return <TaskCard task={task.data} />;
+  return (
+    <TaskCard
+      task={task.data}
+      notice={
+        task.isRefetchError && <StaleDataNotice error={task.error} updatedAt={task.dataUpdatedAt} />
+      }
+    />
+  );
 }
 
-function TaskCard({ task }: { task: InitiatorTaskCard }) {
+/** `notice` — строка у заголовка, если карточку не удалось обновить. */
+function TaskCard({ task, notice }: { task: InitiatorTaskCard; notice: ReactNode }) {
   return (
     <div className="flex max-w-3xl flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -44,6 +53,7 @@ function TaskCard({ task }: { task: InitiatorTaskCard }) {
         <span role="status" aria-label="Статус задания" className="flex">
           <TaskStatusBadge status={task.status} label={task.statusLabel} />
         </span>
+        {notice}
       </div>
 
       <Card>

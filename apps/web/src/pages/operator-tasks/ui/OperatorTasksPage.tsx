@@ -20,6 +20,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '
 import { MultiSelectFilter } from '@/shared/ui/multi-select-filter';
 import { PeriodPicker } from '@/shared/ui/period-picker';
 import { SearchInput } from '@/shared/ui/search-input';
+import { StaleDataNotice } from '@/shared/ui/stale-data-notice';
 import { ServerTable, ServerTablePagination, useServerTable } from '@/shared/ui/server-table';
 import { Toggle } from '@/shared/ui/toggle';
 import { operatorTasksQuery } from '../api/operator-tasks';
@@ -113,7 +114,12 @@ export function OperatorTasksPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-xl font-semibold">Все задания</h1>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <h1 className="text-xl font-semibold">Все задания</h1>
+        {apiQuery !== null && tasks.isRefetchError && (
+          <StaleDataNotice error={tasks.error} updatedAt={tasks.dataUpdatedAt} />
+        )}
+      </div>
 
       <div className="flex flex-wrap items-center gap-2" role="search" aria-label="Фильтры">
         <SearchInput
@@ -173,32 +179,27 @@ export function OperatorTasksPage() {
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
+      ) : tasks.isLoadingError ? (
+        <ApiErrorAlert error={tasks.error} onRetry={() => void tasks.refetch()} />
       ) : (
         <>
-          {tasks.isError && (
-            <ApiErrorAlert error={tasks.error} onRetry={() => void tasks.refetch()} />
-          )}
-          {!(tasks.isError && tasks.data === undefined) && (
-            <>
-              <ServerTable
-                table={table}
-                label="Все задания"
-                loading={tasks.isPending}
-                pending={tasks.isPlaceholderData}
-                onRowClick={(task) => void navigate(operatorTaskPath(task.number))}
-                empty={
-                  <Empty>
-                    <EmptyHeader>
-                      <EmptyTitle>{filtered ? 'Ничего не найдено' : 'Заданий пока нет'}</EmptyTitle>
-                    </EmptyHeader>
-                    {filtered && <EmptyContent>{resetButton}</EmptyContent>}
-                  </Empty>
-                }
-              />
-              {total !== undefined && total > 0 && (
-                <ServerTablePagination table={table} total={total} />
-              )}
-            </>
+          <ServerTable
+            table={table}
+            label="Все задания"
+            loading={tasks.isPending}
+            pending={tasks.isPlaceholderData}
+            onRowClick={(task) => void navigate(operatorTaskPath(task.number))}
+            empty={
+              <Empty>
+                <EmptyHeader>
+                  <EmptyTitle>{filtered ? 'Ничего не найдено' : 'Заданий пока нет'}</EmptyTitle>
+                </EmptyHeader>
+                {filtered && <EmptyContent>{resetButton}</EmptyContent>}
+              </Empty>
+            }
+          />
+          {total !== undefined && total > 0 && (
+            <ServerTablePagination table={table} total={total} />
           )}
         </>
       )}
