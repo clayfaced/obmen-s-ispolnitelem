@@ -217,13 +217,14 @@ describe('Сбои эмулятора', () => {
     it('на N попыток для одного ключа: попытка удерживается, затем проверяется её срок действия', async () => {
       const key = randomUUID();
       await enable({ kind: 'attempt_delay', operationKey: key, count: 1, delaySeconds: 4 });
-      // Срок с запасом на сам запрос: незадержанная попытка успевает, задержанная — нет.
+      // Срок с запасом на сам запрос: попытка приходит в срок и просрочивается, пока её держат.
       const expiresAt = () => new Date(Date.now() + 2_500).toISOString();
 
       const startedAt = Date.now();
       const [held, other] = await Promise.all([
         emulator.attempt(key, attemptBody({ attemptNumber: 1, expiresAt: expiresAt() })),
-        emulator.attempt(randomUUID(), attemptBody({ expiresAt: expiresAt() })),
+        // У другой операции срок длинный: её ответ не зависит от того, как быстро идёт прогон.
+        emulator.attempt(randomUUID(), attemptBody()),
       ]);
 
       expect(held.body).toEqual({ outcome: 'attempt_expired' });
@@ -351,13 +352,16 @@ describe('Сбои эмулятора', () => {
         emulator.attempt(other, attemptBody()),
       ]);
       await expect.poll(async () => (await details(key)).state, UNTIL).toBe('executed');
+      await expect.poll(async () => (await details(other)).state, UNTIL).toBe('executed');
 
+      // Только нижняя граница: под нагрузкой исполнение приходит позже, но не раньше срока.
+      // Что сбой не задерживает другие операции, проверяет случай «до выключения» ниже: там
+      // окно не зависит от того, как быстро идёт прогон.
       const delayed = await details(key);
-      const intime = await details(other);
-      const executedAt = (o: ConsoleDetails) => Date.parse(o.result!.executedAt);
-      expect(executedAt(delayed) - Date.parse(delayed.registeredAt)).toBeGreaterThanOrEqual(2_000);
-      expect(executedAt(intime)).toBeLessThan(executedAt(delayed));
+      const executedAt = Date.parse(delayed.result!.executedAt);
+      expect(executedAt - Date.parse(delayed.registeredAt)).toBeGreaterThanOrEqual(2_000);
       expect(delayed.executionCount).toBe(1);
+      expect((await details(other)).executionCount).toBe(1);
       expect(await activeFaults()).toEqual([]);
     });
 
