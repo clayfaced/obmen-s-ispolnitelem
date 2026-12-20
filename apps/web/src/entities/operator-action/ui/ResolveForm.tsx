@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { operatorCommentSchema } from '@obmen/contracts';
 import { useId } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -7,20 +8,15 @@ import { Field, FieldError, FieldLabel } from '@/shared/ui/field';
 import { Spinner } from '@/shared/ui/spinner';
 import { Textarea } from '@/shared/ui/textarea';
 
-/** Комментарий обязателен: после обрезки пробелов не пустой, не длиннее 1000 символов (спецификация, «API приложения»). */
-const resolveFormSchema = z.object({
-  comment: z
-    .string()
-    .trim()
-    .min(1, 'Напишите, что выяснили и почему снимаете запись')
-    .max(1000, 'Не длиннее 1000 символов'),
-});
+/** Комментарий обязателен: то же правило, что у API (схема из контрактов). */
+const resolveFormSchema = z.object({ comment: operatorCommentSchema });
 
 /**
- * Комментарий к «Отметить разобранным» прямо под записью, без диалога (решение этапа 6):
- * поле на всю ширину колонки с подписью, кнопки строкой ниже (F4, F11).
+ * Комментарий к «Отметить разобранным» прямо на месте, без диалога (решение этапа 6): поле
+ * на всю ширину колонки с подписью, кнопки строкой ниже (F4, F11). Один для записи очереди
+ * в карточке задания и для неразобранного сообщения. Esc — отмена.
  */
-export function ResolveRecordForm({
+export function ResolveForm({
   pending,
   onSubmit,
   onCancel,
