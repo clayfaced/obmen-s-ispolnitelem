@@ -243,7 +243,7 @@ describe('Действия оператора: «Запросить состоя
     const error = apiErrorSchema.parse(stale.body);
     expect(error.code).toBe('task_changed');
     expect(error.message).toMatch(
-      /^Задание изменилось: Запрос состояния: сведения получены — применено; /,
+      /^Задание изменилось: запрос состояния: сведения получены — применено; /,
     );
     expect(stub.received(rowOf(other)!.operationKey, 'status_query')).toHaveLength(1);
   });

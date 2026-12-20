@@ -133,7 +133,7 @@ describe('Действия оператора: «Повторить сейчас
     expect(second.status).toBe(409);
     const error = apiErrorSchema.parse(second.body);
     expect(error.code).toBe('task_changed');
-    expect(error.message).toBe('Задание изменилось: Повторить сейчас — попытка уйдёт сразу.');
+    expect(error.message).toBe('Задание изменилось: повторить сейчас — попытка уйдёт сразу.');
     const details = taskChangedDetailsSchema.parse(error.details);
     expect(details.card).toEqual(operatorTaskCardSchema.parse(first.body));
     expect(details.changes).toEqual([

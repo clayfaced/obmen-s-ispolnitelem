@@ -192,7 +192,7 @@ describe('«Считать выполненным» и «Возобновить 
       expect(second.status).toBe(409);
       const error = apiErrorSchema.parse(second.body);
       expect(error.message).toBe(
-        'Задание изменилось: Оператор закрыл задание без подтверждения исполнителя. Причина: «Выплачено вручную».',
+        'Задание изменилось: оператор закрыл задание без подтверждения исполнителя. Причина: «Выплачено вручную».',
       );
       const details = taskChangedDetailsSchema.parse(error.details);
       expect(details.card.closure).toMatchObject({
@@ -327,7 +327,7 @@ describe('«Считать выполненным» и «Возобновить 
       expect(response.status).toBe(409);
       expect(apiErrorSchema.parse(response.body)).toMatchObject({
         code: 'task_changed',
-        message: 'Задание изменилось: Оператор возобновил доставку задания.',
+        message: 'Задание изменилось: оператор возобновил доставку задания.',
       });
     });
   });

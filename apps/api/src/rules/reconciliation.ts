@@ -2,7 +2,7 @@ import { decide, type Decision, type RuleContext } from './decision.js';
 import { applyInfo, DOUBLE_PAYMENT, type InfoDecision, judgeInfo, summaryOf } from './info.js';
 import { type ExecutorInfo, STATUS_LABELS, type TaskRules } from './model.js';
 import { statusOf } from './status.js';
-import { afterColon } from './phrase.js';
+import { rejectionPhrase } from './phrase.js';
 
 /**
  * Категории сверки (спецификация, «Сверка»; ADR-0009, ADR-0016). Порядок — порядок итогов
@@ -168,8 +168,8 @@ function appliedItem(
         ]
       : info.kind === 'rejection'
         ? [
-            `отказ: ${afterColon(info.reasonText)}`,
-            `Исполнитель отказал (${info.reasonText}), а у нас отказа не было. Отказ применён`,
+            rejectionPhrase('отказ', info.reasonText),
+            `${rejectionPhrase('Исполнитель отказал', info.reasonText)}, а у нас отказа не было. Отказ применён`,
           ]
         : [
             'квитанция',
@@ -209,8 +209,8 @@ function doneMismatch(task: TaskRules, operation: ExecutorOperation | null): Rec
       return discrepancy(
         'done_mismatch',
         facts,
-        summaryOf('Выплата под сомнением', `у исполнителя отказ: ${afterColon(info.reasonText)}`),
-        `${ours}, а исполнитель отказал: ${afterColon(info.reasonText)}`,
+        summaryOf('Выплата под сомнением', rejectionPhrase('у исполнителя отказ', info.reasonText)),
+        `${ours}, а ${rejectionPhrase('исполнитель отказал', info.reasonText)}`,
       );
     case 'result':
       return discrepancy(
@@ -235,7 +235,7 @@ function rejectedAccepted(task: TaskRules, info: ExecutorInfo): ReconciliationIt
     'rejected_accepted',
     { ours: ourFact(task), theirs: theirFact(info) },
     summaryOf(DOUBLE_PAYMENT, 'у исполнителя принято, не исполнено'),
-    `У нас «Отклонено» (${task.rejectionText}), а у исполнителя операция принята и не исполнена. Исполнитель может исполнить её позже, а инициатор мог создать исправленное задание: тогда выплата пройдёт дважды`,
+    `У нас «Отклонено» (${rejectionPhrase('отказ', task.rejectionText)}), а у исполнителя операция принята и не исполнена. Исполнитель может исполнить её позже, а инициатор мог создать исправленное задание: тогда выплата пройдёт дважды`,
   );
 }
 
@@ -285,7 +285,7 @@ export function reconcileTask(
             'rejected_executed',
             { ours: ourFact(task), theirs: theirFact(info) },
             summaryOf(DOUBLE_PAYMENT, `исполнено, документ ${info.paymentDocument}`),
-            `У нас «Отклонено» (${task.rejectionText}), а исполнитель операцию исполнил (документ ${info.paymentDocument}). Инициатор мог создать исправленное задание: выплата пройдёт дважды`,
+            `У нас «Отклонено» (${rejectionPhrase('отказ', task.rejectionText)}), а исполнитель операцию исполнил (документ ${info.paymentDocument}). Инициатор мог создать исправленное задание: выплата пройдёт дважды`,
           )
         : doneMismatch(task, operation);
     return { decision: null, items: [item, ...twice] };
@@ -334,7 +334,7 @@ export function reconcileOperation(operation: ExecutorOperation): Reconciliation
             'unknown_operation',
             facts,
             summaryOf('Операции нет у нас', 'отклонена исполнителем'),
-            `${lead}: отклонена (${info.reasonText})`,
+            `${lead}: отклонена (${rejectionPhrase('отказ', info.reasonText)})`,
           )
         : discrepancy(
             'unknown_operation',

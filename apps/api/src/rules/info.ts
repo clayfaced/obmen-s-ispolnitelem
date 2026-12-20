@@ -15,7 +15,7 @@ import {
   type TaskRules,
   type Verdict,
 } from './model.js';
-import { afterColon } from './phrase.js';
+import { rejectionPhrase } from './phrase.js';
 
 /** Сведения исполнителя вместе с тем, откуда они пришли и что уже получено по заданию. */
 export interface InfoEvent {
@@ -69,7 +69,7 @@ export function judgeInfo(
 function describeTaskOutcome(task: TaskRules): string {
   return task.infoKind === 'result'
     ? `результат ${task.paymentDocument}`
-    : `отказ: ${afterColon(task.rejectionText ?? '')}`;
+    : rejectionPhrase('отказ', task.rejectionText);
 }
 
 function describeInfo(info: ExecutorInfo): string {
@@ -79,7 +79,7 @@ function describeInfo(info: ExecutorInfo): string {
     case 'result':
       return `результат ${info.paymentDocument}`;
     case 'rejection':
-      return `отказ: ${afterColon(info.reasonText)}`;
+      return rejectionPhrase('отказ', info.reasonText);
   }
 }
 
@@ -107,7 +107,7 @@ function initiatorEvent(info: ExecutorInfo, closed: boolean): InitiatorEvent {
     case 'rejection':
       return plainEvent(
         'rejection',
-        `Исполнитель отказал: ${afterColon(info.reasonText)}` + (closed ? AFTER_CLOSE : ''),
+        rejectionPhrase('Исполнитель отказал', info.reasonText) + (closed ? AFTER_CLOSE : ''),
       );
   }
 }
@@ -125,7 +125,7 @@ export const DOUBLE_PAYMENT = 'Возможна двойная выплата';
 function contradictionSummary(task: TaskRules, info: ExecutorInfo): string {
   switch (info.kind) {
     case 'rejection':
-      return summaryOf('Выплата могла не пройти', `отказ: ${afterColon(info.reasonText)}`);
+      return summaryOf('Выплата могла не пройти', rejectionPhrase('отказ', info.reasonText));
     case 'result':
       return summaryOf(
         DOUBLE_PAYMENT,
@@ -159,7 +159,7 @@ function afterCloseFact(info: ExecutorInfo): { fact: string; what: string } {
       // После отказа инициатор создаст исправленное задание (ADR-0011).
       return {
         fact: 'отказ после закрытия',
-        what: `отказал: ${afterColon(info.reasonText)}. Инициатор создаст исправленное задание: если выплату уже провели другим путём, она пройдёт дважды`,
+        what: `${rejectionPhrase('отказал', info.reasonText)}. Инициатор создаст исправленное задание: если выплату уже провели другим путём, она пройдёт дважды`,
       };
   }
 }
