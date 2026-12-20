@@ -2,7 +2,6 @@ import type { UnparsedMessage, UnparsedMessageList, UnparsedMessageState } from 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleAlertIcon, CircleCheckIcon, MailCheckIcon } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router';
 import { ApiError, operatorCountersQuery, pollingUnless } from '@/shared/api';
 import { routes } from '@/shared/config/routes';
 import { formatEventTime } from '@/shared/lib/format';
@@ -18,6 +17,7 @@ import {
   useServerTable,
   useServerTablePages,
 } from '@/shared/ui/server-table';
+import { TextLink } from '@/shared/ui/text-link';
 import {
   resolveUnparsedMessage,
   UNPARSED_MESSAGES_KEY,
@@ -157,12 +157,9 @@ export function UnparsedMessagesPage() {
           {search.message !== null && (
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
               <span className="text-muted-foreground">Одно сообщение — из журнала обмена</span>
-              <Link
-                to={routes.operator.unparsedMessages + searchWithState(search, search.state)}
-                className="text-primary underline underline-offset-4"
-              >
+              <TextLink to={routes.operator.unparsedMessages + searchWithState(search, search.state)}>
                 Показать все
-              </Link>
+              </TextLink>
             </p>
           )}
           {messages.isLoadingError ? (

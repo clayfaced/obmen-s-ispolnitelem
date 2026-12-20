@@ -5,6 +5,7 @@ import { formatPreciseDateTime, formatTaskNumber } from '@/shared/lib/format';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Detail, DetailList } from '@/shared/ui/details';
 import { CopyableKey } from '@/shared/ui/copyable-key';
+import { textLinkVariants } from '@/shared/ui/text-link';
 
 interface MessageDetailsProps {
   message: UnparsedMessage;
@@ -67,7 +68,7 @@ export function MessageDetails({
               <OperatorTaskLink
                 number={message.taskNumber}
                 backLabel="К неразобранным сообщениям"
-                className="font-medium underline underline-offset-4"
+                className={textLinkVariants({ className: 'font-medium tabular-nums' })}
               >
                 {formatTaskNumber(message.taskNumber)}
               </OperatorTaskLink>

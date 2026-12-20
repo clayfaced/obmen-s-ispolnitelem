@@ -6,6 +6,7 @@ import { formatEventTime, formatPreciseDateTime, formatTaskNumber } from '@/shar
 import { Badge } from '@/shared/ui/badge';
 import { RowDisclosure } from '@/shared/ui/row-expansion';
 import { createServerColumnHelper } from '@/shared/ui/server-table';
+import { textLinkVariants } from '@/shared/ui/text-link';
 
 const column = createServerColumnHelper<UnparsedMessage>();
 
@@ -74,7 +75,7 @@ export function unparsedMessagesColumns(state: UnparsedMessageState) {
           <OperatorTaskLink
             number={number}
             backLabel="К неразобранным сообщениям"
-            className="font-medium underline-offset-4 hover:underline"
+            className={textLinkVariants({ className: 'font-medium tabular-nums' })}
           >
             {formatTaskNumber(number)}
           </OperatorTaskLink>

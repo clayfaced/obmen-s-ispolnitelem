@@ -21,7 +21,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Link } from 'react-router';
 import { OPERATOR_ACTION_ICONS } from '@/features/operator-action';
 import { QUEUE_REASON_META } from '@/entities/queue-reason';
 import { TASK_STATUS_VISUAL } from '@/entities/task';
@@ -36,6 +35,7 @@ import { Badge } from '@/shared/ui/badge';
 import { Hint } from '@/shared/ui/hint';
 import { ariaSort, isOwnClick, SortButton } from '@/shared/ui/server-table';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/shared/ui/table';
+import { TextLink } from '@/shared/ui/text-link';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip';
 import type { QueueSort } from '../model/queue-search';
 import type { QuickActions } from '../model/quick-actions';
@@ -289,18 +289,15 @@ function NumberCell({
     );
   }
   return (
-    <Link
+    <TextLink
       to={path}
       state={linkState(row)}
       tabIndex={-1}
       onClick={onLeave}
-      className={cn(
-        'underline-offset-4 hover:underline',
-        task === null && 'type-table-secondary font-normal whitespace-normal text-muted-foreground',
-      )}
+      className={cn(task === null && 'type-table-secondary font-normal whitespace-normal')}
     >
       {label}
-    </Link>
+    </TextLink>
   );
 }
 

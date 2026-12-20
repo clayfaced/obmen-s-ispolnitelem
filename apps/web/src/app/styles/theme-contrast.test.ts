@@ -79,6 +79,8 @@ describe('Тема по DESIGN.md', () => {
     ['приглушённые чернила на подсветке', 'muted-foreground', 'muted'],
     ['главная кнопка', 'primary-foreground', 'primary'],
     ['синий действия на листе (ссылки)', 'primary', 'card'],
+    ['синий действия на поле (ссылка «назад», «Показать все»)', 'primary', 'background'],
+    ['синий действия на подсветке (ссылка в строке под указателем и в раскрытой строке)', 'primary', 'muted'],
     ['второстепенная кнопка', 'secondary-foreground', 'secondary'],
     ['плашка «Выполнено»', 'success-ink', 'success-tint'],
     ['плашка «Отклонено»', 'destructive-ink', 'destructive-tint'],

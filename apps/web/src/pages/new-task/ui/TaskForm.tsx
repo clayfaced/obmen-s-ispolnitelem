@@ -16,7 +16,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CircleAlertIcon, CircleXIcon, InfoIcon, PlusIcon, TriangleAlertIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Controller, type UseFormReturn, useForm } from 'react-hook-form';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { initiatorTaskCardQuery } from '@/entities/task';
 import { ApiError, initiatorCountersQuery } from '@/shared/api';
 import { initiatorTaskPath } from '@/shared/config/routes';
@@ -33,6 +33,7 @@ import {
   InputGroupText,
 } from '@/shared/ui/input-group';
 import { Spinner } from '@/shared/ui/spinner';
+import { TextLink } from '@/shared/ui/text-link';
 import { Textarea } from '@/shared/ui/textarea';
 import { createTask } from '../api/create-task';
 import { CORRECTED_TASK_TITLE, NEW_TASK_TITLE, NewTaskFrame } from './NewTaskFrame';
@@ -208,13 +209,9 @@ export function TaskForm({ replaced }: { replaced: InitiatorTaskCard | null }) {
               <AlertDescription className="flex flex-col gap-3">
                 <div>
                   Недавно вы создали{' '}
-                  <Link
-                    to={initiatorTaskPath(similarTask.number)}
-                    target="_blank"
-                    className="text-primary"
-                  >
+                  <TextLink to={initiatorTaskPath(similarTask.number)} target="_blank" inText>
                     задание {formatTaskNumber(similarTask.number)}
-                  </Link>{' '}
+                  </TextLink>{' '}
                   этому получателю на ту же сумму.
                 </div>
                 <Controller
@@ -241,7 +238,7 @@ export function TaskForm({ replaced }: { replaced: InitiatorTaskCard | null }) {
             <SubmitError error={create.error} />
           )}
 
-          <p className="flex items-start gap-2 text-sm text-muted-foreground">
+          <p className="type-body flex items-start gap-2 text-muted-foreground">
             <InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
             После создания задание нельзя отменить или изменить. Проверьте данные.
           </p>
@@ -270,9 +267,9 @@ function ReplacedTask({ task }: { task: InitiatorTaskCard }) {
       <CircleXIcon aria-hidden />
       <AlertTitle>
         Заменит отклонённое{' '}
-        <Link to={initiatorTaskPath(task.number)} className="text-primary">
+        <TextLink to={initiatorTaskPath(task.number)} inText>
           задание {formatTaskNumber(task.number)}
-        </Link>
+        </TextLink>
       </AlertTitle>
       {task.rejection !== null && (
         <AlertDescription>Причина отказа: «{task.rejection.text}»</AlertDescription>
@@ -326,9 +323,9 @@ function SubmitError({ error }: { error: unknown }) {
         <AlertTitle>{error.message}</AlertTitle>
         {details.success && (
           <AlertDescription>
-            <Link to={initiatorTaskPath(details.data.replacedBy.number)} className="text-primary">
+            <TextLink to={initiatorTaskPath(details.data.replacedBy.number)}>
               Открыть задание {formatTaskNumber(details.data.replacedBy.number)}
-            </Link>
+            </TextLink>
           </AlertDescription>
         )}
       </Alert>
@@ -342,9 +339,9 @@ function SubmitError({ error }: { error: unknown }) {
         <AlertTitle>{error.message}</AlertTitle>
         {details.success && (
           <AlertDescription>
-            <Link to={initiatorTaskPath(details.data.task.number)} className="text-primary">
+            <TextLink to={initiatorTaskPath(details.data.task.number)}>
               Открыть задание {formatTaskNumber(details.data.task.number)}
-            </Link>
+            </TextLink>
           </AlertDescription>
         )}
       </Alert>

@@ -1,6 +1,5 @@
 import type { InitiatorTaskListItem, InitiatorTaskSortField } from '@obmen/contracts';
 import { TriangleAlertIcon } from 'lucide-react';
-import { Link } from 'react-router';
 import { CreateCorrectedLink, TaskStatusBadge } from '@/entities/task';
 import { initiatorTaskPath } from '@/shared/config/routes';
 import {
@@ -11,6 +10,7 @@ import {
 } from '@/shared/lib/format';
 import { IconHint } from '@/shared/ui/icon-hint';
 import { createServerColumnHelper } from '@/shared/ui/server-table';
+import { TextLink } from '@/shared/ui/text-link';
 
 const column = createServerColumnHelper<InitiatorTaskListItem>();
 
@@ -30,12 +30,9 @@ export const myTasksColumns = column.columns([
     meta: { width: 'md:w-28' },
     cell: ({ row }) => (
       <div className="flex flex-col items-start gap-1">
-        <Link
-          to={initiatorTaskPath(row.original.number)}
-          className="font-medium tabular-nums underline-offset-4 hover:underline"
-        >
+        <TextLink to={initiatorTaskPath(row.original.number)} className="font-medium tabular-nums">
           {formatTaskNumber(row.original.number)}
-        </Link>
+        </TextLink>
         <div className="flex flex-col items-start gap-1 whitespace-normal md:hidden">
           <TaskStatus task={row.original} />
           <span className="tabular-nums">{formatAmount(row.original.amountKopecks)}</span>

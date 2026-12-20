@@ -1,7 +1,7 @@
 import type { ReconciliationRunRef } from '@obmen/contracts';
-import { Link } from 'react-router';
 import { reconciliationRunPath } from '@/shared/config/routes';
 import { formatShortDateTime } from '@/shared/lib/format';
+import { TextLink } from '@/shared/ui/text-link';
 
 /**
  * Запуск сверки, по итогам которого изменилось задание или появилась запись очереди, и кто его
@@ -11,12 +11,9 @@ import { formatShortDateTime } from '@/shared/lib/format';
 export function RunRef({ run, to }: { run: ReconciliationRunRef; to?: string }) {
   return (
     <span>
-      <Link
-        to={to ?? reconciliationRunPath(run.id)}
-        className="text-primary underline underline-offset-4"
-      >
+      <TextLink to={to ?? reconciliationRunPath(run.id)} inText>
         сверка {formatShortDateTime(run.startedAt)}
-      </Link>
+      </TextLink>
       , запустил {run.startedBy.name}
     </span>
   );
