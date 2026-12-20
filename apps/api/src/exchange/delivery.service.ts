@@ -109,6 +109,8 @@ export class DeliveryService {
     const lease = new Date(now.getTime() + this.settings.worker.leaseSeconds * 1000);
 
     const exchanges = await this.db.transaction().execute(async (trx) => {
+      await this.releaseAbandoned(trx, now);
+
       const rows = await trx
         .selectFrom('tasks')
         .innerJoin('recipients', 'recipients.id', 'tasks.recipient_id')
@@ -457,6 +459,36 @@ export class DeliveryService {
       version: row.version,
     };
     return { task, rules: taskRulesFromRow(row) };
+  }
+
+  /**
+   * Обмены, брошенные после SIGKILL, у заданий, срок которых не наступил: например, итог пришёл
+   * сообщением, пока попытка была в пути, и срок снят. Захват такие задания не выберет, поэтому
+   * их попытки получают «исход неизвестен» здесь, как только истекла аренда (ADR-0020).
+   * Брошенные обмены заданий, срок которых наступил, помечает сам захват.
+   */
+  private async releaseAbandoned(trx: Kysely<DB>, now: Date): Promise<void> {
+    const rows = await trx
+      .selectFrom('tasks')
+      .select(['number', 'operation_key', 'version'])
+      .where('lease_expires_at', '<=', now)
+      .where((eb) => eb.or([eb('next_action_at', 'is', null), eb('next_action_at', '>', now)]))
+      .forUpdate()
+      .skipLocked()
+      .execute();
+    for (const row of rows) {
+      const task: LockedTask = {
+        number: row.number,
+        operationKey: row.operation_key,
+        version: row.version,
+      };
+      await this.markAbandonedAttempts(trx, task, now);
+      await trx
+        .updateTable('tasks')
+        .set({ lease_expires_at: null })
+        .where('number', '=', task.number)
+        .execute();
+    }
   }
 
   /** Попытки, которые остались «отправляется» после истёкшей аренды, — «исход неизвестен». */

@@ -226,6 +226,42 @@ describe('Пока обмен в пути', () => {
     expect(sent[0]?.attemptId).not.toBe(sent[1]?.attemptId);
   });
 
+  it('процесс убит посреди попытки, а итог пришёл сообщением раньше нового захвата: брошенная попытка всё равно получает «исход неизвестен» (ADR-0020)', async () => {
+    const task = await newTask();
+    stub.respond(
+      task.key,
+      onAttempt(() => 'hang'),
+    );
+    const doomed = await stand.startWorker({ LEASE_SECONDS: '8' });
+    await vi.waitFor(() => expect(stub.received(task.key, 'attempt')).toHaveLength(1), {
+      ...UNTIL,
+      interval: 20,
+    });
+    doomed.kill('SIGKILL');
+    await doomed.exited;
+
+    // Исполнитель провёл выплату и сообщил итог: срока следующего действия у задания больше нет.
+    await stand.sendMessage({
+      operationKey: task.key,
+      messageNumber: 2,
+      kind: 'result',
+      result: { paymentDocumentNumber: 'ПП-9001', executedAt: new Date().toISOString() },
+    });
+    expect((await stand.operatorCard(task.number)).nextAction).toBeNull();
+    worker = await startWorker();
+
+    await vi.waitFor(async () => {
+      const { journal, status } = await stand.operatorCard(task.number);
+      expect(status).toBe('done');
+      expect(
+        journal.flatMap((entry) =>
+          entry.type === 'attempt' ? [[entry.attemptNumber, entry.outcome]] : [],
+        ),
+      ).toEqual([[1, 'unknown']]);
+    }, UNTIL);
+    expect(stub.received(task.key, 'attempt')).toHaveLength(1);
+  });
+
   it('остановка процесса: новые задания не берутся, начатый обмен завершается и его исход записан', async () => {
     const started = await newTask();
     const gate = Promise.withResolvers<void>();

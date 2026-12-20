@@ -6,6 +6,8 @@ import {
   type CreateTaskRequest,
   type InitiatorTaskCard,
   initiatorTaskCardSchema,
+  type OperatorTaskCard,
+  operatorTaskCardSchema,
   recipientListSchema,
 } from '@obmen/contracts';
 import { createDatabase, type Database } from '../../src/db/database.js';
@@ -80,11 +82,17 @@ export interface ExchangeStand {
   emulatorOperation(operationKey: string): Promise<EmulatorOperation | null>;
   /** Cookie сессии демо-инициатора. */
   initiator: string;
+  /** Cookie сессии демо-оператора. */
+  operator: string;
   /** Создаёт задание от демо-инициатора: у каждого задания свой получатель или сумма. */
   createTask(overrides?: Partial<CreateTaskRequest>): Promise<InitiatorTaskCard>;
   card(number: number): Promise<InitiatorTaskCard>;
+  /** Карточка оператора: техническое состояние, расписание и журнал обмена. */
+  operatorCard(number: number): Promise<OperatorTaskCard>;
   /** Ключ операции задания: инициатор его не видит, проверке он нужен для пульта эмулятора. */
   operationKey(number: number): Promise<string>;
+  /** Сообщение исполнителя так, как его шлёт исполнитель: JSON с его токеном. Ждёт `204`. */
+  sendMessage(message: object): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -159,6 +167,13 @@ export async function startExchangeStand(
     await Promise.all(Array.from({ length: options.workers ?? 2 }, () => startWorker()));
 
     const initiator = await signIn(api.app, DEMO_LOGINS.initiator);
+    const operator = await signIn(api.app, DEMO_LOGINS.operator);
+    const operatorCard = async (number: number) => {
+      const response = await http(api.app)
+        .get(`/api/operator/tasks/${number}`)
+        .set('Cookie', operator);
+      return operatorTaskCardSchema.parse(response.body);
+    };
     const list = await http(api.app).get('/api/recipients').set('Cookie', initiator);
     const recipients = recipientListSchema.parse(list.body).items.map((item) => item.id);
     let created = 0;
@@ -179,6 +194,7 @@ export async function startExchangeStand(
         return (await response.json()) as EmulatorOperation;
       },
       initiator,
+      operator,
       async createTask(overrides = {}) {
         const n = created++;
         const body: CreateTaskRequest = {
@@ -206,13 +222,21 @@ export async function startExchangeStand(
           .set('Cookie', initiator);
         return initiatorTaskCardSchema.parse(response.body);
       },
+      operatorCard,
       async operationKey(number) {
-        const row = await db
-          .selectFrom('tasks')
-          .select('operation_key')
-          .where('number', '=', number)
-          .executeTakeFirstOrThrow();
-        return row.operation_key;
+        return (await operatorCard(number)).operationKey;
+      },
+      async sendMessage(message) {
+        const response = await http(api.app)
+          .post('/api/executor/messages')
+          .set('Authorization', `Bearer ${EXECUTOR_TOKEN}`)
+          .set('Content-Type', 'application/json')
+          .send(JSON.stringify(message));
+        if (response.status !== 204) {
+          throw new Error(
+            `Сообщение не принято: ${response.status} ${JSON.stringify(response.body)}`,
+          );
+        }
       },
       async close() {
         for (const release of resources.reverse()) await release();
