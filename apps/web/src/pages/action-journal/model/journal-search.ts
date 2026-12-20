@@ -1,10 +1,10 @@
+import { type AuditAction, type AuditActorFilter, auditListQuerySchema } from '@obmen/contracts';
 import {
-  type AuditAction,
-  type AuditActorFilter,
-  auditListQuerySchema,
-  DEFAULT_PAGE_SIZE,
-  type PageSize,
-} from '@obmen/contracts';
+  type ListPages,
+  readListPages,
+  writeListPages,
+  writeListPagesToApi,
+} from '@/shared/lib/list-search';
 import {
   type DayPeriod,
   EMPTY_PERIOD,
@@ -25,10 +25,7 @@ export interface JournalFilters {
 }
 
 /** Фильтры и страница журнала. Хранятся в адресе. */
-export interface JournalSearch extends JournalFilters {
-  page: number;
-  size: PageSize;
-}
+export interface JournalSearch extends JournalFilters, ListPages {}
 
 export const NO_FILTERS: JournalFilters = { actor: null, kind: [], period: EMPTY_PERIOD };
 
@@ -46,16 +43,14 @@ export const journalSearchCodec: SearchCodec<JournalSearch> = {
       actor: readParam(params.actor, search.get('actor')) ?? null,
       kind: readParam(params.kind, kinds.length > 0 ? kinds : null) ?? [],
       period: readPeriodParams(search),
-      page: readParam(params.page, search.get('page')) ?? 1,
-      size: readParam(params.size, search.get('size')) ?? DEFAULT_PAGE_SIZE,
+      ...readListPages(search),
     };
   },
   write(state) {
     const search = new URLSearchParams();
     writeFilters(search, state);
     writePeriodParams(search, state.period);
-    if (state.size !== DEFAULT_PAGE_SIZE) search.set('size', String(state.size));
-    if (state.page !== 1) search.set('page', String(state.page));
+    writeListPages(search, state);
     return search;
   },
 };
@@ -65,8 +60,7 @@ export function toApiQuery(state: JournalSearch): string {
   const search = new URLSearchParams();
   writeFilters(search, state);
   writePeriodToApi(search, state.period);
-  search.set('page', String(state.page));
-  search.set('size', String(state.size));
+  writeListPagesToApi(search, state);
   return search.toString();
 }
 

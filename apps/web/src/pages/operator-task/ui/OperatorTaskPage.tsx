@@ -4,12 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useParams } from 'react-router';
 import { readQueueVisit, type QueueVisit } from '@/entities/queue-reason';
 import { parseTaskNumber, TaskCardSkeleton, TaskNotFound } from '@/entities/task';
-import {
-  ApiError,
-  operatorQueueQuery,
-  operatorTaskCardQuery,
-  POLL_INTERVAL_MS,
-} from '@/shared/api';
+import { ApiError, operatorQueueQuery, operatorTaskCardQuery, pollingUnless } from '@/shared/api';
 import { routes } from '@/shared/config/routes';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Freshness } from '@/shared/ui/freshness';
@@ -38,10 +33,10 @@ export function OperatorTaskPage() {
   const task = useQuery({
     ...operatorTaskCardQuery(number ?? 0),
     enabled: number !== null,
-    refetchInterval: (query) =>
-      query.state.data?.queueRecords.some((record) => record.id === resolvingId) === true
-        ? false
-        : POLL_INTERVAL_MS,
+    // Форма есть, пока её запись в карточке: ушла запись — ушла и форма, опрос продолжается.
+    ...pollingUnless<OperatorTaskCard>(
+      (card) => card?.queueRecords.some((record) => record.id === resolvingId) === true,
+    ),
   });
   const location = useLocation();
 

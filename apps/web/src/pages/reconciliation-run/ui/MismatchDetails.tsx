@@ -4,18 +4,16 @@ import type {
   ReconciliationMismatch,
 } from '@obmen/contracts';
 import { CircleAlertIcon } from 'lucide-react';
-import { type ReactNode, useRef } from 'react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { OPERATOR_ACTION_ICONS, ResolveForm } from '@/entities/operator-action';
+import { ResolveInPlace } from '@/features/operator-action';
 import { operatorTaskPath } from '@/shared/config/routes';
 import { formatDateTime, formatPreciseDateTime, formatTaskNumber } from '@/shared/lib/format';
 import { Alert, AlertTitle } from '@/shared/ui/alert';
-import { Button, buttonVariants } from '@/shared/ui/button';
-
-const ResolveIcon = OPERATOR_ACTION_ICONS.resolve;
+import { buttonVariants } from '@/shared/ui/button';
+import { Detail, DetailList } from '@/shared/ui/details';
 
 interface MismatchDetailsProps {
-  id: string;
   mismatch: ReconciliationMismatch;
   /** Открыта форма комментария. */
   resolving: boolean;
@@ -35,7 +33,6 @@ interface MismatchDetailsProps {
  * (вариант C этапа 6). После «Отмены» фокус возвращается на кнопку.
  */
 export function MismatchDetails({
-  id,
   mismatch,
   resolving,
   pending,
@@ -44,11 +41,11 @@ export function MismatchDetails({
   onResolve,
   onCancel,
 }: MismatchDetailsProps) {
-  const returnFocus = useRef(false);
   const { record } = mismatch;
-  const open = record !== null && record.resolution === null;
+  // Расхождение ещё в очереди оператора: его можно отметить разобранным.
+  const unresolved = record !== null && record.resolution === null;
   return (
-    <div id={id} className="flex flex-col gap-3 py-1">
+    <div className="flex flex-col gap-3 py-1">
       <p className="max-w-prose whitespace-normal">{mismatch.description}</p>
       <div className="grid gap-4 md:grid-cols-2">
         <Side title="У нас">
@@ -66,65 +63,47 @@ export function MismatchDetails({
           )}
         </Side>
       </div>
-      <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
-        <Field term="Категория">{mismatch.categoryLabel}</Field>
-        <Field term="Ключ операции">
+      <DetailList compact>
+        <Detail term="Категория">{mismatch.categoryLabel}</Detail>
+        <Detail term="Ключ операции">
           <span className="font-mono text-xs break-all">{mismatch.operationKey}</span>
-        </Field>
+        </Detail>
         {record !== null &&
           (record.resolution === null ? (
-            <Field term="Разбор">не разобрано, в очереди оператора</Field>
+            <Detail term="Разбор">не разобрано, в очереди оператора</Detail>
           ) : (
             <>
-              <Field
+              <Detail
                 term={mismatch.category === 'already_resolved' ? 'Разобрано ранее' : 'Разобрал'}
               >
                 {record.resolution.by.name}, {formatPreciseDateTime(record.resolution.at)}
-              </Field>
-              <Field term="Комментарий">
+              </Detail>
+              <Detail term="Комментарий">
                 <span className="whitespace-pre-wrap">{record.resolution.comment}</span>
-              </Field>
+              </Detail>
             </>
           ))}
-      </dl>
-      {open && resolving ? (
-        <div className="max-w-xl">
-          <ResolveForm
+      </DetailList>
+      <div className="flex flex-wrap gap-2">
+        {unresolved && (
+          <ResolveInPlace
+            resolving={resolving}
             pending={pending}
+            formClassName="w-full max-w-xl"
+            onStart={onStartResolve}
             onSubmit={onResolve}
-            onCancel={() => {
-              returnFocus.current = true;
-              onCancel();
-            }}
+            onCancel={onCancel}
           />
-        </div>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          {open && (
-            <Button
-              ref={(button) => {
-                if (button === null || !returnFocus.current) return;
-                returnFocus.current = false;
-                button.focus();
-              }}
-              variant="outline"
-              size="sm"
-              onClick={onStartResolve}
-            >
-              <ResolveIcon data-icon="inline-start" aria-hidden />
-              Отметить разобранным…
-            </Button>
-          )}
-          {mismatch.taskNumber !== null && (
-            <Link
-              to={operatorTaskPath(mismatch.taskNumber)}
-              className={buttonVariants({ variant: 'outline', size: 'sm' })}
-            >
-              Карточка задания {formatTaskNumber(mismatch.taskNumber)}
-            </Link>
-          )}
-        </div>
-      )}
+        )}
+        {!(unresolved && resolving) && mismatch.taskNumber !== null && (
+          <Link
+            to={operatorTaskPath(mismatch.taskNumber)}
+            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+          >
+            Карточка задания {formatTaskNumber(mismatch.taskNumber)}
+          </Link>
+        )}
+      </div>
       {refusal !== null && (
         <Alert variant="destructive" className="max-w-xl">
           <CircleAlertIcon />
@@ -137,35 +116,37 @@ export function MismatchDetails({
 
 function OursFields({ ours }: { ours: ReconciledTaskSnapshot }) {
   return (
-    <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
-      <Field term="Статус">{ours.statusLabel}</Field>
-      <Field term="Состояние">{ours.techStateLabel}</Field>
-      {ours.receiptAt !== null && <Field term="Квитанция">{formatDateTime(ours.receiptAt)}</Field>}
-      {ours.result !== null && (
-        <Field term="Результат">
-          документ {ours.result.paymentDocument}, {formatDateTime(ours.result.executedAt)}
-        </Field>
+    <DetailList compact>
+      <Detail term="Статус">{ours.statusLabel}</Detail>
+      <Detail term="Состояние">{ours.techStateLabel}</Detail>
+      {ours.receiptAt !== null && (
+        <Detail term="Квитанция">{formatDateTime(ours.receiptAt)}</Detail>
       )}
-      {ours.rejection !== null && <Field term="Отказ">{ours.rejection.text}</Field>}
-    </dl>
+      {ours.result !== null && (
+        <Detail term="Результат">
+          документ {ours.result.paymentDocument}, {formatDateTime(ours.result.executedAt)}
+        </Detail>
+      )}
+      {ours.rejection !== null && <Detail term="Отказ">{ours.rejection.text}</Detail>}
+    </DetailList>
   );
 }
 
 function TheirsFields({ theirs }: { theirs: ExecutorOperationSnapshot }) {
   return (
-    <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
-      <Field term="Состояние">{theirs.stateLabel}</Field>
-      <Field term="Зарегистрирована">{formatDateTime(theirs.registeredAt)}</Field>
-      <Field term="Исполнений">
+    <DetailList compact>
+      <Detail term="Состояние">{theirs.stateLabel}</Detail>
+      <Detail term="Зарегистрирована">{formatDateTime(theirs.registeredAt)}</Detail>
+      <Detail term="Исполнений">
         {theirs.executionCount ?? <span className="text-muted-foreground">не сообщается</span>}
-      </Field>
+      </Detail>
       {theirs.result !== null && (
-        <Field term="Результат">
+        <Detail term="Результат">
           документ {theirs.result.paymentDocument}, {formatDateTime(theirs.result.executedAt)}
-        </Field>
+        </Detail>
       )}
-      {theirs.rejection !== null && <Field term="Отказ">{theirs.rejection.text}</Field>}
-    </dl>
+      {theirs.rejection !== null && <Detail term="Отказ">{theirs.rejection.text}</Detail>}
+    </DetailList>
   );
 }
 
@@ -178,14 +159,5 @@ function Side({ title, children }: { title: string; children: ReactNode }) {
       <h3 className="text-sm font-medium">{title}</h3>
       {children}
     </section>
-  );
-}
-
-function Field({ term, children }: { term: string; children: ReactNode }) {
-  return (
-    <>
-      <dt className="text-muted-foreground">{term}</dt>
-      <dd className="min-w-0 break-words">{children}</dd>
-    </>
   );
 }

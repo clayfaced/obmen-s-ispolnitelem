@@ -1,51 +1,40 @@
 import {
-  type PageSize,
   RECONCILIATION_INTERRUPTED_AFTER_MINUTES,
   type ReconciliationMismatch,
   type ReconciliationRun,
-  type ReconciliationState,
 } from '@obmen/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { functionalUpdate, type OnChangeFn, type PaginationState } from '@tanstack/react-table';
-import type { VariantProps } from 'class-variance-authority';
 import { cn } from 'cn';
 import { CircleAlertIcon, CircleCheckIcon, PlayIcon, TriangleAlertIcon } from 'lucide-react';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { ApiError, reconciliationRunQuery } from '@/shared/api';
+import { RunStateBadge } from '@/entities/reconciliation-run';
+import { ApiError, pollingUnless, reconciliationRunQuery } from '@/shared/api';
 import { routes } from '@/shared/config/routes';
 import { formatPeriod } from '@/shared/lib/period';
 import { useSearchState } from '@/shared/lib/use-search-state';
 import { Alert, AlertDescription, AlertTitle } from '@/shared/ui/alert';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
-import { Badge, type badgeVariants } from '@/shared/ui/badge';
 import { buttonVariants } from '@/shared/ui/button';
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/shared/ui/empty';
 import { Freshness } from '@/shared/ui/freshness';
 import { Moment } from '@/shared/ui/moment';
-import { ServerTable, ServerTablePagination, useServerTable } from '@/shared/ui/server-table';
+import { useRowExpansion } from '@/shared/ui/row-expansion';
+import {
+  ServerTable,
+  ServerTablePagination,
+  useServerTable,
+  useServerTablePages,
+} from '@/shared/ui/server-table';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { Spinner } from '@/shared/ui/spinner';
 import { type MismatchResolveOutcome, useResolveMismatch } from '../model/resolve-mismatch';
 import { type RunSearch, runSearchCodec } from '../model/run-search';
 import { CategoryRail } from './CategoryRail';
 import { MismatchDetails } from './MismatchDetails';
-import { ExpansionContext, mismatchColumns } from './mismatch-columns';
+import { mismatchColumns } from './mismatch-columns';
 
 const rowId = (mismatch: ReconciliationMismatch) => mismatch.id;
-
-const STATE_VARIANTS: Record<ReconciliationState, VariantProps<typeof badgeVariants>['variant']> = {
-  running: 'secondary',
-  completed: 'outline',
-  failed: 'destructive',
-  interrupted: 'destructive',
-};
-
-/** Раскрытое несовпадение и открыта ли в нём форма комментария. */
-interface OpenRow {
-  id: string;
-  resolving: boolean;
-}
 
 /**
  * Страница запуска сверки (ADR-0009, ADR-0014) по варианту C этапа 6: кто и за какой период
@@ -57,7 +46,19 @@ interface OpenRow {
  */
 export function ReconciliationRunPage() {
   const { id = '' } = useParams();
-  const query = useQuery(reconciliationRunQuery(id));
+  // Несовпадение, к которому пишут комментарий. Пока форма открыта, запуск не перечитывается:
+  // версия карточки задания у несовпадения остаётся той, что видел оператор, и «Задание
+  // изменилось» сработает (ADR-0013). Форма есть, пока расхождение не разобрано.
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const query = useQuery({
+    ...reconciliationRunQuery(id),
+    ...pollingUnless<ReconciliationRun>(
+      (run) =>
+        run?.mismatches.some(
+          (mismatch) => mismatch.id === resolvingId && mismatch.record?.resolution === null,
+        ) === true,
+    ),
+  });
 
   if (query.isPending) return <RunSkeleton />;
   if (query.isLoadingError) {
@@ -66,10 +67,13 @@ export function ReconciliationRunPage() {
   }
   return (
     <RunView
+      key={query.data.id}
       run={query.data}
       updatedAt={query.dataUpdatedAt}
       failed={query.isRefetchError}
       error={query.error}
+      resolvingId={resolvingId}
+      onResolvingChange={setResolvingId}
     />
   );
 }
@@ -79,18 +83,26 @@ function RunView({
   updatedAt,
   failed,
   error,
+  resolvingId,
+  onResolvingChange,
 }: {
   run: ReconciliationRun;
   updatedAt: number;
   failed: boolean;
   error: unknown;
+  resolvingId: string | null;
+  onResolvingChange: (id: string | null) => void;
 }) {
   const [search, update] = useSearchState(runSearchCodec);
-  const [open, setOpen] = useState<OpenRow | null>(() => openedFrom(run, search));
   const [refusal, setRefusal] = useState<{ id: string; message: string } | null>(null);
-  const detailsPrefix = useId();
   const resolve = useResolveMismatch(run.id);
-  const openId = open?.id ?? null;
+  const expansion = useRowExpansion({
+    initialId: openedFrom(run, search),
+    onToggle: useCallback(() => {
+      setRefusal(null);
+      onResolvingChange(null);
+    }, [onResolvingChange]),
+  });
 
   // Пришли к расхождению записи очереди: его страница таблицы, а параметр из адреса — прочь.
   useEffect(() => {
@@ -116,16 +128,16 @@ function RunView({
   }, [search.record, search.category, search.size, run.mismatches, update]);
 
   // Раскрытое при открытии расхождение — на виду, когда его страница таблицы на экране.
-  const reveal = useRef(open?.id ?? null);
+  const reveal = useRef(expansion.openId);
   useEffect(() => {
     const element =
       reveal.current === null
         ? null
-        : document.getElementById(`${detailsPrefix}-${reveal.current}`);
+        : document.getElementById(expansion.detailsIdOf(reveal.current));
     if (element === null) return;
     reveal.current = null;
     element.scrollIntoView({ block: 'center' });
-  }, [detailsPrefix, search.page, search.category]);
+  }, [expansion, search.page, search.category]);
 
   const rows = useMemo(
     () =>
@@ -136,52 +148,22 @@ function RunView({
   );
   const { page, size } = search;
   const pageRows = useMemo(() => rows.slice((page - 1) * size, page * size), [rows, page, size]);
-  const pagination = useMemo<PaginationState>(
-    () => ({ pageIndex: page - 1, pageSize: size }),
-    [page, size],
-  );
-  const onPaginationChange: OnChangeFn<PaginationState> = (updater) => {
-    const next = functionalUpdate(updater, pagination);
-    update({ page: next.pageIndex + 1, size: next.pageSize as PageSize });
-  };
-  // Страницы из адреса нет (строк меньше): последняя страница.
-  useEffect(() => {
-    if (rows.length === 0) return;
-    const lastPage = Math.ceil(rows.length / size);
-    if (page > lastPage) update({ page: lastPage }, { replace: true });
-  }, [rows.length, page, size, update]);
-
-  const toggle = useCallback((mismatch: ReconciliationMismatch) => {
-    setRefusal(null);
-    setOpen((current) =>
-      current?.id === mismatch.id ? null : { id: mismatch.id, resolving: false },
-    );
-  }, []);
 
   const settle = (mismatch: ReconciliationMismatch, outcome: MismatchResolveOutcome) => {
     if (outcome.ok) {
-      setOpen({ id: mismatch.id, resolving: false });
+      onResolvingChange(null);
       setRefusal(null);
     } else {
       setRefusal({ id: mismatch.id, message: outcome.message });
     }
   };
-  const expansion = useMemo(
-    () => ({
-      openId,
-      toggle,
-      detailsIdOf: (mismatch: ReconciliationMismatch) => `${detailsPrefix}-${mismatch.id}`,
-    }),
-    [openId, toggle, detailsPrefix],
-  );
 
   const table = useServerTable({
     columns: mismatchColumns,
     data: pageRows,
     rowCount: rows.length,
     getRowId: rowId,
-    state: { pagination },
-    onPaginationChange,
+    ...useServerTablePages(search, update, rows.length),
   });
 
   return (
@@ -194,49 +176,44 @@ function RunView({
 
         <div className="flex min-w-0 flex-col gap-3">
           <div className="rounded-lg border">
-            <ExpansionContext value={expansion}>
-              <ServerTable
-                table={table}
-                label="Несовпадения сверки"
-                loading={false}
-                pending={false}
-                onRowClick={toggle}
-                renderDetails={(mismatch) =>
-                  mismatch.id === openId ? (
-                    <MismatchDetails
-                      id={`${detailsPrefix}-${mismatch.id}`}
-                      mismatch={mismatch}
-                      resolving={open?.resolving === true}
-                      pending={resolve.isPending}
-                      refusal={refusal?.id === mismatch.id ? refusal.message : null}
-                      onStartResolve={() => {
-                        setRefusal(null);
-                        setOpen({ id: mismatch.id, resolving: true });
-                      }}
-                      onResolve={(comment) =>
-                        resolve.mutate(
-                          { mismatch, comment },
-                          { onSuccess: (outcome) => settle(mismatch, outcome) },
-                        )
-                      }
-                      onCancel={() => setOpen({ id: mismatch.id, resolving: false })}
-                    />
-                  ) : null
-                }
-                empty={
-                  <Empty>
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <CircleCheckIcon />
-                      </EmptyMedia>
-                      <EmptyTitle>
-                        {run.state === 'completed' ? 'Несовпадений нет' : 'Несовпадений не найдено'}
-                      </EmptyTitle>
-                    </EmptyHeader>
-                  </Empty>
-                }
-              />
-            </ExpansionContext>
+            <ServerTable
+              table={table}
+              label="Несовпадения сверки"
+              loading={false}
+              pending={false}
+              expansion={expansion}
+              renderDetails={(mismatch) => (
+                <MismatchDetails
+                  mismatch={mismatch}
+                  resolving={resolvingId === mismatch.id}
+                  pending={resolve.isPending}
+                  refusal={refusal?.id === mismatch.id ? refusal.message : null}
+                  onStartResolve={() => {
+                    setRefusal(null);
+                    onResolvingChange(mismatch.id);
+                  }}
+                  onResolve={(comment) =>
+                    resolve.mutate(
+                      { mismatch, comment },
+                      { onSuccess: (outcome) => settle(mismatch, outcome) },
+                    )
+                  }
+                  onCancel={() => onResolvingChange(null)}
+                />
+              )}
+              empty={
+                <Empty>
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <CircleCheckIcon />
+                    </EmptyMedia>
+                    <EmptyTitle>
+                      {run.state === 'completed' ? 'Несовпадений нет' : 'Несовпадений не найдено'}
+                    </EmptyTitle>
+                  </EmptyHeader>
+                </Empty>
+              }
+            />
           </div>
           {rows.length > 0 && <ServerTablePagination table={table} total={rows.length} />}
         </div>
@@ -246,10 +223,9 @@ function RunView({
 }
 
 /** Расхождение записи очереди из адреса, раскрытое при открытии страницы. */
-function openedFrom(run: ReconciliationRun, search: RunSearch): OpenRow | null {
+function openedFrom(run: ReconciliationRun, search: RunSearch): string | null {
   if (search.record === null) return null;
-  const target = run.mismatches.find((mismatch) => mismatch.record?.id === search.record);
-  return target === undefined ? null : { id: target.id, resolving: false };
+  return run.mismatches.find((mismatch) => mismatch.record?.id === search.record)?.id ?? null;
 }
 
 /** Период запуска днями: конец периода не входит в него, последний день — накануне. */
@@ -272,7 +248,7 @@ function RunHeader({
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="text-xl font-semibold">Сверка за {periodOf(run)}</h1>
-        <Badge variant={STATE_VARIANTS[run.state]}>{run.stateLabel}</Badge>
+        <RunStateBadge run={run} />
         <Freshness updatedAt={updatedAt} failed={failed} error={error} />
         <Link
           to={routes.operator.reconciliation}

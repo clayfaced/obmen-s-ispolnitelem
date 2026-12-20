@@ -1,16 +1,12 @@
 import type { UnparsedMessage } from '@obmen/contracts';
-import { type ReactNode, useRef } from 'react';
 import { Link } from 'react-router';
-import { OPERATOR_ACTION_ICONS, ResolveForm } from '@/entities/operator-action';
+import { ResolveInPlace } from '@/features/operator-action';
 import { operatorTaskPath } from '@/shared/config/routes';
 import { formatPreciseDateTime, formatTaskNumber } from '@/shared/lib/format';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
-import { Button } from '@/shared/ui/button';
-
-const ResolveIcon = OPERATOR_ACTION_ICONS.resolve;
+import { Detail, DetailList } from '@/shared/ui/details';
 
 interface MessageDetailsProps {
-  id: string;
   message: UnparsedMessage;
   /** Открыта форма комментария. */
   resolving: boolean;
@@ -30,7 +26,6 @@ interface MessageDetailsProps {
  * этапа 6 «Разбор на месте»). После «Отмены» фокус возвращается на кнопку.
  */
 export function MessageDetails({
-  id,
   message,
   resolving,
   pending,
@@ -39,9 +34,8 @@ export function MessageDetails({
   onResolve,
   onCancel,
 }: MessageDetailsProps) {
-  const returnFocus = useRef(false);
   return (
-    <div id={id} className="grid gap-4 py-1 lg:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="grid gap-4 py-1 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <section aria-label="Текст как пришёл" className="min-w-0">
         {message.body === '' ? (
           <p className="text-sm text-muted-foreground">Пустое тело</p>
@@ -53,18 +47,18 @@ export function MessageDetails({
       </section>
 
       <div className="flex min-w-0 flex-col gap-4">
-        <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
-          <Field term="Пришло">{formatPreciseDateTime(message.receivedAt)}</Field>
-          <Field term="Источник">{message.sourceLabel}</Field>
-          <Field term="Разбор приложением">{message.parseResultLabel}</Field>
-          <Field term="Ключ операции">
+        <DetailList compact>
+          <Detail term="Пришло">{formatPreciseDateTime(message.receivedAt)}</Detail>
+          <Detail term="Источник">{message.sourceLabel}</Detail>
+          <Detail term="Разбор приложением">{message.parseResultLabel}</Detail>
+          <Detail term="Ключ операции">
             {message.operationKey === null ? (
               <span className="text-muted-foreground">не найден в тексте</span>
             ) : (
               <span className="font-mono text-xs break-all select-all">{message.operationKey}</span>
             )}
-          </Field>
-          <Field term="Задание">
+          </Detail>
+          <Detail term="Задание">
             {message.taskNumber === null ? (
               <span className="text-muted-foreground">
                 {message.operationKey === null ? 'нет' : 'с этим ключом у нас нет'}
@@ -77,56 +71,30 @@ export function MessageDetails({
                 {formatTaskNumber(message.taskNumber)}
               </Link>
             )}
-          </Field>
+          </Detail>
           {message.resolution !== null && (
             <>
-              <Field term="Разобрал">
+              <Detail term="Разобрал">
                 {message.resolution.by.name}, {formatPreciseDateTime(message.resolution.at)}
-              </Field>
-              <Field term="Комментарий">
+              </Detail>
+              <Detail term="Комментарий">
                 <span className="whitespace-pre-wrap">{message.resolution.comment}</span>
-              </Field>
+              </Detail>
             </>
           )}
-        </dl>
+        </DetailList>
 
-        {message.resolution === null &&
-          (resolving ? (
-            <ResolveForm
-              pending={pending}
-              onSubmit={onResolve}
-              onCancel={() => {
-                returnFocus.current = true;
-                onCancel();
-              }}
-            />
-          ) : (
-            <Button
-              ref={(button) => {
-                if (button === null || !returnFocus.current) return;
-                returnFocus.current = false;
-                button.focus();
-              }}
-              variant="outline"
-              size="sm"
-              className="w-fit"
-              onClick={onStartResolve}
-            >
-              <ResolveIcon data-icon="inline-start" aria-hidden />
-              Отметить разобранным…
-            </Button>
-          ))}
+        {message.resolution === null && (
+          <ResolveInPlace
+            resolving={resolving}
+            pending={pending}
+            onStart={onStartResolve}
+            onSubmit={onResolve}
+            onCancel={onCancel}
+          />
+        )}
         {error !== null && <ApiErrorAlert error={error} />}
       </div>
     </div>
-  );
-}
-
-function Field({ term, children }: { term: string; children: ReactNode }) {
-  return (
-    <>
-      <dt className="text-muted-foreground">{term}</dt>
-      <dd className="min-w-0 break-words">{children}</dd>
-    </>
   );
 }

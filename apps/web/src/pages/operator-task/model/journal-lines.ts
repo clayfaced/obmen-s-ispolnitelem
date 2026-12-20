@@ -117,11 +117,13 @@ export function journalLines(entries: readonly JournalEntry[]): JournalLine[] {
 
   const flush = () => {
     if (run === null) return;
-    const first = run.entries[0];
-    if (run.counted >= MIN_SERIES && first !== undefined) {
+    // Ключ серии — по самой старой записи: новые записи приходят сверху, и ключ по ним менялся бы
+    // при каждом опросе, а раскрытая серия сворачивалась бы под рукой оператора.
+    const oldest = run.entries.at(-1);
+    if (run.counted >= MIN_SERIES && oldest !== undefined) {
       lines.push({
         kind: 'series',
-        key: `series-${journalEntryKey(first)}`,
+        key: `series-${journalEntryKey(oldest)}`,
         label: seriesLabel(run.slot.key, run.entries),
         quiet: run.slot.quiet,
         entries: run.entries,

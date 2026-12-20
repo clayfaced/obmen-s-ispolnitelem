@@ -21,18 +21,18 @@ import {
 import { ACTION_DONE_TEXT } from '../model/action-done';
 
 /**
- * Маршрут каждого действия над заданием, которое интерфейс умеет выполнять:
- * `POST /api/operator/tasks/{number}/<маршрут>`. Новое действие — строка здесь и текст итога
- * в `ACTION_DONE_TEXT`; итог «Запросить состояние» присылает сервер.
+ * Маршрут каждого действия над заданием: `POST /api/operator/tasks/{number}/<маршрут>`.
+ * «Отметить разобранным» — действие над записью очереди, его маршрут — в `useResolveRecord`.
+ * Текст итога — в `ACTION_DONE_TEXT`; итог «Запросить состояние» присылает сервер.
  */
 const TASK_ACTION_ROUTES = {
   retry_now: 'retry-now',
   query_state: 'query-state',
   consider_done: 'consider-done',
   resume: 'resume',
-} as const satisfies Partial<Record<OperatorAction, string>>;
+} as const satisfies Record<Exclude<OperatorAction, 'resolve'>, string>;
 
-/** Действие над заданием, у которого в интерфейсе есть маршрут. */
+/** Действие над заданием (кроме разбора записи очереди): у каждого свой маршрут. */
 export type RoutedTaskAction = keyof typeof TASK_ACTION_ROUTES;
 
 /**
@@ -107,6 +107,20 @@ export function useTaskAction(): (request: TaskActionRequest) => Promise<TaskAct
   );
 }
 
+/** Что сказать оператору, если действие не выполнено: текст отказа API или общий. */
+export function refusalMessage(error: unknown): string {
+  return error instanceof ApiError ? error.message : 'Что-то пошло не так';
+}
+
+/** Очередь и счётчики навигации перечитываются: действие могло убрать строку из очереди. */
+export function useRefreshOperatorQueue(): () => void {
+  const queryClient = useQueryClient();
+  return useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: operatorQueueQuery.queryKey });
+    void queryClient.invalidateQueries({ queryKey: operatorCountersQuery.queryKey });
+  }, [queryClient]);
+}
+
 /**
  * Итог действия над заданием `number` по его запросу, который даёт новую карточку и строку
  * итога, — общий для всех действий оператора, в том числе «Отметить разобранным» запись очереди:
@@ -123,14 +137,11 @@ export function useSettleTaskAction(): (
   request: Promise<TaskActionDone>,
 ) => Promise<TaskActionResult> {
   const queryClient = useQueryClient();
+  const refreshQueue = useRefreshOperatorQueue();
 
   return useCallback(
     async (number, request) => {
       const cardKey = operatorTaskCardQuery(number).queryKey;
-      const refreshQueue = () => {
-        void queryClient.invalidateQueries({ queryKey: operatorQueueQuery.queryKey });
-        void queryClient.invalidateQueries({ queryKey: operatorCountersQuery.queryKey });
-      };
       try {
         const done = await request;
         queryClient.setQueryData(cardKey, done.card);
@@ -152,12 +163,9 @@ export function useSettleTaskAction(): (
           };
         }
         void queryClient.invalidateQueries({ queryKey: cardKey });
-        return {
-          kind: 'refused',
-          message: error instanceof ApiError ? error.message : 'Что-то пошло не так',
-        };
+        return { kind: 'refused', message: refusalMessage(error) };
       }
     },
-    [queryClient],
+    [queryClient, refreshQueue],
   );
 }
