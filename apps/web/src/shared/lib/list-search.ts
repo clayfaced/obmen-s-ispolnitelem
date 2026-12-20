@@ -1,33 +1,58 @@
-import { DEFAULT_PAGE_SIZE, type PageSize, type SortParam } from '@obmen/contracts';
+import {
+  DEFAULT_PAGE_SIZE,
+  type PageSize,
+  pageParamSchema,
+  pageSizeParamSchema,
+  type SortParam,
+} from '@obmen/contracts';
 import { useCallback } from 'react';
 import type { NavigateOptions } from 'react-router';
 import type { z } from 'zod';
 import { readParam, type SearchCodec, useSearchState } from './use-search-state';
 
-/** Страница, размер страницы и сортировка: общая часть состояния страниц списков. */
-export interface ListPaging<Field extends string> {
+/** Страница и размер страницы: общая часть состояния страниц списков. */
+export interface ListPages {
   page: number;
   size: PageSize;
+}
+
+/** Страница, размер страницы и сортировка — у списков с выбором сортировки. */
+export interface ListPaging<Field extends string> extends ListPages {
   sort: SortParam<Field>;
 }
 
-/** Схемы параметров `page`, `size` и `sort` из схемы запроса списка в контрактах. */
-interface ListPagingSchemas<Field extends string> {
-  page: z.ZodType<number>;
-  size: z.ZodType<PageSize>;
-  sort: z.ZodType<SortParam<Field>>;
+/** Страница и размер из адреса; неверные значения — по умолчанию. */
+export function readListPages(params: URLSearchParams): ListPages {
+  return {
+    page: readParam(pageParamSchema, params.get('page')) ?? 1,
+    size: readParam(pageSizeParamSchema, params.get('size')) ?? DEFAULT_PAGE_SIZE,
+  };
 }
 
-/** Страница, размер и сортировка из адреса; неверные значения — по умолчанию. */
+/** Страница и размер в адрес — только те, что не по умолчанию. */
+export function writeListPages(params: URLSearchParams, pages: ListPages): void {
+  if (pages.size !== DEFAULT_PAGE_SIZE) params.set('size', String(pages.size));
+  if (pages.page !== 1) params.set('page', String(pages.page));
+}
+
+/** Страница и размер в запрос к API — всегда. */
+export function writeListPagesToApi(params: URLSearchParams, pages: ListPages): void {
+  params.set('page', String(pages.page));
+  params.set('size', String(pages.size));
+}
+
+/**
+ * Страница, размер и сортировка из адреса; неверные значения — по умолчанию. `sortSchema` —
+ * параметр `sort` из схемы запроса списка в контрактах.
+ */
 export function readListPaging<Field extends string>(
   params: URLSearchParams,
-  schemas: ListPagingSchemas<Field>,
+  sortSchema: z.ZodType<SortParam<Field>>,
   defaultSort: SortParam<Field>,
 ): ListPaging<Field> {
   return {
-    page: readParam(schemas.page, params.get('page')) ?? 1,
-    size: readParam(schemas.size, params.get('size')) ?? DEFAULT_PAGE_SIZE,
-    sort: readParam(schemas.sort, params.get('sort')) ?? defaultSort,
+    ...readListPages(params),
+    sort: readParam(sortSchema, params.get('sort')) ?? defaultSort,
   };
 }
 
@@ -38,8 +63,7 @@ export function writeListPaging<Field extends string>(
   defaultSort: SortParam<Field>,
 ): void {
   if (paging.sort !== defaultSort) params.set('sort', paging.sort);
-  if (paging.size !== DEFAULT_PAGE_SIZE) params.set('size', String(paging.size));
-  if (paging.page !== 1) params.set('page', String(paging.page));
+  writeListPages(params, paging);
 }
 
 /** Страница, размер и сортировка в запрос к API — всегда. */
@@ -47,8 +71,7 @@ export function writeListPagingToApi<Field extends string>(
   params: URLSearchParams,
   paging: ListPaging<Field>,
 ): void {
-  params.set('page', String(paging.page));
-  params.set('size', String(paging.size));
+  writeListPagesToApi(params, paging);
   params.set('sort', paging.sort);
 }
 
@@ -57,7 +80,7 @@ export function writeListPagingToApi<Field extends string>(
  * `setFilters` — фильтр изменился, список с первой страницы; `setText` — то же для поля поиска,
  * но без новой записи в истории на каждую набранную строку.
  */
-export function useListSearch<State extends ListPaging<string>>(codec: SearchCodec<State>) {
+export function useListSearch<State extends ListPages>(codec: SearchCodec<State>) {
   const [search, update] = useSearchState(codec);
 
   const setFilters = useCallback(

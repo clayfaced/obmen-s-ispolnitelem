@@ -1,9 +1,8 @@
 import type { AuditEntry } from '@obmen/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { ScrollTextIcon } from 'lucide-react';
-import { useCallback } from 'react';
 import { pollingUnless } from '@/shared/api';
-import { useSearchState } from '@/shared/lib/use-search-state';
+import { useListSearch } from '@/shared/lib/list-search';
 import { ApiErrorAlert } from '@/shared/ui/api-error-alert';
 import { Button } from '@/shared/ui/button';
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from '@/shared/ui/empty';
@@ -16,13 +15,7 @@ import {
   useServerTablePages,
 } from '@/shared/ui/server-table';
 import { actionJournalQuery } from '../api/action-journal';
-import {
-  hasFilters,
-  type JournalFilters as Filters,
-  journalSearchCodec,
-  NO_FILTERS,
-  toApiQuery,
-} from '../model/journal-search';
+import { hasFilters, journalSearchCodec, NO_FILTERS, toApiQuery } from '../model/journal-search';
 import { EntryDetails } from './EntryDetails';
 import { JournalFilters } from './JournalFilters';
 import { journalColumns } from './journal-columns';
@@ -38,7 +31,7 @@ const rowId = (entry: AuditEntry) => entry.id;
  * Пока запись раскрыта, журнал не опрашивается: новые записи сверху не сдвигают её со страницы.
  */
 export function ActionJournalPage() {
-  const [search, update] = useSearchState(journalSearchCodec);
+  const { search, update, setFilters } = useListSearch(journalSearchCodec);
   const apiQuery = toApiQuery(search);
   // Раскрытая запись — на той странице журнала, где её раскрыли: другие фильтры, страница
   // или «назад» сворачивают её, и опрос продолжается.
@@ -48,11 +41,6 @@ export function ActionJournalPage() {
     ...actionJournalQuery(apiQuery),
     ...pollingUnless(expansion.openId !== null),
   });
-
-  const setFilters = useCallback(
-    (change: Partial<Filters>) => update((current) => ({ ...current, ...change, page: 1 })),
-    [update],
-  );
 
   const total = journal.data?.total;
   const table = useServerTable({

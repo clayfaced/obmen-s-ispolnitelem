@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { Fragment, type MouseEvent, type ReactNode, useEffect, useId, useMemo } from 'react';
 import type { NavigateOptions } from 'react-router';
-import type { ListPaging } from '@/shared/lib/list-search';
+import type { ListPages, ListPaging } from '@/shared/lib/list-search';
 import { Button, buttonVariants } from '@/shared/ui/button';
 import {
   Select,
@@ -82,9 +82,6 @@ export const createServerColumnHelper = serverTable.createAppColumnHelper;
  * пустой копии на каждый рендер.
  */
 export const useServerTable = serverTable.useAppTable;
-
-/** Страница и размер страницы списка в адресе. */
-type ListPages = Pick<ListPaging<string>, 'page' | 'size'>;
 
 /**
  * Страницы таблицы ↔ поля `page`, `size` состояния страницы в адресе — для списка без выбора

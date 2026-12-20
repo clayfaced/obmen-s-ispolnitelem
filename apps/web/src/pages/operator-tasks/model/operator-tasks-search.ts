@@ -81,7 +81,7 @@ export const operatorTasksSearchCodec: SearchCodec<OperatorTasksSearch> = {
       techState: read(params.techState, techStates.length > 0 ? techStates : null) ?? [],
       period: readPeriodParams(search),
       closedByOperator: read(params.closedByOperator, search.get('closedByOperator')) ?? false,
-      ...readListPaging(search, params, DEFAULT_OPERATOR_TASK_SORT),
+      ...readListPaging(search, params.sort, DEFAULT_OPERATOR_TASK_SORT),
     };
   },
   write(state) {
