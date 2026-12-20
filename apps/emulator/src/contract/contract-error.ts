@@ -11,7 +11,12 @@ import { BaseExceptionFilter } from '@nestjs/core';
 import type { Request, Response } from 'express';
 
 export type ContractErrorCode =
-  'format_error' | 'unauthorized' | 'operation_not_found' | 'not_found' | 'internal_error';
+  | 'format_error'
+  | 'unauthorized'
+  | 'operation_not_found'
+  | 'not_found'
+  | 'unavailable'
+  | 'internal_error';
 
 /** Ошибка контракта: `{ error, message }` с кодом из описания контракта. */
 export class ContractError extends HttpException {
@@ -21,6 +26,17 @@ export class ContractError extends HttpException {
 
   static format(message: string): ContractError {
     return new ContractError(HttpStatus.BAD_REQUEST, 'format_error', message);
+  }
+}
+
+/**
+ * Запрос остаётся без ответа: соединение рвётся. Так срабатывают сбои пульта «потеря ответа»
+ * и задержка попытки, которую прервала остановка эмулятора.
+ */
+export class ConnectionDropped extends Error {
+  constructor(readonly reason: string) {
+    super(reason);
+    this.name = 'ConnectionDropped';
   }
 }
 
@@ -42,9 +58,19 @@ export class ContractExceptionFilter extends BaseExceptionFilter implements Exce
       super.catch(exception, host);
       return;
     }
+    if (exception instanceof ConnectionDropped) {
+      this.logger.warn(
+        { path: request.path, reason: exception.reason },
+        'Соединение разорвано без ответа',
+      );
+      request.socket.destroy();
+      return;
+    }
     const response = http.getResponse<Response>();
     const { status, body } = this.toContract(exception);
-    if (status >= 500) {
+    if (exception instanceof ContractError && status === 503) {
+      this.logger.warn({ path: request.path, ...body }, 'Запрос отклонён: сбой «недоступность»');
+    } else if (status >= 500) {
       this.logger.error({ err: exception, path: request.path }, 'Ошибка обработки запроса');
     } else if (status === 400 || status === 401) {
       this.logger.warn({ path: request.path, ...body }, 'Запрос отклонён');

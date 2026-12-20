@@ -3,9 +3,11 @@ import {
   Body,
   Controller,
   DefaultValuePipe,
+  ForbiddenException,
   Get,
   HttpCode,
   Inject,
+  Logger,
   NotFoundException,
   Param,
   ParseIntPipe,
@@ -13,7 +15,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import type { Kysely, Selectable } from 'kysely';
+import { type Kysely, type Selectable, type SelectQueryBuilder, sql } from 'kysely';
 import { describeIssues } from '../contract/attempt-request.js';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
@@ -21,6 +23,8 @@ import type { DB, OutgoingMessagesTable, ReceivedAttemptsTable } from '../db/sch
 import { type OperationRow, rejectionOf, resultOf } from '../operations/operation-view.js';
 import type { ExecutorRules } from '../operations/rules.js';
 import { RulesService } from '../operations/rules.service.js';
+import { SETTINGS } from '../settings/settings.module.js';
+import type { Settings } from '../settings/settings.js';
 import { ImportRequest, type ImportResult, importOperations } from './operation-import.js';
 
 /**
@@ -29,8 +33,11 @@ import { ImportRequest, type ImportResult, importOperations } from './operation-
  */
 @Controller('console/api')
 export class ConsoleController {
+  private readonly logger = new Logger('Пульт');
+
   constructor(
     @Inject(DATABASE) private readonly db: Database,
+    @Inject(SETTINGS) private readonly emulatorSettings: Settings,
     private readonly rules: RulesService,
   ) {}
 
@@ -41,17 +48,22 @@ export class ConsoleController {
   @Get('operations')
   operations(
     @Query('limit', new DefaultValuePipe(100), ParseIntPipe) limit: number,
+    @Query('key') key?: unknown,
   ): Promise<{ total: number; items: ConsoleOperation[] }> {
+    // Поиск по части ключа операции: проверяющий находит операцию своего задания среди тысяч.
+    // В ключе только шестнадцатеричные цифры и дефисы — с другими знаками совпадений нет.
+    const search = (typeof key === 'string' ? key : '').trim().toLowerCase();
+    if (!/^[0-9a-f-]*$/.test(search)) return Promise.resolve({ total: 0, items: [] });
+    const matching = (query: SelectQueryBuilder<DB, 'operations', object>) =>
+      search === '' ? query : query.where(sql<string>`operation_key::text`, 'like', `%${search}%`);
     return this.snapshot(async (trx) => {
-      const rows = await trx
-        .selectFrom('operations')
+      const rows = await matching(trx.selectFrom('operations'))
         .selectAll()
         .orderBy('registered_at', 'desc')
         .orderBy('operation_key')
         .limit(Math.min(Math.max(limit, 1), 1_000))
         .execute();
-      const total = await trx
-        .selectFrom('operations')
+      const total = await matching(trx.selectFrom('operations'))
         .select((eb) => eb.fn.countAll<string>().as('count'))
         .executeTakeFirstOrThrow();
       return { total: Number(total.count), items: rows.map(toConsoleOperation) };
@@ -102,6 +114,23 @@ export class ConsoleController {
       throw new BadRequestException(`Импорт не принят: ${describeIssues(request.error)}`);
     }
     return importOperations(this.db, request.data.operations);
+  }
+
+  /**
+   * Сброс состояния для проверок: операции, журнал попыток, исходящие сообщения и сбои.
+   * Правила остаются, номера платёжных документов не начинаются заново. Только если сброс
+   * разрешён настройкой `CONSOLE_RESET_ENABLED`.
+   */
+  @Post('reset')
+  @HttpCode(204)
+  async reset(): Promise<void> {
+    if (!this.emulatorSettings.consoleResetEnabled) {
+      throw new ForbiddenException(
+        'Сброс состояния не разрешён: его включает настройка CONSOLE_RESET_ENABLED=true',
+      );
+    }
+    await sql`TRUNCATE outgoing_messages, received_attempts, faults, operations`.execute(this.db);
+    this.logger.warn('Состояние эмулятора сброшено');
   }
 
   /** Правила исполнителя, которые действуют сейчас. */
@@ -164,6 +193,7 @@ function toConsoleMessage(row: Selectable<OutgoingMessagesTable>) {
     sendCount: row.send_count,
     deliveredAt: row.delivered_at?.toISOString() ?? null,
     lastError: row.last_error,
+    faults: row.faults,
   };
 }
 
@@ -174,5 +204,6 @@ function toConsoleAttempt(row: Selectable<ReceivedAttemptsTable>) {
     expiresAt: row.expires_at.toISOString(),
     receivedAt: row.received_at.toISOString(),
     outcome: row.outcome,
+    faults: row.faults,
   };
 }

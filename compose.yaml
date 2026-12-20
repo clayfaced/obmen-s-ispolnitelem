@@ -88,6 +88,9 @@ services:
       BLOCKED_RECIPIENTS: ${BLOCKED_RECIPIENTS:-RCP-018,RCP-024}
       MESSAGE_RETRY_PAUSE_MIN_SECONDS:
       MESSAGE_RETRY_PAUSE_MAX_SECONDS:
+      # Сброс состояния через API пульта — для проверок. В демо выключен: он стёр бы операции,
+      # согласованные с демо-данными приложения.
+      CONSOLE_RESET_ENABLED:
     # Адрес хоста для режима разработки, когда API запущен не в compose (на Linux его нет сам по себе).
     extra_hosts:
       - host.docker.internal:host-gateway

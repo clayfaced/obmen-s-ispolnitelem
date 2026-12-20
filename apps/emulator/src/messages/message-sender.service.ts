@@ -8,7 +8,8 @@ import {
 import type { Selectable } from 'kysely';
 import { DATABASE } from '../db/database.module.js';
 import type { Database } from '../db/database.js';
-import type { OutgoingMessagesTable } from '../db/schema.js';
+import type { FaultKind, OutgoingMessagesTable } from '../db/schema.js';
+import { FaultsService } from '../faults/faults.service.js';
 import { SETTINGS } from '../settings/settings.module.js';
 import type { Settings } from '../settings/settings.js';
 import { Ticker } from '../shared/ticker.js';
@@ -23,6 +24,9 @@ type Delivery = { delivered: true } | { delivered: false; error: string };
  * Отправка сообщений «хотя бы раз» (ADR-0018, ADR-0019). Раз в интервал эмулятор берёт
  * сообщения, срок отправки которых наступил (`FOR UPDATE SKIP LOCKED`), и отправляет их на адрес
  * приложения. Без ответа 2xx сообщение уходит снова с тем же номером, пауза удваивается до потолка.
+ *
+ * Сбои пульта (ADR-0010): при «недоступности» сообщения операции не отправляются,
+ * «неразбираемое сообщение» портит тело одной отправки.
  */
 @Injectable()
 export class MessageSenderService implements OnApplicationBootstrap, OnModuleDestroy {
@@ -32,6 +36,7 @@ export class MessageSenderService implements OnApplicationBootstrap, OnModuleDes
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     @Inject(SETTINGS) private readonly settings: Settings,
+    private readonly faults: FaultsService,
   ) {
     this.ticker = new Ticker(
       settings.pollIntervalMs,
@@ -56,32 +61,64 @@ export class MessageSenderService implements OnApplicationBootstrap, OnModuleDes
         .selectAll()
         .where('delivered_at', 'is', null)
         .where('send_at', '<=', now)
+        // Сбой «недоступность»: сообщения операции, для которой он включён, не отправляются.
+        .where((outer) =>
+          outer.not(
+            outer.exists(
+              outer
+                .selectFrom('faults')
+                .select('faults.id')
+                .where('faults.kind', '=', 'unavailable')
+                .where((eb) =>
+                  eb.or([
+                    eb('faults.operation_key', 'is', null),
+                    eb('faults.operation_key', '=', eb.ref('outgoing_messages.operation_key')),
+                  ]),
+                ),
+            ),
+          ),
+        )
         .orderBy('send_at')
         .orderBy('id')
         .limit(BATCH_SIZE)
         .forUpdate()
         .skipLocked()
         .execute();
+      // Сбой «неразбираемое сообщение»: срабатывание — одна отправка.
+      const faults = due.length > 0 ? await this.faults.activeKinds(trx) : new Set<FaultKind>();
+      const garbled: boolean[] = [];
+      for (const message of due) {
+        garbled.push(
+          faults.has('garbled_message') &&
+            (await this.faults.take('garbled_message', message.operation_key, trx)) !== null,
+        );
+      }
       // Строки заблокированы до конца транзакции: другой шаг их не возьмёт, пока идёт отправка.
-      const deliveries = await Promise.all(due.map((message) => this.send(message)));
+      const deliveries = await Promise.all(
+        due.map((message, index) => this.send(message, garbled[index]!)),
+      );
       const sentAt = new Date();
       for (const [index, message] of due.entries()) {
         const delivery = deliveries[index]!;
         const sendCount = message.send_count + 1;
         await trx
           .updateTable('outgoing_messages')
-          .set(
-            delivery.delivered
+          .set({
+            ...(delivery.delivered
               ? { send_count: sendCount, delivered_at: sentAt, last_error: null }
               : {
                   send_count: sendCount,
                   send_at: new Date(sentAt.getTime() + this.pauseMs(sendCount)),
                   last_error: delivery.error,
-                },
-          )
+                }),
+            ...(garbled[index] &&
+              !message.faults.includes('garbled_message') && {
+                faults: [...message.faults, 'garbled_message' as const],
+              }),
+          })
           .where('id', '=', message.id)
           .execute();
-        this.log(message, sendCount, delivery);
+        this.log(message, sendCount, delivery, garbled[index]!);
       }
     });
   }
@@ -92,7 +129,9 @@ export class MessageSenderService implements OnApplicationBootstrap, OnModuleDes
     return Math.min(retryPauseMinSeconds * 2 ** (sendCount - 1), retryPauseMaxSeconds) * 1_000;
   }
 
-  private async send(message: MessageRow): Promise<Delivery> {
+  /** Отправка тела сообщения; испорченное тело — первые 70 % текста, ключ операции в нём есть. */
+  private async send(message: MessageRow, garbled: boolean): Promise<Delivery> {
+    const text = JSON.stringify(message.body);
     try {
       const response = await fetch(this.settings.appMessagesUrl, {
         method: 'POST',
@@ -100,7 +139,7 @@ export class MessageSenderService implements OnApplicationBootstrap, OnModuleDes
           authorization: `Bearer ${this.settings.executorToken}`,
           'content-type': 'application/json',
         },
-        body: JSON.stringify(message.body),
+        body: garbled ? text.slice(0, Math.floor(text.length * 0.7)) : text,
         signal: AbortSignal.timeout(this.settings.messages.timeoutMs),
       });
       await response.arrayBuffer().catch(() => undefined);
@@ -116,12 +155,13 @@ export class MessageSenderService implements OnApplicationBootstrap, OnModuleDes
     }
   }
 
-  private log(message: MessageRow, sendCount: number, delivery: Delivery): void {
+  private log(message: MessageRow, sendCount: number, delivery: Delivery, garbled: boolean): void {
     const fields = {
       operationKey: message.operation_key,
       messageNumber: message.message_number,
       kind: message.kind,
       sendCount,
+      ...(garbled && { fault: 'garbled_message' }),
     };
     if (delivery.delivered) {
       this.logger.log(fields, 'Сообщение доставлено');
