@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Post, Res } from '@nestjs/common';
+import { Controller, Get, Post, Res } from '@nestjs/common';
 import {
   createTaskRequestSchema,
   type InitiatorTaskCard,
@@ -12,7 +12,7 @@ import { CurrentUser, ForRole } from '../auth/access.js';
 import { ZodBody, ZodQuery } from '../http/zod-validation.pipe.js';
 import { InitiatorTaskListService } from './initiator-task-list.service.js';
 import { type CreateTaskCommand, InitiatorTasksService } from './initiator-tasks.service.js';
-import { parseTaskNumber } from './task-number.js';
+import { TaskNumberParam } from './task-number.js';
 
 /** Задания инициатора: только свои (ADR-0002). Оператор получает `403`. */
 @Controller('initiator/tasks')
@@ -45,7 +45,7 @@ export class InitiatorTasksController {
   }
 
   @Get(':number')
-  card(@Param('number') number: string, @CurrentUser() user: SessionUser) {
-    return this.tasks.card(user.id, parseTaskNumber(number));
+  card(@TaskNumberParam() number: number, @CurrentUser() user: SessionUser) {
+    return this.tasks.card(user.id, number);
   }
 }

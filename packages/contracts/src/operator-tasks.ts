@@ -46,12 +46,15 @@ export const MAX_TASK_NUMBER = 2_147_483_647;
 
 const TASK_NUMBER_MESSAGE = 'Номер задания — целое число от 1';
 
-/** Номер задания в параметре адреса. */
-export const taskNumberParamSchema = z.coerce
-  .number({ error: TASK_NUMBER_MESSAGE })
-  .int(TASK_NUMBER_MESSAGE)
-  .min(1, TASK_NUMBER_MESSAGE)
-  .max(MAX_TASK_NUMBER, 'Такого номера задания нет');
+/**
+ * Номер задания строкой — в адресе карточки, в параметре списка и в строке поиска: десятичные
+ * цифры, от 1 до {@link MAX_TASK_NUMBER}. Одно правило для сервера и интерфейса.
+ */
+export const taskNumberParamSchema = z
+  .string({ error: TASK_NUMBER_MESSAGE })
+  .regex(/^\d{1,10}$/, TASK_NUMBER_MESSAGE)
+  .transform(Number)
+  .pipe(z.number().min(1, TASK_NUMBER_MESSAGE).max(MAX_TASK_NUMBER, 'Такого номера задания нет'));
 
 /** Человек в ответах: инициатор задания, оператор, автор записи журнала. */
 export const personSchema = z.object({
