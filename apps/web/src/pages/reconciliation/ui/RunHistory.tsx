@@ -49,7 +49,9 @@ const columns = column.columns([
           {formatShortDateTime(row.original.startedAt)}
         </Link>
         {/* На узком экране период — под временем запуска. */}
-        <span className="text-xs text-muted-foreground sm:hidden">{periodOf(row.original)}</span>
+        <span className="type-table-secondary text-muted-foreground sm:hidden">
+          {periodOf(row.original)}
+        </span>
       </div>
     ),
   }),
@@ -155,9 +157,9 @@ export function RunHistory() {
   });
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3">
+    <section aria-labelledby={headingId} className="flex flex-col gap-3 pt-2">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h2 id={headingId} className="text-lg font-semibold">
+        <h2 id={headingId} className="type-section-title font-semibold">
           История запусков
         </h2>
         <Freshness updatedAt={runs.dataUpdatedAt} failed={runs.isRefetchError} error={runs.error} />
