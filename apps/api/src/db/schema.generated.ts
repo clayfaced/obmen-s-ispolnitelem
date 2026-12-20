@@ -23,7 +23,7 @@ export type InfoKind = "none" | "receipt" | "rejection" | "result";
 
 export type InfoSource = "attempt" | "message" | "reconciliation" | "status_query";
 
-export type InfoVerdict = "applied" | "conflict" | "duplicate" | "stale";
+export type InfoVerdict = "applied" | "contradiction" | "duplicate" | "stale";
 
 export type Int8 = ColumnType<string, bigint | number | string, bigint | number | string>;
 

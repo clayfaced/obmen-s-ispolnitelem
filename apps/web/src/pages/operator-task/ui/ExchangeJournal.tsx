@@ -77,7 +77,7 @@ type InfoJournalEntry = Extract<JournalEntry, { type: 'info' }>;
  * нейтральные, как их статусы (ADR-0004).
  */
 function verdictVariant(entry: InfoJournalEntry) {
-  if (entry.verdict === 'conflict') return 'destructive';
+  if (entry.verdict === 'contradiction') return 'destructive';
   if (entry.verdict !== 'applied') return 'outline';
   return entry.kind === 'result' ? 'success' : 'secondary';
 }

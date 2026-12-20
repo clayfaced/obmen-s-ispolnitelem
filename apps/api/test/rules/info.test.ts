@@ -45,10 +45,10 @@ describe('вердикт сведений исполнителя (ADR-0006)', ()
       'отказ после результата',
       [receipt(1), result(2)],
       rejection(3, 'выплата возвращена'),
-      'conflict',
+      'contradiction',
     ],
-    ['другой результат', [receipt(1), result(2)], result(3, 'ПП-0002'), 'conflict'],
-    ['результат после отказа', [rejection(1)], result(2), 'conflict'],
+    ['другой результат', [receipt(1), result(2)], result(3, 'ПП-0002'), 'contradiction'],
+    ['результат после отказа', [rejection(1)], result(2), 'contradiction'],
   ];
 
   it.each(cases)('%s', (_name, before, info, verdict) => {
@@ -165,7 +165,7 @@ describe('применение сведений', () => {
       { info: rejection(3, 'выплата возвращена'), source: 'message', received },
       ctx(30),
     );
-    expect(decision.verdict).toBe('conflict');
+    expect(decision.verdict).toBe('contradiction');
     expect(statusOf(decision.task)).toBe('done');
     expect(decision.task.paymentDocument).toBe('ПП-0001');
     expect(decision.queueRecords).toEqual([
@@ -185,7 +185,7 @@ describe('применение сведений', () => {
       { info: rejection(3, 'выплата возвращена'), source: 'reconciliation', received },
       ctx(30),
     );
-    expect(decision.verdict).toBe('conflict');
+    expect(decision.verdict).toBe('contradiction');
     expect(decision.queueRecords).toEqual([]);
     expect(decision.versionChanged).toBe(false);
   });

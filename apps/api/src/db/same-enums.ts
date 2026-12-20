@@ -1,10 +1,15 @@
-import type { QueueReason, TaskStatus, TechState } from '@obmen/contracts';
+import type { QueueReason, TaskStatus, TechState, VERDICTS } from '@obmen/contracts';
 import type {
   QueueReason as RulesQueueReason,
   Status,
   TechState as RulesTechState,
+  Verdict,
 } from '../rules/index.js';
-import type { TaskStatus as DbTaskStatus, TechState as DbTechState } from './schema.generated.js';
+import type {
+  InfoVerdict as DbVerdict,
+  TaskStatus as DbTaskStatus,
+  TechState as DbTechState,
+} from './schema.generated.js';
 
 /**
  * Перечисления ядра, БД и контрактов — одни и те же значения: модули пишут значения ядра в БД
@@ -18,5 +23,7 @@ const sameEnums: [
   SameValues<RulesTechState, DbTechState>,
   SameValues<RulesTechState, TechState>,
   SameValues<RulesQueueReason, QueueReason>,
-] = [true, true, true, true, true];
+  SameValues<Verdict, DbVerdict>,
+  SameValues<Verdict, (typeof VERDICTS)[number]>,
+] = [true, true, true, true, true, true, true];
 void sameEnums;

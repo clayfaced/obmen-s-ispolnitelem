@@ -221,7 +221,7 @@ export const INFO_SOURCES = ['attempt', 'message', 'status_query', 'reconciliati
 export const EXECUTOR_INFO_KINDS = ['receipt', 'result', 'rejection'] as const;
 
 /** Вердикт применения сведений (ADR-0006). */
-export const VERDICTS = ['applied', 'stale', 'duplicate', 'conflict'] as const;
+export const VERDICTS = ['applied', 'stale', 'duplicate', 'contradiction'] as const;
 
 /** Итог разбора сообщения, которое приложение не смогло применить. */
 export const UNPARSED_RESULTS = ['unparsed', 'unknown_key'] as const;

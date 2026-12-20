@@ -53,14 +53,14 @@ export const INFO_SOURCE_LABELS: Record<InfoSource, string> = {
 };
 
 /** Вердикт применения сведений (ADR-0006). */
-export const VERDICTS = ['applied', 'stale', 'duplicate', 'conflict'] as const;
+export const VERDICTS = ['applied', 'stale', 'duplicate', 'contradiction'] as const;
 export type Verdict = (typeof VERDICTS)[number];
 
 export const VERDICT_LABELS: Record<Verdict, string> = {
   applied: 'применено',
   stale: 'устарело',
   duplicate: 'повтор',
-  conflict: 'противоречие',
+  contradiction: 'противоречие',
 };
 
 /** Записи очереди: причины, которые снимает только оператор. */

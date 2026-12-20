@@ -59,7 +59,7 @@ export function judgeInfo(
     const sameOutcome =
       info.kind === task.infoKind &&
       (info.kind !== 'result' || info.paymentDocument === task.paymentDocument);
-    return sameOutcome ? 'duplicate' : 'conflict';
+    return sameOutcome ? 'duplicate' : 'contradiction';
   }
   if (info.seq <= task.infoSeq || RANK[info.kind] <= RANK[task.infoKind]) return 'stale';
   return 'applied';
@@ -138,7 +138,7 @@ export function applyInfo(task: TaskRules, event: InfoEvent, ctx: RuleContext): 
   const { info, source } = event;
   const verdict = judgeInfo(task, info, event.received);
 
-  if (verdict === 'conflict') {
+  if (verdict === 'contradiction') {
     const queueRecords: NewQueueRecord[] =
       source === 'reconciliation'
         ? []
