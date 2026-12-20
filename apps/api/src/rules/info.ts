@@ -138,23 +138,37 @@ function contradictionSummary(task: TaskRules, info: ExecutorInfo): string {
   }
 }
 
+/**
+ * Что сообщил исполнитель после закрытия: факт для сводки и продолжение описания.
+ * Риск у всех трёх один — двойная выплата.
+ */
+function afterCloseFact(info: ExecutorInfo): { fact: string; what: string } {
+  switch (info.kind) {
+    case 'receipt':
+      return {
+        fact: 'квитанция',
+        what: 'принял задание: выплата ещё может пройти. Если её уже провели другим путём, она пройдёт дважды',
+      };
+    case 'result':
+      return {
+        fact: `документ ${info.paymentDocument}`,
+        what: `провёл выплату (${info.paymentDocument}). Если её уже провели другим путём, выплата прошла дважды`,
+      };
+    case 'rejection':
+      // После отказа инициатор создаст исправленное задание (ADR-0011).
+      return {
+        fact: 'отказ после закрытия',
+        what: `отказал: ${info.reasonText}. Инициатор создаст исправленное задание: если выплату уже провели другим путём, она пройдёт дважды`,
+      };
+  }
+}
+
 /** Закрывая задание, оператор мог знать, что выплату провели другим путём (ADR-0016). */
 function afterCloseRecord(task: TaskRules, info: ExecutorInfo, source: InfoSource): NewQueueRecord {
-  const what =
-    info.kind === 'result'
-      ? `провёл выплату (${info.paymentDocument}). Если её уже провели другим путём, выплата прошла дважды`
-      : info.kind === 'rejection'
-        ? `отказал: ${info.reasonText}. Инициатору нужно исправленное задание, если выплату не провели другим путём`
-        : 'принял задание: выплата ещё может пройти. Если её уже провели другим путём, она пройдёт дважды';
-  const summary =
-    info.kind === 'result'
-      ? summaryOf(DOUBLE_PAYMENT, `документ ${info.paymentDocument}`)
-      : info.kind === 'rejection'
-        ? summaryOf('Выплата не произведена', `отказ: ${info.reasonText}`)
-        : summaryOf(DOUBLE_PAYMENT, 'квитанция');
+  const { fact, what } = afterCloseFact(info);
   return {
     kind: 'after_close',
-    summary,
+    summary: summaryOf(DOUBLE_PAYMENT, fact),
     description: `Задание закрыто оператором («${task.closeReason}»), а исполнитель после этого ${what} (${INFO_SOURCE_LABELS[source]})`,
   };
 }
