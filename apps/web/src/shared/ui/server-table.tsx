@@ -203,6 +203,8 @@ export function ServerTable<TData extends RowData>({
   const headerRow = useRef<HTMLTableRowElement>(null);
   const span = useVisibleColumnCount(headerRow, columns.length);
   const roving = useRowRoving(rows.map((row) => row.id));
+  const bodyRef = useRef<HTMLTableSectionElement>(null);
+  useActiveRowControls(bodyRef, expansion === undefined ? undefined : roving.tabbableId);
   const clickRow =
     onRowClick ??
     (expansion === undefined ? undefined : (_: TData, rowId: string) => expansion.toggle(rowId));
@@ -243,6 +245,7 @@ export function ServerTable<TData extends RowData>({
         ))}
       </TableHeader>
       <TableBody
+        ref={bodyRef}
         className={cn('transition-opacity duration-200', pending && 'opacity-60')}
         onKeyDown={expansion === undefined ? undefined : moveBetweenDisclosures}
       >
@@ -269,6 +272,7 @@ export function ServerTable<TData extends RowData>({
             return (
               <Fragment key={row.id}>
                 <TableRow
+                  data-row-id={row.id}
                   data-expanded={details !== null || undefined}
                   className={cn(
                     clickRow !== undefined && 'cursor-pointer',
@@ -361,6 +365,30 @@ function useRowRoving(rowIds: readonly string[]) {
     selected !== null && rowIds.includes(selected) ? selected : (rowIds[0] ?? null);
   return useMemo(() => ({ tabbableId, select: setSelected }), [tabbableId]);
 }
+
+/**
+ * Ссылки и кнопки в ячейках строк (номер задания, объект записи) — в порядке Tab только у выбранной
+ * строки, как время и быстрое действие у очереди: иначе у таблицы снова по остановке на строку.
+ * В раскрытой строке подробностей всё остаётся в порядке Tab. `tabbableId` `undefined` — таблица
+ * без раскрытия, ничего не трогаем.
+ */
+function useActiveRowControls(
+  body: RefObject<HTMLTableSectionElement | null>,
+  tabbableId: string | null | undefined,
+) {
+  useLayoutEffect(() => {
+    if (tabbableId === undefined || body.current === null) return;
+    for (const row of body.current.querySelectorAll<HTMLElement>('tr[data-row-id]')) {
+      const active = row.dataset.rowId === tabbableId;
+      for (const control of row.querySelectorAll<HTMLElement>(ROW_CONTROLS)) {
+        control.tabIndex = active ? 0 : -1;
+      }
+    }
+  });
+}
+
+/** Ссылки и кнопки строки, кроме кнопки раскрытия: у неё своя остановка. */
+const ROW_CONTROLS = `a[href], button:not(${ROW_DISCLOSURE})`;
 
 /** ↑/↓ и j/k, Home/End — между кнопками раскрытия строк; Enter раскрывает сама кнопка. */
 function moveBetweenDisclosures(event: KeyboardEvent<HTMLTableSectionElement>) {
