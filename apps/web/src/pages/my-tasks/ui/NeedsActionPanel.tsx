@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { CircleXIcon } from 'lucide-react';
 import { useId } from 'react';
 import { Link } from 'react-router';
+import { CreateCorrectedLink } from '@/entities/task';
 import { initiatorTaskPath } from '@/shared/config/routes';
 import {
   formatAmount,
@@ -20,7 +21,7 @@ const NEEDS_ACTION_QUERY = new URLSearchParams({ needsAction: 'true' }).toString
 /**
  * Блок «Требуют моего действия» над таблицей: задания, которые ждут инициатора, видны сразу,
  * без фильтра (F37). Показывает до пяти последних изменённых и ссылку на полный фильтр;
- * пока таких заданий нет, блока нет. В строке встанет «Создать исправленное».
+ * пока таких заданий нет, блока нет. В строке — «Создать исправленное».
  */
 export function NeedsActionPanel({ showAllHref }: { showAllHref: string }) {
   const headingId = useId();
@@ -49,7 +50,7 @@ export function NeedsActionPanel({ showAllHref }: { showAllHref: string }) {
         {tasks.data.items.slice(0, SHOWN).map((task) => (
           <li
             key={task.number}
-            className="grid grid-cols-[auto_1fr_auto] items-baseline gap-x-4 gap-y-0.5 py-2 text-sm md:grid-cols-[7rem_1fr_9rem_11rem]"
+            className="grid grid-cols-[auto_1fr_auto] items-baseline gap-x-4 gap-y-1 py-2 text-sm md:grid-cols-[7rem_1fr_9rem_11rem_auto]"
           >
             <Link
               to={initiatorTaskPath(task.number)}
@@ -62,10 +63,11 @@ export function NeedsActionPanel({ showAllHref }: { showAllHref: string }) {
             <time
               dateTime={task.updatedAt}
               title={formatDateTime(task.updatedAt)}
-              className="col-span-3 text-muted-foreground md:col-span-1"
+              className="col-span-2 text-muted-foreground md:col-span-1"
             >
               {formatShortDateTime(task.updatedAt)}
             </time>
+            <CreateCorrectedLink number={task.number} className="justify-self-end" />
           </li>
         ))}
       </ul>
