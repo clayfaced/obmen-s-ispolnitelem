@@ -28,6 +28,8 @@ export interface Settings {
   };
   /** Как часто эмулятор исполняет операции, срок которых наступил, и отправляет сообщения. */
   pollIntervalMs: number;
+  /** Разрешён ли сброс состояния через API пульта. Нужен проверкам, в демо выключен. */
+  consoleResetEnabled: boolean;
 }
 
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -47,6 +49,13 @@ export function loadSettings(env: Env): Settings {
       variable,
       problem: `ожидалось целое число от ${min} до ${max}; получено «${value}»`,
     });
+    return fallback;
+  };
+  const flag = (variable: string, fallback: boolean): boolean => {
+    const value = raw(variable);
+    if (value === undefined) return fallback;
+    if (value === 'true' || value === 'false') return value === 'true';
+    problems.push({ variable, problem: `ожидалось true или false; получено «${value}»` });
     return fallback;
   };
   const required = (variable: string): string => {
@@ -117,6 +126,7 @@ export function loadSettings(env: Env): Settings {
   }
 
   const pollIntervalMs = integer('POLL_INTERVAL_MS', 1_000, 10, 60_000);
+  const consoleResetEnabled = flag('CONSOLE_RESET_ENABLED', false);
 
   if (problems.length > 0) throw new SettingsError(problems);
   return {
@@ -128,6 +138,7 @@ export function loadSettings(env: Env): Settings {
     rules,
     messages,
     pollIntervalMs,
+    consoleResetEnabled,
   };
 }
 

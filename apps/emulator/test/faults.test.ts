@@ -561,7 +561,7 @@ describe('Остановка эмулятора во время задержки
     );
     // Сбой исчерпан: попытка его взяла и ждёт.
     await expect
-      .poll(async () => (await http(running).get('/console/api/faults')).body, UNTIL)
+      .poll(async () => (await http(running).get('/console/api/faults')).body as unknown, UNTIL)
       .toEqual({ items: [] });
 
     const startedAt = Date.now();

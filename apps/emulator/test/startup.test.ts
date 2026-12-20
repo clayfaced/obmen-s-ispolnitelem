@@ -74,4 +74,14 @@ describe('Настройки эмулятора', () => {
     expect(load).toThrow(SettingsError);
     expect(load).toThrow(/PORT/);
   });
+
+  it('сброс состояния через API пульта выключен, пока его не разрешили явно', () => {
+    expect(loadSettings(required).consoleResetEnabled).toBe(false);
+    expect(loadSettings({ ...required, CONSOLE_RESET_ENABLED: 'true' }).consoleResetEnabled).toBe(
+      true,
+    );
+    expect(() => loadSettings({ ...required, CONSOLE_RESET_ENABLED: 'да' })).toThrow(
+      /CONSOLE_RESET_ENABLED/,
+    );
+  });
 });

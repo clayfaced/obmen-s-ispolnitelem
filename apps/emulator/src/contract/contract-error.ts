@@ -68,7 +68,7 @@ export class ContractExceptionFilter extends BaseExceptionFilter implements Exce
     }
     const response = http.getResponse<Response>();
     const { status, body } = this.toContract(exception);
-    if (exception instanceof ContractError && status === HttpStatus.SERVICE_UNAVAILABLE) {
+    if (exception instanceof ContractError && status === 503) {
       this.logger.warn({ path: request.path, ...body }, 'Запрос отклонён: сбой «недоступность»');
     } else if (status >= 500) {
       this.logger.error({ err: exception, path: request.path }, 'Ошибка обработки запроса');

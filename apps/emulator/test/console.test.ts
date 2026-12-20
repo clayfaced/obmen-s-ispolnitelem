@@ -84,6 +84,24 @@ describe('API пульта', () => {
     });
   });
 
+  it('поиск по части ключа операции, без учёта регистра: только совпавшие и их число', async () => {
+    const wanted = randomUUID();
+    await emulator.attempt(wanted, attemptBody());
+    await emulator.attempt(randomUUID(), attemptBody());
+    const part = wanted.slice(9, 23).toUpperCase();
+
+    const response = await emulator.console(`/operations?key=${part}`);
+
+    expect(response.status).toBe(200);
+    const list = response.body as OperationsList;
+    expect(list.total).toBe(1);
+    expect(list.items.map((o) => o.operationKey)).toEqual([wanted]);
+    expect((await emulator.console('/operations?key=не-ключ')).body).toEqual({
+      total: 0,
+      items: [],
+    });
+  });
+
   it('незнакомая операция — 404', async () => {
     expect((await emulator.console(`/operations/${randomUUID()}`)).status).toBe(404);
   });
